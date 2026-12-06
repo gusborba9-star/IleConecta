@@ -213,7 +213,7 @@ export default function RitualsTab({ ownerId, isOwn, startNew }: Props) {
               lifecycleAct(() => finishRitual(r.id), (n) => `Ritual concluído. ${n} ${n === 1 ? "participante avisado" : "participantes avisados"}.`)
             )
           }
-          onCancelRitual={() => ask({ title: "Cancelar este ritual?", message: "Ele deixa de aparecer para os clientes.", confirmLabel: "Cancelar ritual", danger: true }, () => act(() => setRitualStatus(r.id, "cancelado"), "Ritual cancelado."))}
+          onCancelRitual={() => ask({ title: "Cancelar este ritual?", message: r.taken > 0 ? `Ele deixa de aparecer para os clientes. ${r.taken} ${r.taken === 1 ? "pessoa já reservou" : "pessoas já reservaram"}: quem pagou recebe o valor de volta por inteiro e todos são avisados.` : "Ele deixa de aparecer para os clientes.", confirmLabel: "Cancelar ritual", danger: true }, () => act(() => setRitualStatus(r.id, "cancelado"), "Ritual cancelado."))}
         />
       ))}
 

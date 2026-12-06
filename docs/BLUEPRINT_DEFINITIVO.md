@@ -261,6 +261,8 @@ A casa informa nome, descrição, valor, vagas, data, horário, modalidade, dado
 
 Cada pagamento confirmado ocupa uma vaga. Reserva temporária não é participação definitiva. Capacidade deve ser controlada transacionalmente. Quando todas as vagas forem preenchidas, o ritual fica esgotado. Caso contrário, novas participações encerram uma hora antes do início. A assistente só menciona quantidade de vagas restantes quando houver cinco ou menos.
 
+**Ritual cancelado pela casa (05/12/2026):** enquanto o ritual não começou, cancelá-lo devolve por inteiro o valor de quem já pagou (reembolso aprovado automaticamente, pelo mesmo fluxo do cancelamento antes do início), cancela as reservas ainda sem pagamento, avisa cada pessoa, avisa e esvazia a fila de espera e dá à casa um resumo. Vale para a atividade ao vivo por vídeo (a sala é cancelada junto). Ritual já iniciado segue o pedido de reembolso do cliente.
+
 ## 10.3 Comunicação e execução
 
 Antes do pagamento, informar natureza, data, horário, modalidade, valor e condições. Após confirmação financeira, enviar confirmação e informações de acompanhamento.
