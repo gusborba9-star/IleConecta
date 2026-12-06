@@ -29,6 +29,19 @@ export async function fetchBank(houseId: string): Promise<VideoBank | null> {
   return { cap: Number(d.cap) || 0, used: Number(d.used) || 0, remaining: Number(d.remaining) || 0, enabled: d.enabled === true };
 }
 
+export type AdminVideoUsageRow = { houseId: string; houseName: string; plan: string; cap: number; used: number; pct: number; meetings: number; activities: number };
+
+/** Administração: consumo de minutos de vídeo do mês por casa (só leitura; quem não é administração recebe lista vazia). */
+export async function fetchAdminVideoUsage(): Promise<AdminVideoUsageRow[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc("admin_video_usage");
+  if (error || !Array.isArray(data)) return [];
+  return (data as Record<string, unknown>[]).map((d) => ({
+    houseId: String(d.house_id ?? ""), houseName: String(d.house_name ?? "Casa"), plan: String(d.plan ?? ""),
+    cap: Number(d.cap) || 0, used: Number(d.used) || 0, pct: Number(d.pct) || 0, meetings: Number(d.meetings) || 0, activities: Number(d.activities) || 0,
+  }));
+}
+
 export async function scheduleMeeting(a: { houseId: string; kind: VideoKind; title: string; startsAt: string; durationMin: number; max: number; orderId?: string | null; invitees?: string[] | null; waiting?: boolean }): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: "Disponível só com conta real." };
   const { error } = await supabase.rpc("video_schedule", { p_house: a.houseId, p_kind: a.kind, p_title: a.title, p_starts_at: a.startsAt, p_duration_min: a.durationMin, p_max_participants: a.max, p_order: a.orderId ?? null, p_invitees: a.invitees && a.invitees.length ? a.invitees : null, p_waiting: a.waiting === true });

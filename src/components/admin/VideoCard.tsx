@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Button, Card } from "@/components/base";
+import { Badge, Button, Card } from "@/components/base";
 import { useApp } from "@/contexts/AppContext";
-import { fetchVideoConfig, saveVideoConfig, setupDailyWebhook } from "@/lib/video";
+import { fetchAdminVideoUsage, fetchVideoConfig, saveVideoConfig, setupDailyWebhook, type AdminVideoUsageRow } from "@/lib/video";
 import { PROVIDER_LABEL, VIDEO_PROVIDERS, VIDEO_STATES, VIDEO_STATE_LABEL, readVideoConfig, type VideoConfig } from "@/lib/videoCore";
 
 const selectCls = "h-11 w-full rounded-[14px] border border-input bg-card px-3 text-sm";
@@ -13,6 +13,8 @@ export default function VideoCard() {
   const [cfg, setCfg] = useState<VideoConfig | null>(null);
   const [betaText, setBetaText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [usage, setUsage] = useState<AdminVideoUsageRow[]>([]);
+  useEffect(() => { void fetchAdminVideoUsage().then(setUsage); }, []);
   useEffect(() => { void fetchVideoConfig().then((c) => { setCfg(c); setBetaText(c.beta_houses.join("\n")); }); }, []);
   if (!cfg) return null;
   const save = async () => {
@@ -64,6 +66,24 @@ export default function VideoCard() {
         <Button variant="outline" onClick={() => void webhook()} disabled={busy}>Cadastrar aviso do Daily</Button>
       </div>
       <p className="text-xs text-muted-foreground">"Cadastrar aviso do Daily" registra, uma única vez, o endereço que recebe entradas e saídas para contar os minutos. Na LiveKit o aviso é cadastrado no painel dela e a administração do sistema confirma.</p>
+      <div className="space-y-2 border-t border-border pt-3" data-testid="video-usage">
+        <h3 className="text-sm font-semibold">Consumo do mês por casa</h3>
+        {usage.length === 0 ? (
+          <p className="text-xs text-muted-foreground">Nenhuma casa usou vídeo neste mês.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {usage.map((u) => (
+              <li key={u.houseId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <span className="min-w-0 flex-1 truncate font-medium">{u.houseName}</span>
+                <span className="text-xs text-muted-foreground">
+                  {u.used} min{u.cap > 0 ? ` de ${u.cap} (${u.pct}%)` : " (sem franquia no plano)"} · {u.meetings} {u.meetings === 1 ? "reunião" : "reuniões"}{u.activities > 0 ? `, ${u.activities} ao vivo` : ""}
+                </span>
+                {u.cap > 0 && u.pct >= 80 && <Badge tone={u.pct >= 100 ? "danger" : "gold"}>{u.pct >= 100 ? "Limite atingido" : "Perto do limite"}</Badge>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </Card>
   );
 }
