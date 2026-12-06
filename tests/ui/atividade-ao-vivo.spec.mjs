@@ -70,3 +70,17 @@ test("quem ainda não pagou (aguardando pagamento) não vê a sala", async ({ pa
   await expect(page.getByText("Gira online")).toBeVisible();
   await expect(page.getByTestId("ritual-video-room")).toHaveCount(0);
 });
+
+test("casa cancela o ritual: a confirmação avisa o reembolso integral e o cancelamento é enviado", async ({ page }) => {
+  const calls = await casa(page);
+  await page.goto(`/casa/${OWN}?aba=rituais`);
+  await expect(page.getByText("Gira online")).toBeVisible();
+  await page.getByRole("button", { name: "Cancelar ritual" }).click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg).toContainText("3 pessoas já reservaram");
+  await expect(dlg).toContainText("recebe o valor de volta por inteiro");
+  const r = await new AxeBuilder({ page }).analyze();
+  expect(r.violations.filter((v) => ["serious", "critical"].includes(v.impact))).toEqual([]);
+  await dlg.getByRole("button", { name: "Cancelar ritual" }).click();
+  await expect.poll(() => calls.find((c) => c.kind === "rest" && c.name === "events" && c.method === "PATCH")?.body).toEqual({ status: "cancelado" });
+});

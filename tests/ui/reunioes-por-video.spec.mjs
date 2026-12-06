@@ -408,6 +408,8 @@ test("marcar reunião com sala de espera envia p_waiting verdadeiro (e falso por
   await page.getByLabel("Sala de espera").check();
   await page.getByRole("button", { name: "Marcar reunião" }).click();
   await expect.poll(() => calls.find((c) => c.name === "video_schedule")?.body).toMatchObject({ p_waiting: true, p_kind: "reuniao" });
+  await expect(page.getByText("Reunião marcada.")).toBeVisible();
+  await expect(page.getByLabel("Título")).toHaveValue("");
   await page.getByLabel("Título").fill("Sem espera");
   await page.getByLabel("Dia").fill(day); await page.getByLabel("Hora").fill("19:30");
   await page.getByRole("button", { name: "Marcar reunião" }).click();
