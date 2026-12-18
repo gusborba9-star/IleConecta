@@ -149,3 +149,6 @@ Roadmap só é atualizado após validação pelo CTO. Uma execução não altera
 ## 13. Regra final
 
 O executor não possui autoridade para mudar a visão do Ilê Conecta. Sua função é executar com precisão, resolver problemas dentro do escopo e apresentar evidências. Qualquer mudança de produto, regra ou decisão comercial retorna ao proprietário/CTO para aprovação.
+
+## 12. Ordem de 17/12/2026 (conclusão integral e nivelamento)
+A ordem manteve proibidos, sem autorização específica: merge na main, deploy de produção, migrations/rollouts no Supabase hospedado, alterações destrutivas ou irreversíveis em dados/configurações de produção, pagamentos reais, mudança de preços/planos/regras comerciais, contratação ou mudança de planos Vercel/Supabase e exclusão de branches/PRs/histórico. Preview conectado ao Supabase principal não é ambiente de teste. Validação de banco: ambiente isolado, dados sintéticos, procedimento reproduzível (`supabase/verify`). Antes de pedir autorização para aplicar uma migration, o executor entrega o dossiê (SQL completo, comparação, impactos, regressão, reversão): modelo em `DOSSIE_MIGRATION_0231.md`.
