@@ -31,3 +31,10 @@ Regra: nada é aplicado em produção que não tenha passado antes pela homologa
 
 ## 4. Critérios para abrir a homologação como "pronta"
 Fingerprint idêntico; zero segredo de produção; zero cron apontando para produção; e-mail/pagamento só em teste; guarda de ambiente continua ativa; um ensaio completo do fluxo da seção 3 com uma migration real (a 0231, por exemplo) antes de qualquer lançamento.
+
+## 5. Artefatos prontos no repositório (18/12/2026)
+- `supabase/homologacao/seed_sintetico.sql`: 3 contas, 2 casas e 2 eventos sintéticos (e-mails `.invalid`), reexecutável; validado no Postgres local com as 232 migrations (rodado duas vezes, sem duplicar).
+- `scripts/homologacao/guarda.mjs`: trava obrigatória de qualquer ferramenta de homologação: recusa o projeto de produção (em qualquer campo), exige que o host bata com o ref do projeto e uma confirmação exata `HOMOLOGACAO:<ref>`. Testada com alvos de produção, maiúsculas, host trocado e entradas vazias.
+- `scripts/homologacao/manifesto.mjs`: manifesto das migrations (ordem única, hash de cada uma e do conjunto, hoje 0001–0233), sem rede; é a conferência do que a homologação deve receber.
+- Comparação final: `scripts/nivelamento/comparar.mjs banco` (fingerprint da homologação == repositório até a última migration aplicada nela).
+Nenhuma ferramenta conecta a projeto hospedado: o único acesso a banco é o Postgres local (127.0.0.1:5544, fixo no harness), e o fingerprint do hospedado entra por arquivo.
