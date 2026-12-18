@@ -294,7 +294,8 @@ Deno.serve(async (req) => {
   let completionTokens = 0;
   try {
     let withCache = true;
-    const ask = async (extra?: { draft: string; note: string }): Promise<any> => {
+    type ModelOut = { model?: string; choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } } };
+    const ask = async (extra?: { draft: string; note: string }): Promise<ModelOut> => {
       const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         signal: controller.signal,
