@@ -70,6 +70,7 @@ export const CRON_DESCRIPTIONS = {
   "purge-moment-publish-log": "Limpeza: apaga o registro de publicações de momentos (usado só para o limite do dia) com mais de 3 dias.",
   "purge-handoff-events": "Limpeza de privacidade: apaga o histórico de passagens para atendimento humano com mais de 12 meses.",
   "purge-live-pings": "Limpeza: apaga os sinais de presença das lives com mais de 30 dias.",
+  "purge-cron-history": "Limpeza: apaga o histórico de execuções das rotinas com mais de 7 dias (mantém o das últimas 24 h usado nos alertas).",
   "purge-message-archive": "Limpeza de privacidade: apaga o arquivo de mensagens cujo prazo de guarda terminou.",
   "purge-staff-audit": "Limpeza de privacidade: apaga o registro de ações da equipe cujo prazo de guarda terminou.",
   "purge-promo-conversions": "Limpeza de privacidade: apaga as conversões atribuídas a anúncios com mais de 13 meses (guarda só anúncio e referência, sem a pessoa).",
