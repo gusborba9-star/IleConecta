@@ -1,3 +1,5 @@
+> **ADIADA (decisão do proprietário, 18/12/2026):** nenhuma rotina de limpeza será implementada ou aplicada até nova decisão específica. Exclusão permanente de histórico não está autorizada.
+
 # Proposta — retenção do histórico do pg_cron (NÃO autorizada nesta etapa)
 
 Separada da 0233 por ordem do proprietário (17/12/2026). Nada disso foi aplicado; a exclusão permanente de históricos não está autorizada.

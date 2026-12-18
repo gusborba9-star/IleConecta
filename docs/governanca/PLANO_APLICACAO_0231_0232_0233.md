@@ -1,9 +1,9 @@
 # Plano de aplicação no banco hospedado — migrations 0231, 0232 e 0233
 
-Status: **NÃO executar** sem confirmação específica do proprietário. Preparado em 17/12/2026.
+Status: **NÃO executar** (em 18/12/2026 o proprietário confirmou: 0231/0232/0233 só versionadas; 0233 além disso bloqueada até decisão sobre retenção) sem confirmação específica do proprietário. Preparado em 17/12/2026.
 
 ## 1. Pré-requisitos
-- PR #410 integrado e SHA final registrado aqui: `SHA = (preencher após o merge)`; CI do SHA final 100% verde.
+- PR #410 integrado e SHA final registrado aqui: `SHA = 025fe9fa492a5eee16ef75b76623e2c36c34a82d` (squash da #410; main atual após #411: `bc7eaba0e04ce52320c723be5b53e63b1c9514db`, árvore idêntica ao head validado `9664d4b`); CI do SHA final 100% verde.
 - Deploy de produção da Vercel decidido (o merge na main publica sozinho; ver nota no PR).
 - 0233 só depois de a retenção de histórico estar resolvida (a função da 0233 não depende da limpeza; a limpeza ficou fora da migration).
 

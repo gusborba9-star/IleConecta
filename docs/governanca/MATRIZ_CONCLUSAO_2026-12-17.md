@@ -28,3 +28,15 @@ Merges dos PRs #407–#409; migrations 0225–0230 aplicadas; função `video` v
 
 ## Itens de decisão ou ação do proprietário
 Autorizar (ou não) rollout das migrations 0231, 0232, 0233 e merge dos PRs #410/#411 (e publicação da função `assistant-chat`); decidir o ambiente de homologação; conferência semanal do painel Supabase; teto de gasto na OpenRouter; teste de vídeo com 3 dispositivos; resposta do advogado sobre vídeo; apagar `stripe-check` e `asaas-sandbox-check`; contratar Supabase Pro e Vercel Pro antes do lançamento; limpeza de dados de teste.
+
+
+## Integração e conferência pós-merge (18/12/2026)
+| Item | Evidência |
+|---|---|
+| PR #410 | Merge (squash) `025fe9f`; 8 checks verdes no SHA final `395ee26`; deploy de produção READY nesse SHA |
+| PR #411 | Merge (squash) `bc7eaba0e04ce52320c723be5b53e63b1c9514db`; 8 checks verdes no head `9664d4b`; árvore da main == árvore do head validado (md5 da lista de arquivos idêntico); nenhuma alteração adicional na integração |
+| Deploy Vercel | `dpl_CB74AFyphxiWfZsE2bR7pd1st4DV`, produção, SHA `bc7eaba`, READY, aliases ileconecta.com.br e www; único deploy, consequência exclusiva do merge |
+| Workflows | Nenhum workflow aplica migrations (busca em `.github/workflows`); `deploy-functions.yml` é manual e não foi executado |
+| Supabase (leitura) | 77 linhas de migração (inalterado); md5 `house_is_hidden` b4753f5b…, `referral_on_first_login` 85bfddb9…, `health_cron` 2cf9ecb5… = definições antigas (0231–0233 NÃO aplicadas); `assistant-chat` v64, hash 56740bcc… (NÃO publicada) |
+| Retenção do histórico do cron | Adiada; sem rotina de limpeza |
+| Cache da assistente | Merge feito; economia segue NÃO medida; só vale após publicar a função (depende de autorização específica) |
