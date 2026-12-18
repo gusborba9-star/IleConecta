@@ -594,6 +594,24 @@ export function buildSystemParts({ house, assistant, services, events, plan, cat
   return { stable: lines.join("\n"), dynamic: live.join("\n").replace(/^\n+/, "") };
 }
 
+/**
+ * Mensagem de sistema no formato do provedor. Com cache: duas partes de texto, a fixa com marcador de cache (OpenRouter/Anthropic; OpenAI usa cache automático por prefixo
+ * e ignora o marcador). Sem cache: um texto só, formato aceito por qualquer modelo (usado se o provedor recusar o formato com partes).
+ */
+export function systemMessage(parts, withCache = true) {
+  if (!withCache) return { role: "system", content: `${parts.stable}\n\n${parts.dynamic}` };
+  return { role: "system", content: [{ type: "text", text: parts.stable, cache_control: { type: "ephemeral" } }, { type: "text", text: parts.dynamic }] };
+}
+
+/** Tokens do prompt lidos do cache e gravados nele, como o OpenRouter informa em usage (zero quando o provedor não informa). */
+export function cacheStats(usage) {
+  const d = usage?.prompt_tokens_details ?? {};
+  const n = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : 0);
+  const prompt = n(usage?.prompt_tokens);
+  const cached = Math.min(n(d.cached_tokens), prompt || n(d.cached_tokens));
+  return { prompt, cached, written: n(d.cache_write_tokens), pct: prompt > 0 ? Math.round((cached / prompt) * 100) : 0 };
+}
+
 /** O prompt inteiro em um texto só (testes e avaliação). */
 export function buildSystemPrompt(ctx) {
   const { stable, dynamic } = buildSystemParts(ctx);

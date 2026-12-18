@@ -44,3 +44,103 @@ test("casas diferentes têm partes fixas diferentes (cache nunca mistura casas)"
   const y = base(); y.house.name = "Outra Casa";
   assert.notEqual(x.stable, buildSystemParts({ ...y, now: new Date() }).stable);
 });
+
+// ---------- comparação com a versão anterior do prompt ----------
+import * as antes from "./fixtures/assistant-logic-prompt-anterior.js";
+import * as depois from "../supabase/functions/assistant-chat/logic.js";
+
+const NOW = new Date("2026-12-18T10:00:00Z");
+const cenarios = () => {
+  const b = base();
+  const full = { ...b, now: NOW, agenda: ["Sexta 20h — Gira aberta (traje branco)"], catalog: [{ name: "Jogo de búzios", price_text: "R$ 120", description: "Consulta" }], pending: { reason: "quer falar com a casa" } };
+  return {
+    completo: full,
+    minimo: { house: { name: "Casa Mínima" }, assistant: { display_name: "", profile: {} }, services: [], events: [], plan: "gratis", now: NOW },
+    sem_pagamento: { ...b, now: NOW, payments: false },
+    com_desconto: { ...b, plan: "avancado", assistant: { ...b.assistant, max_discount_percent: 10 }, now: NOW },
+    sem_agenda_com_pendente: { ...b, now: NOW, pending: { reason: "dúvida sobre preço" } },
+    so_eventos: { ...b, services: [], now: NOW },
+    so_servicos: { ...b, events: [], now: NOW },
+    esgotado: { ...b, events: [{ ...b.events[0], seats_left: 0 }], now: NOW },
+  };
+};
+const linhas = (t) => t.split("\n").filter((l) => l.trim() !== "").sort();
+
+test("nenhuma regra, instrução, informação ou capacidade foi perdida: as mesmas linhas, só em outra ordem", () => {
+  for (const [nome, ctx] of Object.entries(cenarios())) {
+    const a = antes.buildSystemPrompt(ctx);
+    const d = depois.buildSystemPrompt(ctx);
+    assert.deepEqual(linhas(d), linhas(a), `cenário ${nome}`);
+    assert.equal(d.length >= a.length - 4 && d.length <= a.length + 8, true, `tamanho ${nome}: ${a.length} → ${d.length}`);
+  }
+});
+
+test("a ordem das regras e dos dados da casa, dentro de cada bloco, é a anterior", () => {
+  for (const [nome, ctx] of Object.entries(cenarios())) {
+    const a = antes.buildSystemPrompt(ctx).split("\n");
+    const { stable, dynamic } = depois.buildSystemParts(ctx);
+    const fixa = stable.split("\n"), din = dynamic.split("\n");
+    const idx = (arr, l) => arr.indexOf(l);
+    // toda linha da parte fixa aparece no prompt anterior na mesma ordem relativa
+    let ult = -1;
+    for (const l of fixa.filter((x) => x.trim())) { const i = a.indexOf(l, ult + 1); assert.ok(i > ult, `${nome}: linha fora de ordem na fixa: ${l.slice(0, 60)}`); ult = i; }
+    ult = -1;
+    for (const l of din.filter((x) => x.trim() && !x.startsWith("Data e hora"))) { const i = a.indexOf(l, ult + 1); assert.ok(i > ult, `${nome}: linha fora de ordem na dinâmica: ${l.slice(0, 60)}`); ult = i; }
+  }
+});
+
+test("só varia fora do bloco cacheável: nada da parte fixa depende de hora, vagas, horários livres ou aviso", () => {
+  const c = cenarios().completo;
+  const variantes = [
+    { ...c, now: new Date("2027-03-01T03:04:05.678Z") },
+    { ...c, events: [{ ...c.events[0], seats_left: 1 }] },
+    { ...c, services: [{ ...c.services[0], next_slots: [] }] },
+    { ...c, pending: null },
+    { ...c, pending: { reason: "outra coisa" } },
+  ];
+  const ref = depois.buildSystemParts(c).stable;
+  for (const v of variantes) assert.equal(depois.buildSystemParts(v).stable, ref);
+});
+
+test("isolamento: duas casas nunca compartilham a parte fixa, mesmo com dados quase iguais", () => {
+  const a = cenarios().completo;
+  const casas = [
+    { ...a, house: { ...a.house, name: "Casa B" } },
+    { ...a, assistant: { ...a.assistant, instructions: "Outra orientação." } },
+    { ...a, catalog: [] },
+    { ...a, agenda: [] },
+    { ...a, plan: "gratis" },
+  ];
+  const ref = depois.buildSystemParts(a).stable;
+  for (const c of casas) assert.notEqual(depois.buildSystemParts(c).stable, ref);
+});
+
+test("tamanho mínimo para cache: a parte fixa de uma casa completa passa de 1024 tokens (limite da OpenAI) mesmo no pior caso (casa mínima)", () => {
+  const { stable } = depois.buildSystemParts(cenarios().minimo);
+  // ~4 letras por token em português é uma aproximação otimista; usa-se 3 como margem
+  assert.ok(stable.length / 3 > 1024, `casa mínima: ${stable.length} letras ≈ ${Math.round(stable.length / 3)}+ tokens`);
+});
+
+test("formato para o provedor: com cache são duas partes e só a fixa leva o marcador; sem cache é um texto só com o mesmo conteúdo", () => {
+  const parts = depois.buildSystemParts({ ...cenarios().completo });
+  const com = depois.systemMessage(parts, true);
+  assert.equal(com.role, "system");
+  assert.equal(com.content.length, 2);
+  assert.deepEqual(com.content[0].cache_control, { type: "ephemeral" });
+  assert.equal(com.content[1].cache_control, undefined);
+  assert.equal(com.content[0].text, parts.stable);
+  const sem = depois.systemMessage(parts, false);
+  assert.equal(typeof sem.content, "string");
+  assert.equal(sem.content, `${parts.stable}\n\n${parts.dynamic}`);
+  assert.equal(sem.content, depois.buildSystemPrompt({ ...cenarios().completo }));
+});
+
+test("registro de cache: lê os campos do OpenRouter e nunca inventa economia", () => {
+  assert.deepEqual(depois.cacheStats({ prompt_tokens: 2000, prompt_tokens_details: { cached_tokens: 1500, cache_write_tokens: 0 } }), { prompt: 2000, cached: 1500, written: 0, pct: 75 });
+  assert.deepEqual(depois.cacheStats({ prompt_tokens: 2000, prompt_tokens_details: { cache_write_tokens: 1800 } }), { prompt: 2000, cached: 0, written: 1800, pct: 0 });
+  for (const u of [undefined, null, {}, { prompt_tokens: 100 }, { prompt_tokens: "x", prompt_tokens_details: { cached_tokens: -5 } }]) {
+    const r = depois.cacheStats(u);
+    assert.equal(r.cached, 0); assert.equal(r.pct, 0);
+  }
+  assert.ok(depois.cacheStats({ prompt_tokens: 100, prompt_tokens_details: { cached_tokens: 900 } }).pct <= 100);
+});

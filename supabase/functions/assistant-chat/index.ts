@@ -6,6 +6,8 @@ import {
   HISTORY_LIMIT,
   buildGreeting,
   buildSystemParts,
+  systemMessage,
+  cacheStats,
   checkGate,
   cleanReply,
   hasGuaranteeTalk,
@@ -291,7 +293,8 @@ Deno.serve(async (req) => {
   let promptTokens = 0;
   let completionTokens = 0;
   try {
-    const ask = async (extra?: { draft: string; note: string }) => {
+    let withCache = true;
+    const ask = async (extra?: { draft: string; note: string }): Promise<any> => {
       const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         signal: controller.signal,
@@ -304,12 +307,16 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           model: models[0],
           models,
-          messages: [{ role: "system", content: [{ type: "text", text: parts.stable, cache_control: { type: "ephemeral" } }, { type: "text", text: parts.dynamic }] }, ...chat, ...(extra ? [{ role: "assistant", content: extra.draft }, { role: "user", content: extra.note }] : [])],
+          messages: [systemMessage(parts, withCache), ...chat, ...(extra ? [{ role: "assistant", content: extra.draft }, { role: "user", content: extra.note }] : [])],
           ...modelParams(models[0]),
           user: user.id,
         }),
       });
-      if (!res.ok) throw new Error(`openrouter_${res.status}`);
+      if (!res.ok) {
+        // Provedor que não aceita a mensagem de sistema em partes/marcador de cache: repete uma vez em texto simples (sem cache), nunca deixa a casa sem resposta.
+        if (withCache && (res.status === 400 || res.status === 422)) { withCache = false; console.error("assistant_cache_fallback", res.status); return await ask(extra); }
+        throw new Error(`openrouter_${res.status}`);
+      }
       return await res.json();
     };
     let out = await ask();
@@ -317,8 +324,8 @@ Deno.serve(async (req) => {
     usedModel = out?.model ?? models[0];
     promptTokens = Number(out?.usage?.prompt_tokens ?? 0);
     completionTokens = Number(out?.usage?.completion_tokens ?? 0);
-    // Medição do cache do provedor (só no registro da função, sem dado pessoal): quantos tokens do prompt vieram do cache.
-    console.log("assistant_cache", JSON.stringify({ model: out?.model, prompt: promptTokens, cached: Number(out?.usage?.prompt_tokens_details?.cached_tokens ?? 0), stable_chars: parts.stable.length }));
+    // Medição do cache do provedor (só no registro da função, sem dado pessoal): tokens do prompt lidos do/gravados no cache.
+    console.log("assistant_cache", JSON.stringify({ model: out?.model, with_cache_format: withCache, ...cacheStats(out?.usage), stable_chars: parts.stable.length }));
     // A casa não quer frases de "não garanto / não posso afirmar" numa venda: pede para refazer uma vez e, se ainda escapar, corta a frase.
     if (hasGuaranteeTalk(reply)) {
       try {
