@@ -18,3 +18,15 @@ Feito em 17/12 (somente leitura): status do projeto, `cron.job` e `cron.job_run_
 - O que isso mostra: o projeto tem atividade real e contínua, gerada pelas rotinas (video-sweep a cada 5 min, refund-sweep a cada 10, health-check a cada 10 etc.).
 - O que NÃO se pode prometer: que uma consulta ou essas rotinas garantam o prazo da política de inatividade do plano Free; a regra é do Supabase e pode mudar.
 - Procedimento recomendado: conferir o painel e e-mails do Supabase **semanalmente** (responsável: proprietário), e a cada mudança de plano; se aparecer aviso de pausa, abrir o painel (leitura) e avisar a engenharia. Plano Pro antes do lançamento público elimina o risco.
+
+## Stripe (somente leitura, modo TESTE)
+Dois webhooks de teste ativos, ambos apontando para o Supabase de produção: `payments` (checkout.session.completed / async_payment_succeeded / async_payment_failed / expired, charge.refunded) e `platform-billing` (checkout.session.completed / async_payment_succeeded / async_payment_failed / expired, payment_intent.succeeded). Nenhuma chamada em modo real foi feita. Pagamentos reais seguem desativados.
+
+## Privacidade (exclusão de conta)
+Verificado no banco: 1 pedido de exclusão, executado; e-mail do login substituído por endereço inválido, acesso banido, perfil anonimizado, identidade retida pelo prazo legal. A casa dessa conta está oculta (hoje pelo estado de cobrança; a 0231 garante também pela regra da conta excluída).
+
+## Entregas preparadas nesta ordem (nada aplicado no hospedado)
+- 0231 casa de conta excluída some da rede (dossiê `DOSSIE_MIGRATION_0231.md`, 20/20 locais).
+- 0232 indicação: limite mensal sem corrida + recuperação (defeito provado; 19/19 locais).
+- 0233 saúde do cron leve (378 ms → 6 ms com 43 mil linhas; 14/14 locais) e limpeza do histórico.
+- PR #411: prefixo estável (cache) da assistente das casas.
