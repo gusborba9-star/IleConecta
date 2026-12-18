@@ -1,8 +1,11 @@
+import { serverBackendAllowed } from "../src/lib/envGuardCore.js";
 // Mapa do site para o Google: a página inicial e a página pública de cada casa.
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 export default async function handler(req, res) {
-  const base = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const rawBase = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  // Preview/Development nunca leem o banco de produção (guarda P0 de ambiente)
+  const base = serverBackendAllowed(rawBase, process.env.VERCEL_ENV) ? rawBase : undefined;
   const key = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
   const host = req.headers["x-forwarded-host"] || req.headers.host || "ile-conecta.vercel.app";
   // o endereço antigo da Vercel não vira endereço oficial: o Google e os links compartilhados usam sempre o domínio próprio
