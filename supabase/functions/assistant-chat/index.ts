@@ -5,7 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   HISTORY_LIMIT,
   buildGreeting,
-  buildSystemPrompt,
+  buildSystemParts,
   checkGate,
   cleanReply,
   hasGuaranteeTalk,
@@ -276,7 +276,7 @@ Deno.serve(async (req) => {
     if (hs && hs.state === "pendente" && Date.now() - new Date(String(hs.updated_at)).getTime() < 2 * 3600_000) pending = { reason: String(hs.reason ?? "") };
   }
 
-  const system = buildSystemPrompt({
+  const parts = buildSystemParts({
     house, assistant: assistantWithHours, services: servicesWithSlots, events: eventsWithSeats, plan: house.plan, catalog: catalog ?? [], agenda,
     payments: payOn === true, pending, matrix: planMatrix,
   });
@@ -304,7 +304,7 @@ Deno.serve(async (req) => {
         body: JSON.stringify({
           model: models[0],
           models,
-          messages: [{ role: "system", content: system }, ...chat, ...(extra ? [{ role: "assistant", content: extra.draft }, { role: "user", content: extra.note }] : [])],
+          messages: [{ role: "system", content: [{ type: "text", text: parts.stable, cache_control: { type: "ephemeral" } }, { type: "text", text: parts.dynamic }] }, ...chat, ...(extra ? [{ role: "assistant", content: extra.draft }, { role: "user", content: extra.note }] : [])],
           ...modelParams(models[0]),
           user: user.id,
         }),
@@ -317,6 +317,8 @@ Deno.serve(async (req) => {
     usedModel = out?.model ?? models[0];
     promptTokens = Number(out?.usage?.prompt_tokens ?? 0);
     completionTokens = Number(out?.usage?.completion_tokens ?? 0);
+    // Medição do cache do provedor (só no registro da função, sem dado pessoal): quantos tokens do prompt vieram do cache.
+    console.log("assistant_cache", JSON.stringify({ model: out?.model, prompt: promptTokens, cached: Number(out?.usage?.prompt_tokens_details?.cached_tokens ?? 0), stable_chars: parts.stable.length }));
     // A casa não quer frases de "não garanto / não posso afirmar" numa venda: pede para refazer uma vez e, se ainda escapar, corta a frase.
     if (hasGuaranteeTalk(reply)) {
       try {

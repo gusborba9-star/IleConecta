@@ -433,13 +433,19 @@ export function serviceHowTo(s, payments = false) {
   return "combinado direto com a casa por esta conversa (não há botão para este serviço)";
 }
 
-export function buildSystemPrompt({ house, assistant, services, events, plan, catalog = [], agenda = null, payments = false, pending = null, now = new Date(), matrix = null }) {
+/**
+ * O prompt em duas partes, para o cache do provedor funcionar: a parte FIXA (regras + dados escritos pela casa: igual em todas as conversas da mesma casa) vem primeiro;
+ * a parte que muda a cada pedido (serviços com próximos horários, rituais com vagas restantes, aviso de passagem para a casa, data e hora) fica no fim.
+ * Qualquer mudança na fixa apaga o cache dessa casa; por isso nada que varie por conversa ou por minuto entra nela.
+ */
+export function buildSystemParts({ house, assistant, services, events, plan, catalog = [], agenda = null, payments = false, pending = null, now = new Date(), matrix = null }) {
   const discount = allowedDiscountPercent(plan, assistant, matrix);
   const selling = canSell(plan, assistant, matrix);
   const profile = normalizeProfile(assistant.profile);
   const offerings = oneLine(house.offerings, 800);
   const items = normalizeCatalog(catalog);
   const lines = [];
+  const live = [];
   lines.push(`Você é ${oneLine(assistant.display_name || "a assistente", 40)}, atendente virtual da casa espiritual "${oneLine(house.name, 100)}"${house.category ? ` (${oneLine(house.category, 80)})` : ""}.`);
   lines.push(`Fale sempre em português do Brasil, com tom ${TONES[profile.tone]}, respeito e clareza. Mensagens curtas: no máximo 4 frases, em texto simples (sem markdown, sem asteriscos), sem exagero de emojis. Não presuma o gênero de quem escreve: use formas neutras ("se tiver interesse", "você não está só"), nunca escreva pares como "sozinha ou sozinho".`);
 
@@ -516,10 +522,6 @@ export function buildSystemPrompt({ house, assistant, services, events, plan, ca
   lines.push(`- Assunto delicado (luto, crise emocional, saúde)${profile.handoff ? " ou tratar de: " + profile.handoff : ""}: acolha em poucas frases, sem diagnóstico, e converse a partir do que a casa realiza: cite pelo nome o trabalho que possa ajudar (se houver vaga), sem prometer resultado; deixe a casa como opção. Reclamação: acolha e passe para a casa. Se a pessoa falar em se machucar ou tirar a própria vida, acolha, diga \"você não está só\", indique o CVV (ligue 188, 24h) e termine com ${HANDOFF_MARK}.`);
   lines.push("- Você pode informar o horário de atendimento cadastrado.");
 
-  if (pending) {
-    lines.push("");
-    lines.push(`A CASA JÁ FOI AVISADA${pending.reason ? " sobre: " + oneLine(pending.reason, 160) : ""} e responde por aqui. Você continua atendendo: converse também sobre esse assunto, explicando e vendendo a partir do que a casa oferece, sem prometer resultado nem decidir o que só a casa decide (valor não listado, horário, condição). Se a pessoa falar de outro assunto, atenda normalmente. Não repita que avisou a casa a cada mensagem e não use ${HANDOFF_MARK} de novo para o mesmo assunto.`);
-  }
   lines.push("");
   lines.push(`PASSAR PARA A CASA (marcador ${HANDOFF_MARK}): o marcador avisa a casa. Você é a primeira camada de atendimento e venda: passe só quando não houver mais o que fazer. Use-o SOMENTE quando:`);
   const handoffCases = [];
@@ -531,8 +533,6 @@ export function buildSystemPrompt({ house, assistant, services, events, plan, ca
   handoffCases.forEach((c, i) => lines.push(`${"abcde"[i]}) ${c}${i === handoffCases.length - 1 ? "." : ";"}`));
   lines.push(`Nesses casos, afirme em uma frase que vai passar para a casa (nunca pergunte se pode passar), que a casa responde por aqui assim que puder (nunca prometa prazo) e pergunte se pode ajudar em mais alguma coisa enquanto isso, e termine a mensagem com ${HANDOFF_MARK} ou [[CASA: assunto curto]] (ex.: [[CASA: Gira, 2/11]]). Em qualquer outro caso NÃO use o marcador: nem quando você só informou algo, fez uma pergunta, falou de ritual coletivo${selling ? ", de desconto ou de serviço com botão" : " ou de desconto"}.`);
 
-  lines.push("");
-  lines.push(`Data e hora atuais (UTC): ${now.toISOString()}`);
   lines.push(`Horário de atendimento da casa: ${describeHours(assistant.business_hours)}`);
   if (assistant.instructions) {
     lines.push("");
@@ -568,24 +568,36 @@ export function buildSystemPrompt({ house, assistant, services, events, plan, ca
     if (agenda.length === 0) lines.push("(nenhuma data liberada no momento; se perguntarem por datas, diga que vai confirmar com a casa)");
     for (const a of agenda) lines.push(`- ${a} — SEM RESERVA E SEM PAGAMENTO: se a pessoa quiser ir, passe o interesse para a casa`);
   }
-  lines.push("");
-  lines.push("SERVIÇOS DISPONÍVEIS:");
-  if (services.length === 0) lines.push("(nenhum cadastrado)");
+  if (pending) {
+    live.push("");
+    live.push(`A CASA JÁ FOI AVISADA${pending.reason ? " sobre: " + oneLine(pending.reason, 160) : ""} e responde por aqui. Você continua atendendo: converse também sobre esse assunto, explicando e vendendo a partir do que a casa oferece, sem prometer resultado nem decidir o que só a casa decide (valor não listado, horário, condição). Se a pessoa falar de outro assunto, atenda normalmente. Não repita que avisou a casa a cada mensagem e não use ${HANDOFF_MARK} de novo para o mesmo assunto.`);
+  }
+  live.push("");
+  live.push("SERVIÇOS DISPONÍVEIS:");
+  if (services.length === 0) live.push("(nenhum cadastrado)");
   for (const s of services.slice(0, 30)) {
     const slots = Array.isArray(s.next_slots) ? s.next_slots.slice(0, 3).map(brtDateTime) : [];
     const bookingNote = s.bookable ? ` — COM AGENDA (${Number(s.duration_min) || 30} min; o cliente agenda na página)${slots.length ? `; próximos horários livres: ${slots.join(", ")}` : "; sem horários livres no momento"}` : "";
-    lines.push(`- ${oneLine(s.title, 100)} [${serviceKindLabel(s.kind, s.custom_kind)}${s.delivery ? `, ${deliveryLabel(s.delivery)}` : ""}] — ${formatCents(s.price_cents)}${bookingNote} — como contratar: ${selling ? serviceHowTo(s, payments) : "a casa combina direto com a pessoa por esta conversa (passe para a casa)"}${s.description ? ` — ${oneLine(s.description, 240)}` : ""}`);
+    live.push(`- ${oneLine(s.title, 100)} [${serviceKindLabel(s.kind, s.custom_kind)}${s.delivery ? `, ${deliveryLabel(s.delivery)}` : ""}] — ${formatCents(s.price_cents)}${bookingNote} — como contratar: ${selling ? serviceHowTo(s, payments) : "a casa combina direto com a pessoa por esta conversa (passe para a casa)"}${s.description ? ` — ${oneLine(s.description, 240)}` : ""}`);
   }
-  lines.push("");
-  lines.push("RITUAIS E EVENTOS ABERTOS (rituais coletivos; reserva pelo botão \"Reservar vaga\"):");
-  if (events.length === 0) lines.push("(nenhum no momento)");
+  live.push("");
+  live.push("RITUAIS E EVENTOS ABERTOS (rituais coletivos; reserva pelo botão \"Reservar vaga\"):");
+  if (events.length === 0) live.push("(nenhum no momento)");
   for (const e of events.slice(0, 15)) {
     const leftN = Number(e.seats_left);
     const left = Number.isFinite(leftN) ? (leftN > 0 ? ` — ${leftN} vagas restantes` : " — ESGOTADO (o cliente pode entrar na fila de espera pelo botão do ritual e é avisado se abrir vaga)") : "";
     const asks = Array.isArray(e.intake_fields) && e.intake_fields.length ? ` — pede do participante: ${e.intake_fields.map((f) => oneLine(f.label, 40)).join(", ")}` : "";
-    lines.push(`- ${oneLine(e.title, 100)} — ${formatCents(e.price_cents)} — ${ritualModeLabel(e.mode)} — ${brtDateTime(e.starts_at)}${left}${asks}${e.description ? ` — ${oneLine(e.description, 240)}` : ""} — COM RESERVA: botão "Reservar vaga"`);
+    live.push(`- ${oneLine(e.title, 100)} — ${formatCents(e.price_cents)} — ${ritualModeLabel(e.mode)} — ${brtDateTime(e.starts_at)}${left}${asks}${e.description ? ` — ${oneLine(e.description, 240)}` : ""} — COM RESERVA: botão "Reservar vaga"`);
   }
-  return lines.join("\n");
+  live.push("");
+  live.push(`Data e hora atuais (UTC): ${now.toISOString()}`);
+  return { stable: lines.join("\n"), dynamic: live.join("\n").replace(/^\n+/, "") };
+}
+
+/** O prompt inteiro em um texto só (testes e avaliação). */
+export function buildSystemPrompt(ctx) {
+  const { stable, dynamic } = buildSystemParts(ctx);
+  return `${stable}\n\n${dynamic}`;
 }
 
 /** Converte o histórico do banco no formato do modelo. */
