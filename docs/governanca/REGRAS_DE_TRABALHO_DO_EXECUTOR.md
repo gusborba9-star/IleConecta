@@ -50,3 +50,7 @@ Esta regra vale para todas as ordens de execução, de qualquer tipo, até alter
 - Todo defeito de concorrência se prova primeiro (teste que falha antes e passa depois), em Postgres local com conexões simultâneas.
 - Nenhum teste manual em Preview/Development enquanto estiverem ligados ao Supabase de produção.
 - Medir antes de afirmar economia: o que não foi medido com dado real fica registrado como estimativa.
+
+
+## 7. Nivelamento contínuo (18/12/2026)
+A cada integração na main e antes/depois de aplicar migration ou publicar função, o executor atualiza a matriz GitHub × Vercel × Supabase de `NIVELAMENTO_CONTINUO.md` comparando o estado efetivo dos objetos (fingerprint), nunca contagens. Divergência nova sem rastreio é defeito de processo. Aplicar/publicar continua exigindo autorização específica.
