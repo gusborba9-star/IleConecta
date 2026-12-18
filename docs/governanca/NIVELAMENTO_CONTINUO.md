@@ -12,10 +12,10 @@ Diretriz do proprietário (18/12/2026): a stack é um sistema integrado; o repos
 Comando: `node scripts/nivelamento/comparar.mjs banco <fingerprint_hospedado.json>` e `... funcao <slug> <json>`; núcleo puro testado em `tests/nivelamento-core.test.mjs`. Divergências aceitas (com justificativa) ficam em `supabase/verify/nivelamento_aceitas.json`. Comentários `--` e indentação são normalizados porque o hospedado não guarda os comentários do editor.
 Rotina: rodar a cada integração na main, antes e depois de qualquer aplicação no banco ou publicação de função, e no relatório. Reaproveita-se a evidência enquanto nada mudou (a main ou o hospedado).
 
-## Matriz em 18/12/2026 (main `008e283`, deploy de produção READY nesse SHA após a #414; conteúdo do site idêntico ao anterior)
+## Matriz em 18/12/2026 (main `103135e` após a #415; deploy de produção `dpl_6yPJ8uNt…` READY nesse SHA; conteúdo do site idêntico ao anterior)
 | Item | GitHub | Vercel | Supabase | Situação | Risco | Ação |
 |---|---|---|---|---|---|---|
-| Site (código web) | main `008e283` | produção `dpl_Fc5ja1Xy…` no SHA `008e283` | — | **Sincronizado** | — | — |
+| Site (código web) | main `103135e` | produção `dpl_6yPJ8uNt…` no SHA `103135e` | — | **Sincronizado** | — | — |
 | Variáveis do site | — | só `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (chave pública), iguais em production/preview/development | — | **Divergência de arquitetura** (Preview/Dev apontam para produção); mitigada em código pela guarda (#413) | Médio (mitigado) | Camada 2: projeto de homologação + variáveis por alvo (autorização) |
 | Schema `public` (tabelas, RLS, políticas, gatilhos, índices, restrições, visões, permissões) | migrations 0001–0230 | — | 2.470 objetos idênticos ao repositório | **Sincronizado** | — | — |
 | Funções SQL (674) | migrations 0001–0230 | — | 673 idênticas + 1 aceita | **Sincronizado** (1 textual aceita: `admin_recovery_get`, parênteses equivalentes) | Nulo | Alinhar numa próxima aplicação autorizada |
