@@ -48,6 +48,24 @@ r: {
 }
 const svc = await as(CL.O, async (c) => Number((await q(c, "select count(*) n from services where house_id=$1", [A.H])).rows[0].n));
 ok("serviços da casa excluída não aparecem", svc === 0);
+
+// --- regressão extra (ordem de 17/12): privilégios, cobrança ligada, dependentes e reversão ---
+const OLD = `create or replace function public.house_is_hidden(h uuid) returns boolean language sql stable security definer set search_path = public as $$ select h is not null and public.house_billing_on() and exists (select 1 from public.house_billing_state s where s.house_id = h and (s.total or s.cancelled_at is not null)); $$;`;
+await su.query("revoke execute on function public.house_is_hidden(uuid) from public, anon, authenticated");
+const mig = readFileSync(new URL("../migrations/0231_casa_excluida_some_da_rede.sql", import.meta.url), "utf8");
+await su.query(mig);
+const pr = (await sv("select has_function_privilege('anon','public.house_is_hidden(uuid)','execute') a, has_function_privilege('authenticated','public.house_is_hidden(uuid)','execute') u, has_function_privilege('service_role','public.house_is_hidden(uuid)','execute') s")).rows[0];
+ok("re-aplicar a migration não altera privilégios (anon/authenticated seguem sem EXECUTE)", !pr.a && !pr.u && pr.s);
+await su.query(mig);
+ok("migration idempotente (roda duas vezes)", (await sv("select public.house_is_hidden($1) h", [A.H])).rows[0].h === true);
+const C = await mk("c");
+await su.query("select 1");
+ok("casa viva sem estado de cobrança segue visível", (await sv("select public.house_is_hidden($1) h", [C.H])).rows[0].h === false);
+ok("house_visible_to_me: casa excluída oculta para terceiro, viva visível", (await as(CL.O, async (c) => [(await q(c, "select public.house_visible_to_me($1) v", [A.H])).rows[0]?.v, (await q(c, "select public.house_visible_to_me($1) v", [C.H])).rows[0]?.v]))?.join() === "false,true");
+await su.query(OLD);
+ok("reversão: função antiga restaura o comportamento anterior (casa excluída volta a 'visível')", (await sv("select public.house_is_hidden($1) h", [A.H])).rows[0].h === false);
+await su.query(mig);
+ok("reaplicar após reverter funciona", (await sv("select public.house_is_hidden($1) h", [A.H])).rows[0].h === true);
 await su.end();
 console.log(bad ? `\n${bad} FALHA(S) de ${total}` : `\nTUDO OK (${total}/${total})`);
 process.exit(bad ? 1 : 0);
