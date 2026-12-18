@@ -1,0 +1,3 @@
+{
+  "funcao|admin_recovery_get(uuid)": "Texto do hospedado tem parênteses a mais em `(to_jsonb(r) - 'ip') || ...`; a precedência dos operadores torna as duas formas idênticas. Sem fonte versionada da variante. Risco nulo; alinhar numa próxima aplicação autorizada ou manter registrado (verificado em 18/12/2026)."
+}
