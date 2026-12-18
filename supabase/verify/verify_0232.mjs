@@ -79,6 +79,36 @@ await su.query("update auth.users set last_sign_in_at = now() + interval '2 minu
 ok("e não é concedida duas vezes", (await su.query("select count(*)::int n from house_rewards where house_id=$1 and source='indicou'", [R2.house])).rows[0].n === 1);
 
 // programa desligado
+
+// --- confirmações pedidas em 17/12: regras comerciais, encadeamento, programa desligado, rollback ---
+const R3 = await casa("r3"); const x1 = await casa("x1", R3.code); const x2 = await casa("x2", R3.code);
+await su.query("update auth.users set last_sign_in_at = now() where id = any($1)", [[x1.id, x2.id]]);
+const rw = (await su.query("select starts_at, expires_at, source from house_rewards where house_id=$1 and source='indicou' order by starts_at", [R3.house])).rows;
+ok("cada prêmio dura exatamente reward_days (7)", rw.length === 2 && rw.every((r) => Math.round((new Date(r.expires_at) - new Date(r.starts_at)) / 86400e3) === 7));
+ok("prêmios encadeados: o segundo começa quando o primeiro termina", rw.length === 2 && Math.abs(new Date(rw[1].starts_at) - new Date(rw[0].expires_at)) < 2000);
+await su.query("update platform_settings set value = '{\"reward_days\":7,\"referred_days\":5,\"monthly_cap\":3}'::jsonb where key='referral'");
+const R4 = await casa("r4"); const y1 = await casa("y1", R4.code);
+await su.query("update auth.users set last_sign_in_at = now() where id=$1", [y1.id]);
+ok("referred_days > 0 concede prêmio também à casa indicada (regra preservada)", (await su.query("select count(*)::int n from house_rewards where house_id=$1 and source='foi_indicada'", [y1.house])).rows[0].n === 1);
+await su.query("update platform_settings set value = '{\"state\":\"off\"}'::jsonb || (value - 'referral') where key='features' and false");
+await su.query("update platform_settings set value = jsonb_set(value, '{referral}', '{\"state\":\"off\"}') where key='features'");
+const R5 = await casa("r5"); const z1 = await casa("z1", R5.code);
+await su.query("update auth.users set last_sign_in_at = now() where id=$1", [z1.id]);
+ok("programa desligado: indicação recusada (programa_desligado), nada concedido", (await su.query("select status, reason from house_referrals where referred_house_id=$1", [z1.house])).rows[0].reason === "programa_desligado" && (await su.query("select count(*)::int n from house_rewards where house_id=$1", [R5.house])).rows[0].n === 0);
+await su.query("update platform_settings set value = jsonb_set(value, '{referral}', '{\"state\":\"on\"}') where key='features'");
+// rollback da função (definição da 0050) e reaplicação
+const f50 = readFileSync(new URL("../migrations/0050_referral_program.sql", import.meta.url), "utf8");
+const a = f50.indexOf("create or replace function public.referral_on_first_login()"); const b = f50.indexOf("revoke all on function public.referral_on_first_login()", a);
+await su.query(f50.slice(a, b));
+const body = (await su.query("select pg_get_functiondef('public.referral_on_first_login()'::regprocedure) d")).rows[0].d;
+ok("rollback: função volta à definição da 0050 (sem trava)", !body.includes("pg_advisory_xact_lock"));
+const R6 = await casa("r6"); const w1 = await casa("w1", R6.code);
+await su.query("update auth.users set last_sign_in_at = now() where id=$1", [w1.id]);
+ok("rollback: o fluxo normal de uma indicação continua funcionando", (await su.query("select status from house_referrals where referred_house_id=$1", [w1.house])).rows[0].status === "concedido");
+await su.query(mig);
+ok("reaplicação após rollback restaura a trava", (await su.query("select pg_get_functiondef('public.referral_on_first_login()'::regprocedure) d")).rows[0].d.includes("pg_advisory_xact_lock"));
+const priv2 = (await su.query("select has_function_privilege('authenticated','public.referral_on_first_login()','execute') u, has_function_privilege('anon','public.referral_on_first_login()','execute') a")).rows[0];
+ok("privilégios preservados após rollback + reaplicação", !priv2.u && !priv2.a);
 const priv = (await su.query("select has_function_privilege('authenticated','public.referral_on_first_login()','execute') u, has_function_privilege('anon','public.referral_on_first_login()','execute') a")).rows[0];
 ok("função de gatilho sem EXECUTE para anon/authenticated", !priv.u && !priv.a);
 await su.end();

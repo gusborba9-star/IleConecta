@@ -2,8 +2,8 @@
 -- Causa: health_cron() fazia 5 consultas por rotina (38 rotinas ≈ 190 varreduras completas) em cron.job_run_details, que cresce sem limite (43 mil linhas em 17/12, sem índice, ~3.600 novas por dia).
 -- 1) health_cron() passa a ler a tabela UMA vez, só as últimas 24 h, e agrega por rotina. O comportamento é idêntico: 'last_run' e 'last_status' só consultam o histórico inteiro
 --    quando a rotina não rodou nas últimas 24 h (rotinas sem execução recente continuam com o mesmo alerta de "parou").
--- 2) Limpeza diária do histórico do pg_cron: guarda 7 dias (as telas e alertas usam no máximo 24 h).
--- Reversível: recriar health_cron() da migration 0157 e `select cron.unschedule('purge-cron-history')`. Sem mudança de dados do produto.
+-- A limpeza do histórico do pg_cron NÃO faz parte desta migration (exclusão permanente não autorizada): ver docs/governanca/PROPOSTA_RETENCAO_HISTORICO_CRON.md.
+-- Reversível: recriar health_cron() da migration 0157. Sem mudança de dados do produto.
 create or replace function public.health_cron() returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare r jsonb := '[]'::jsonb;
@@ -31,11 +31,4 @@ begin
     ) order by j.jobname), '[]'::jsonb)
     from cron.job j left join w on w.jobid = j.jobid $q$ into r;
   return r;
-end $$;
-
-do $$
-begin
-  perform cron.schedule('purge-cron-history', '50 4 * * *', 'delete from cron.job_run_details where start_time < now() - interval ''7 days''');
-exception when others then
-  raise notice 'pg_cron indisponível: agende a limpeza do histórico manualmente';
 end $$;
