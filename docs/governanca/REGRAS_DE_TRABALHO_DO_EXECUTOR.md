@@ -44,3 +44,9 @@ O executor busca melhorias continuamente, no que já existe e no que poderia ser
 ## 5. Vigência
 
 Esta regra vale para todas as ordens de execução, de qualquer tipo, até alteração formal pelo proprietário.
+
+## 6. Complemento de 17/12/2026
+- Não considerar um PR "superado" por semelhança de finalidade: comparar o conteúdo frase a frase com a main e registrar o resultado.
+- Todo defeito de concorrência se prova primeiro (teste que falha antes e passa depois), em Postgres local com conexões simultâneas.
+- Nenhum teste manual em Preview/Development enquanto estiverem ligados ao Supabase de produção.
+- Medir antes de afirmar economia: o que não foi medido com dado real fica registrado como estimativa.

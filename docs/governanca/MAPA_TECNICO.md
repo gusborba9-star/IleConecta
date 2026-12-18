@@ -18,6 +18,8 @@ Obs.: o `README.md` da raiz é antigo (protótipo); valem os documentos acima.
 | Pagamentos | Stripe (hoje só TESTE) | Chaves como segredos das funções; troca para produção só com autorização expressa |
 | IA | OpenRouter | Chave `OPENROUTER_API_KEY` |
 
+**Ambientes (nivelamento de 17/12/2026):** Production, Preview e Development da Vercel usam o MESMO Supabase (as duas variáveis `VITE_SUPABASE_*` valem para os três). Por isso não se testa em Preview; testes de banco rodam em Postgres local com dados sintéticos (`supabase/verify`). Solução em `SEPARACAO_DEV_PREVIEW_PRODUCAO.md`; roteiro de contratação e migração em `PREPARACAO_LANCAMENTO.md`; relatório em `NIVELAMENTO_2026-12-17.md`.
+
 **Nunca** tocar nos projetos Supabase de outros produtos do proprietário (Horus, Veritas-OS).
 
 ## 3. Código do app (`src/`)
