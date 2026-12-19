@@ -2,6 +2,7 @@
 // Chamada só pelo gatilho do banco, com o segredo no cabeçalho x-push-secret (guardado no Vault).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
+import { safeEqual } from "./secret.js";
 
 const VAPID_PUBLIC = "BCUR2tZ1IX9d_oGLmtfflaXRX0uefES6Jhtx8JpQAU7TlgR2Ria6eo587_jOn1tY4hhf20b4AekUHQ2PuBzWkYU";
 
@@ -14,7 +15,7 @@ Deno.serve(async (req) => {
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const { data: cfg } = await admin.rpc("push_config");
   const sent = req.headers.get("x-push-secret") ?? "";
-  if (!cfg?.webhook_secret || !cfg?.vapid_private || sent !== cfg.webhook_secret) return json(401, { error: "nao_autorizado" });
+  if (!cfg?.webhook_secret || !cfg?.vapid_private || !safeEqual(sent, cfg.webhook_secret)) return json(401, { error: "nao_autorizado" });
 
   let body: { user_id?: string; text?: string; href?: string | null; discreet?: boolean };
   try {

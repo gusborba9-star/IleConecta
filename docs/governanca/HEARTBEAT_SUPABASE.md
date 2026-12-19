@@ -71,4 +71,6 @@ Nenhuma é "só cadastrada": todas têm execuções registradas. Nenhuma foi alt
 
 **Relação com as funções de borda:** direta, via o tempo de resposta delas; as funções não falham.
 
-**Opções para depois (nenhuma aplicada, exigem migration/rollout autorizados):** (a) definir `timeout_milliseconds` maior (ex.: 30000) nos 6 `net.http_post`; (b) escalonar minutos de disparo para evitar coincidências; (c) reduzir o tempo das funções (cache do cliente, partida a frio). Recomendação: (a) + (b), medindo antes/depois. Fora do escopo do heartbeat; item aberto no Roadmap.
+**Atualização (19/12/2026 17:xx): solução preparada em `PACOTE_PROMOCAO_0234.md` (migration 0234, só versionada).** Opções consideradas:
+
+**Opções (a escolhida foi a combinação a+b+rastreio; nada aplicado, exige migration/rollout autorizados):** (a) definir `timeout_milliseconds` maior (ex.: 30000) nos 6 `net.http_post`; (b) escalonar minutos de disparo para evitar coincidências; (c) reduzir o tempo das funções (cache do cliente, partida a frio). Recomendação: (a) + (b), medindo antes/depois. Fora do escopo do heartbeat; item aberto no Roadmap.
