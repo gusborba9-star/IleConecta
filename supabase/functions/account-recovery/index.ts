@@ -42,6 +42,11 @@ const rec = createRecovery({
   now: () => Date.now(),
   randomHex: (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join(""),
   sha256: async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join(""),
+  // Chave só do servidor: o link de confirmação é derivado dela; quem tem só o segredo do cron não consegue calcular o link.
+  hmacHex: async (msg: string) => {
+    const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(serviceKey), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  },
   cronOk: async (secret: string) => { const { data, error } = await admin.rpc("recovery_cron_ok", { p_secret: secret }); return !error && data === true; },
   siteUrl: SITE,
   log: (kind: string, detail: string) => { console.error(kind, detail); },

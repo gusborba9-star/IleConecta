@@ -136,6 +136,24 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
       return { outcome: r.outcome, ref: r.ref, code: r.code };
     },
 
+    /**
+     * Procura no Stripe uma cobrança automática JÁ feita para esta fatura e tentativa (metadata charge_id + attempt).
+     * Serve a repetição depois de falha/timeout: a chave de idempotência do Stripe pode expirar (~24 h); a busca não.
+     * Devolve o mesmo formato de chargeSaved, ou null se nunca foi criada. Erro de rede/busca LANÇA (sem evidência não se cobra de novo).
+     */
+    async findAutoCharge({ chargeId, attempt }) {
+      const q = `metadata['charge_id']:'${String(chargeId).replace(/[^0-9a-f-]/gi, "")}' AND metadata['attempt']:'${Number(attempt) | 0}'`;
+      const r = await call(`/v1/payment_intents/search?query=${encodeURIComponent(q)}&limit=5`);
+      const list = Array.isArray(r?.data) ? r.data : [];
+      const rank = (x) => (x.status === "succeeded" ? 0 : x.status === "processing" ? 1 : 2);
+      const pi = [...list].sort((a, b) => rank(a) - rank(b))[0];
+      if (!pi) return null;
+      if (pi.status === "canceled") return { outcome: "exige_acao", ref: String(pi.id), code: "authentication_required" };
+      const i = interpretAutoCharge({ ok: true, status: 200, data: pi });
+      if (!i) throw new ProviderError("Cobrança anterior em estado desconhecido.", "stripe_error");
+      return { outcome: i.outcome, ref: i.ref, code: i.code };
+    },
+
     /** Estorno parcial ou total de um pagamento. ref pode ser a página de pagamento (cs_) ou o pagamento (pi_). null = não sabemos (repete com a mesma chave). */
     async refund({ ref, amountCents, idempotencyKey }) {
       let pi = String(ref);

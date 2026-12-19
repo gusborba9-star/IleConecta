@@ -56,6 +56,7 @@ export function createStore(admin) {
     promoTick: () => rpc("promotions_tick", {}),
     autoEnabled: () => rpc("billing_auto_card_enabled", {}),
     autoDue: (nowIso) => rpc("platform_autocharge_due", { p_now: nowIso }),
+    autoIsResume: (chargeId, attempt) => rpc("platform_auto_attempt_resumed", { p_charge: chargeId, p_attempt: attempt }),
     autoBegin: (chargeId, attempt, nowIso) => rpc("platform_auto_attempt_begin", { p_charge: chargeId, p_attempt: attempt, p_now: nowIso }),
     autoResult: (chargeId, attempt, outcome, ref, code) => rpc("platform_auto_attempt_result", { p_charge: chargeId, p_attempt: attempt, p_outcome: outcome, p_ref: ref, p_code: code }),
     cardCustomer: (houseId, provider, customer) => rpc("platform_card_customer", { p_house: houseId, p_provider: provider, p_customer: customer }),

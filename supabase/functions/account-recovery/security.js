@@ -115,12 +115,12 @@ export function createSecurity(deps) {
     let sent = 0;
     for (const ev of rows) {
       try {
-        const token = randomHex(32); const h = await sha256(token);
+        const token = deps.hmacHex ? await deps.hmacHex(`sec:${ev.id}`) : randomHex(32); const h = await sha256(token);
         if (!(await rpc("sec_event_set_token", { p_id: ev.id, p_hash: h }))) continue;
         const m = buildSecurityMail(ev, token, siteUrl);
         if (!m || !ev.email) { await rpc("sec_event_mark_mailed", { p_id: ev.id }); continue; }
         await sendMail({ to: ev.email, subject: m.subject, text: m.text, link: m.link, link_label: m.linkLabel,
-          extra_links: m.extra, idempotency_key: `sec-${ev.id}-${h.slice(0, 8)}` });
+          extra_links: m.extra, idempotency_key: deps.hmacHex ? `sec-${ev.id}` : `sec-${ev.id}-${h.slice(0, 8)}` });
         await rpc("sec_event_mark_mailed", { p_id: ev.id }); sent++;
       } catch (e) { log("sec_fila_erro", String(e?.message ?? e).slice(0, 200)); }
     }

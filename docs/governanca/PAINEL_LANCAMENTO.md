@@ -7,11 +7,12 @@ Classificação: **L** = concluído/concluível localmente · **E** = depende de
 |---|---|---|
 | 0231 (casa de conta excluída some da rede) + 0232 (indicação sem corrida) | `PLANO_APLICACAO_0231_0232_0233.md`, `DOSSIE_MIGRATION_0231.md`, ensaio local com reversão idêntica | A |
 | 0233 (saúde do cron leve) | idem; **bloqueada** pela decisão de retenção do histórico do cron | A + decisão |
-| **0234 (rotinas de funções de borda robustas)** | `PACOTE_PROMOCAO_0234.md`, `verify_0234` 50/50, reversão testada | A |
+| **0234 + 0235 (rotinas de borda robustas e sem efeito duplicado)** | `PACOTE_PROMOCAO_0234.md`, `AUDITORIA_IDEMPOTENCIA_ROTINAS.md`, `verify_0234` 50/50, `verify_idempotencia_rotinas` 52/52, reversões testadas | A |
+| Publicação `account-recovery`, `platform-billing`, `purge-files` (idempotência: link derivado, busca da cobrança anterior) | `AUDITORIA_IDEMPOTENCIA_ROTINAS.md` §3–4; validar a busca do Stripe em modo TESTE antes | A |
 | Publicação `assistant-chat` (cache de prefixo, #411) | `PLANO_PUBLICACAO_ASSISTANT_CHAT.md` | A |
 | Publicação `conecta` (base de conhecimento com "Visitas e interesse") | `knowledge.js` versionado | A |
 | Publicação de `push-notify`, `purge-files`, `support-admin` (comparação de segredo em tempo constante) | `AUDITORIA_SEGURANCA_2026-12-19.md` §3 | A |
-Ordem sugerida de promoção: export de segurança do proprietário → 0231+0232 → 0234 → funções (assistant-chat, conecta, as 3 endurecidas) → 0233 após a decisão de retenção. Cada passo com reversão no pacote.
+Ordem sugerida de promoção: export de segurança do proprietário → 0231+0232 → 0234+0235 → funções (assistant-chat, conecta, as 3 endurecidas) → 0233 após a decisão de retenção. Cada passo com reversão no pacote.
 
 ## O que bloqueia o lançamento de fato
 1. **Planos pagos (P):** Supabase Free pausa o projeto após 1 semana de inatividade e não tem pausa evitável por garantia (ver `HEARTBEAT_SUPABASE.md`); o heartbeat é camada preventiva. Backup diário gerenciado e restauração a um ponto no tempo são recursos do plano Pro (confirmar no painel, como em `PREPARACAO_LANCAMENTO.md`); sem eles, a recuperação depende de export manual. Vercel: os termos do plano gratuito (Hobby) limitam uso comercial; para cobrar clientes, conferir os termos vigentes e contratar o plano adequado. Decisão e contratação do proprietário.
