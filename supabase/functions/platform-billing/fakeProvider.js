@@ -51,10 +51,16 @@ export function createFakeProvider({ id = "fake", now = () => Date.now() } = {})
       const ref = `${id}_pi_${this.autoCharges.size + 1}`;
       const r = { outcome: next, ref, code: next === "recusada" ? "card_declined" : next === "exige_acao" ? "authentication_required" : null };
       this.autoCharges.set(idempotencyKey, r);
+      (this.autoByAttempt ??= new Map()).set(`${charge.id}:${attempt}`, r);
       if (next === "aprovada" || next === "processando") {
         sessions.set(ref, { ref, url: null, idem: null, chargeId: charge.id, amountCents: Number(charge.amount_cents), currency: "brl", methods: ["card"], method: "card", expiresAtSec: 0, state: "complete", paid: next === "aprovada", pending: next === "processando", feeCents: 400 });
       }
       return r;
+    },
+    /** Busca de cobrança automática já feita (vale mesmo que a chave de idempotência tenha "expirado"). */
+    async findAutoCharge({ chargeId, attempt }) {
+      if (this.findFails) throw new ProviderError("Busca indisponível.", "stripe_error");
+      return this.autoByAttempt?.get(`${chargeId}:${attempt}`) ?? null;
     },
     async refund({ ref, amountCents, idempotencyKey }) {
       if (this.refunds.has(idempotencyKey)) return this.refunds.get(idempotencyKey);

@@ -148,7 +148,7 @@ test("fila: decisão vai só ao e-mail novo; confirmação com link só no novo 
   assert.equal(r.body.processed, 4);
   const conf = x.mails.find((m) => m.subject.startsWith("Confirme")); assert.equal(conf.to, "novo@exemplo.com");
   assert.match(conf.link, /^https:\/\/ileconecta\.com\.br\/recuperar-acesso\/confirmar#t=[0-9a-f]{64}$/);
-  assert.deepEqual(x.state.pushed, [{ p_user: casa.user_id, p_kind: "recuperacao_aprovada", p_detail: { to: "antigo@x.com" } }]);
+  assert.deepEqual(x.state.pushed, [{ p_user: casa.user_id, p_kind: "recuperacao_aprovada", p_detail: { to: "antigo@x.com", req: "r4" } }]);
   assert.equal(x.state.issued.p_hash, createHash("sha256").update("ab".repeat(32)).digest("hex"));
   assert.equal(JSON.stringify(x.mails).includes("agua viva"), false);
   assert.equal(x.mails.some((m) => m.to === "antigo@x.com"), false);

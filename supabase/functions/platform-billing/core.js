@@ -403,18 +403,29 @@ export async function autoCharge({ registry, store, nowMs = Date.now(), limit = 
     const adapter = registry.byId(d.provider);
     if (!adapter || typeof adapter.chargeSaved !== "function") continue;
     try {
+      // Retomada = a tentativa já existia "iniciada" (uma rodada anterior pode ter cobrado e caído antes de registrar). Só nesse caso a busca é obrigatória.
+      // (Se a função do banco ainda não existe — função publicada antes da migration 0235 — assume retomada: o caminho conservador.)
+      const resumed = typeof store.autoIsResume === "function" ? (await store.autoIsResume(d.charge_id, d.attempt).then((v) => v === true, () => true)) : true;
       if ((await store.autoBegin(d.charge_id, d.attempt, nowIso)) !== true) continue;
       const charge = await store.chargeById(d.charge_id);
       if (!charge || Number(charge.amount_cents) !== Number(d.amount_cents)) throw new Error("valor_divergente");
-      const r = await adapter.chargeSaved({ charge, customer: d.customer_ref, method: d.method_ref, attempt: d.attempt, idempotencyKey: `pbauto:${charge.id}:${d.attempt}` });
+      // Repetição segura: se esta tentativa já gerou cobrança no provedor (timeout/queda depois de cobrar), usa o resultado dela e NÃO cobra de novo.
+      // A chave de idempotência do provedor expira; a busca por fatura+tentativa não. Falha na busca = sem evidência = não cobra nesta rodada.
+      const prior = resumed && typeof adapter.findAutoCharge === "function" ? await adapter.findAutoCharge({ chargeId: charge.id, attempt: d.attempt }) : null;
+      const r = prior ?? await adapter.chargeSaved({ charge, customer: d.customer_ref, method: d.method_ref, attempt: d.attempt, idempotencyKey: `pbauto:${charge.id}:${d.attempt}` });
       if (!r) { out.errors.push(`fatura ${d.charge_id}: sem resposta do provedor`); continue; }
       if ((r.outcome === "aprovada" || r.outcome === "processando") && r.ref) {
         try {
           await store.attach(charge.id, adapter.id, r.ref, "card_recurring", null);
           await settleRef({ store, adapter, ref: r.ref, log });
         } catch (e) {
-          // O dinheiro foi cobrado, mas a fatura não pôde ser baixada (ex.: foi paga por outro meio no meio da tentativa).
+          // O dinheiro foi cobrado, mas a fatura não pôde ser baixada.
           log.error("auto_settle_failed", charge.id, msg(e));
+          // Falha passageira (fatura ainda aberta): NÃO decide a tentativa. Ela continua "iniciada"; a próxima rodada acha a cobrança no provedor
+          // (findAutoCharge), liga à fatura e baixa — sem cobrar de novo e sem deixar a fatura aberta com o dinheiro já recebido.
+          const now = await store.chargeById(charge.id).catch(() => null);
+          if (now && (now.status === "aberta" || now.status === "vencida")) { out.errors.push(`fatura ${d.charge_id}: baixa adiada (${msg(e)})`); continue; }
+          // Fatura já paga/cancelada por outro meio no meio da tentativa: pagamento em dobro, vai para investigação.
           await store.logEvent({ provider: adapter.id, event_id: `auto:${r.ref}:dup`, kind: "pagamento_duplicado", charge_id: charge.id, outcome: "rejeitado", reason: msg(e) }).catch(() => {});
           out.errors.push(`fatura ${d.charge_id}: cobrança sem baixa (${msg(e)})`);
         }

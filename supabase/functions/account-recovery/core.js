@@ -60,6 +60,9 @@ export function sanitizeScoring(raw) {
 
 export function createRecovery(deps) {
   const { rpc, sendMail, adminUpdateEmail, sleep, now, randomHex, sha256, cronOk, siteUrl, log = () => {} } = deps;
+  // Idempotência da fila: com `hmacHex` o link de confirmação é DERIVADO do pedido (mesmo pedido = mesmo link e mesma chave de e-mail),
+  // então repetir após timeout/erro não gera segundo e-mail nem invalida o primeiro link. Sem `hmacHex` (testes antigos) cai no aleatório.
+  const linkToken = async (label, id) => (deps.hmacHex ? await deps.hmacHex(`${label}:${id}`) : randomHex(32));
   const security = createSecurity(deps);
   const rpcOk = async (fn, args) => { const r = await rpc(fn, args); return r; };
 
@@ -135,13 +138,13 @@ export function createRecovery(deps) {
           }
           await rpcOk("recovery_mark_mail", { p_id: r.id, p_kind: "decisao" }); sent++;
         } else if (r.kind === "confirmacao") {
-          const token = randomHex(32); const h = await sha256(token);
+          const token = await linkToken("rec-conf", r.id); const h = await sha256(token);
           if (!(await rpcOk("recovery_issue_confirm", { p_id: r.id, p_hash: h }))) continue;
-          await sendMail({ to: r.contact_email, subject: "Confirme o novo e-mail da sua conta", idempotency_key: `rec-conf-${r.id}-${h.slice(0, 8)}`,
+          await sendMail({ to: r.contact_email, subject: "Confirme o novo e-mail da sua conta", idempotency_key: deps.hmacHex ? `rec-conf-${r.id}` : `rec-conf-${r.id}-${h.slice(0, 8)}`,
             text: "Passou o prazo de segurança. Para concluir a recuperação, confirme este e-mail no botão abaixo. O link vale por 7 dias e só funciona uma vez.\n\nDepois de confirmar, você cria uma nova senha. Ninguém da nossa equipe vê ou define a sua senha.",
             link: `${siteUrl}/recuperar-acesso/confirmar#t=${token}`, link_label: "Confirmar novo e-mail" });
           const old = await rpcOk("recovery_account_email", { p_user: r.decision_account });
-          if (old) await rpcOk("sec_event_push", { p_user: r.decision_account, p_kind: "recuperacao_aprovada", p_detail: { to: old } });
+          if (old) await rpcOk("sec_event_push", { p_user: r.decision_account, p_kind: "recuperacao_aprovada", p_detail: { to: old, req: r.id } });
           await rpcOk("recovery_mark_mail", { p_id: r.id, p_kind: "confirmacao" }); sent++;
         }
       } catch (e) { log("recovery_fila_erro", String(e?.message ?? e).slice(0, 200)); }
