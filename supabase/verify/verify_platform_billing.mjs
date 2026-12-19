@@ -3,11 +3,12 @@
 import { readFileSync } from "node:fs";
 import { freshDb } from "./pgbase.mjs";
 import * as core from "../functions/platform-billing/core.js";
+import { createStore } from "../functions/platform-billing/store.js";
 import { createRegistry, ChargeStateError, DivergenceError } from "../functions/platform-billing/provider.js";
 import { createFakeProvider } from "../functions/platform-billing/fakeProvider.js";
 let bad = 0, total = 0; const ok = (n, c, d = "") => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}${d ? " — " + String(d).slice(0, 260) : ""}`); if (!c) bad++; };
-const { c: su, failed } = await freshDb("vfpb", { with64: true, max: 89 });
-ok("migrations 0001–0089 aplicadas", failed.length === 0, failed.join(" | "));
+const { c: su, failed } = await freshDb("vfpb", { with64: true, max: 230 });
+ok("migrations 0001–0230 aplicadas", failed.length === 0, failed.join(" | "));
 await su.query(`alter role service_role bypassrls; grant usage on schema public, auth to anon, authenticated, service_role;
   grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
   grant execute on all functions in schema public to anon, authenticated, service_role;`);
@@ -22,22 +23,24 @@ for (const [u, t] of [[OWN_A, "casa"], [OWN_B, "casa"]]) {
 await su.query("insert into houses(id,owner_id,name,slug,plan) values ($1,$2,'Casa A','casa-a','base'), ($3,$4,'Casa B','casa-b','base')", [HA, OWN_A, HB, OWN_B]);
 
 // ---- porta do banco (mesmas chamadas que o store.js faz no Supabase, aqui direto no PostgreSQL) ----
-const store = {
-  config: async () => (await q("select public.platform_billing_config() c"))[0].c,
+// A porta do banco é a REAL (createStore, as mesmas chamadas RPC do Supabase) sobre um cliente simulado que fala direto com o PostgreSQL;
+// só as leituras de tabela (que o store real faz pelo PostgREST) ficam à mão abaixo. Assim o script acompanha sozinho as funções novas do store.
+const rpcShim = { rpc: async (name, args) => {
+  const keys = Object.keys(args ?? {});
+  try { const r = await su.query(`select public.${name}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as data`, keys.map((k) => args[k])); return { data: r.rows[0]?.data ?? null, error: null }; }
+  catch (e) { return { data: null, error: { message: e.message } }; }
+} };
+const realStore = createStore(rpcShim);
+const tableStore = {
   chargeById: async (id) => (await q("select * from platform_charges where id=$1", [id]))[0] ?? null,
   houseOwner: async (h) => (await q("select owner_id from houses where id=$1", [h]))[0]?.owner_id ?? null,
   refCount: async (id) => Number((await q("select count(*) n from platform_charge_refs where charge_id=$1", [id]))[0].n),
-  attach: (id, p, r, m, u) => q("select public.platform_charge_attach($1,$2,$3,$4,$5)", [id, p, r, m, u]),
-  chargeIdByRef: async (p, r) => (await q("select public.platform_charge_of_ref($1,$2) id", [p, r]))[0].id,
-  progress: async (p, r, s) => (await q("select public.platform_charge_progress($1,$2,$3) x", [p, r, s]))[0].x,
-  confirm: async (p, r, paid, fee) => (await q("select public.platform_charge_confirm($1,$2,$3,$4) x", [p, r, paid, fee]))[0].x,
-  recordFee: async (p, r, f) => (await q("select public.platform_charge_record_fee($1,$2,$3) x", [p, r, f]))[0].x,
-  tick: async () => (await q("select public.platform_billing_tick() x"))[0].x,
   eventSeen: async (p, e) => (await q("select 1 from platform_billing_events where provider=$1 and event_id=$2", [p, e])).length > 0,
   logEvent: (row) => q("insert into platform_billing_events (provider,event_id,kind,charge_id,outcome,reason) values ($1,$2,$3,$4,$5,$6) on conflict do nothing", [row.provider, row.event_id, row.kind, row.charge_id ?? null, row.outcome, row.reason ?? null]),
   openWithRef: async (n) => q("select * from platform_charges where status in ('aberta','vencida','em_processamento') and provider_ref is not null order by updated_at desc limit $1", [n]),
   paidWithoutFee: async (n) => q("select * from platform_charges where status='paga' and processor_fee_cents is null and paid_ref is not null limit $1", [n]),
 };
+const store = { ...realStore, ...tableStore };
 const silent = { error() {}, log() {} };
 let T = Date.UTC(2026, 10, 12, 15, 0, 0);
 const fake = createFakeProvider({ id: "fake", now: () => T });
