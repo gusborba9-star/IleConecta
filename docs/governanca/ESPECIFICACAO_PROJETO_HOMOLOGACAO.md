@@ -1,6 +1,6 @@
 # Especificação do projeto Supabase de homologação — para decisão do proprietário
 
-Status: **proposta; nada criado, alterado ou contratado** (18/12/2026). Levantamento feito só por leitura.
+Status: **proposta guardada para o pré-lançamento; nada criado, alterado ou contratado** (18/12/2026). Em 19/12/2026 o proprietário decidiu construir e validar tudo localmente, sem novo projeto nem Pro durante a construção: ver `DIRETRIZ_CONSTRUCAO_LOCAL.md`. Levantamento feito só por leitura.
 
 ## 1. Inventário real da organização (conferido em 18/12/2026)
 | Projeto | Ref | Região | Plano da organização | Estado | Uso |
