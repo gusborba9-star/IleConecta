@@ -54,3 +54,7 @@ Esta regra vale para todas as ordens de execução, de qualquer tipo, até alter
 
 ## 7. Nivelamento contínuo (18/12/2026)
 A cada integração na main e antes/depois de aplicar migration ou publicar função, o executor atualiza a matriz GitHub × Vercel × Supabase de `NIVELAMENTO_CONTINUO.md` comparando o estado efetivo dos objetos (fingerprint), nunca contagens. Divergência nova sem rastreio é defeito de processo. Aplicar/publicar continua exigindo autorização específica.
+
+
+## 8. Construção local (19/12/2026)
+Tudo se constrói e valida localmente (`DIRETRIZ_CONSTRUCAO_LOCAL.md`): sem projeto Supabase novo, sem Pro. Antes de promover, `scripts/local/rotina_completa.mjs` verde no SHA de origem e pacote de promoção preenchido. Verificação antiga que quebra por mudança posterior do produto é corrigida (ou declarada superada, com motivo, na própria rotina), nunca ignorada.
