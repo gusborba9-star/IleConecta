@@ -9,6 +9,7 @@ Diretriz do proprietário (18/12/2026): a stack é um sistema integrado; o repos
 | Funções de borda | `get_edge_function` × `supabase/functions/<slug>/` | cada arquivo, normalizado |
 | Vercel | `list_deployments` (SHA do deploy de produção × SHA da main) e `filter_project_envs` (nomes, alvos, host) | SHA publicado, estado, variáveis por alvo |
 | GitHub | main, PRs abertos, migrations versionadas | o que existe só em código |
+| Rotinas (`pg_cron`) | `node scripts/nivelamento/comparar_cron.mjs <export de cron.job>`: reconstrói o banco com `cronExtension` e compara nome, agenda e comando normalizado | as 38 rotinas (o fingerprint de `public` não as cobria) |
 Comando: `node scripts/nivelamento/comparar.mjs banco <fingerprint_hospedado.json>` e `... funcao <slug> <json>`; núcleo puro testado em `tests/nivelamento-core.test.mjs`. Divergências aceitas (com justificativa) ficam em `supabase/verify/nivelamento_aceitas.json`. Comentários `--` e indentação são normalizados porque o hospedado não guarda os comentários do editor.
 Rotina: rodar a cada integração na main, antes e depois de qualquer aplicação no banco ou publicação de função, e no relatório. Reaproveita-se a evidência enquanto nada mudou (a main ou o hospedado).
 
@@ -24,6 +25,8 @@ Rotina: rodar a cada integração na main, antes e depois de qualquer aplicaçã
 | 0233 `health_cron` | versionada | — | definição antiga | **Apenas versionado** | Baixo (carga: 1,8 s × 4.337 chamadas) | Idem + decisão de retenção |
 | Heartbeat Supabase (workflow) | `supabase-heartbeat.yml` na main após o merge | — | só leitura REST pública (`platform_settings`), nada alterado | **Sincronizado** (não toca o banco) | Baixo (GitHub pode desativar agendamentos após 60 dias sem atividade) | Conferir a aba Actions mensalmente; ver `HEARTBEAT_SUPABASE.md` |
 | Timeouts `pg_net` (32 de 186) | — | — | 6 `net.http_post` sem `timeout_milliseconds` (padrão 5 s) | **Pendência aberta** | Baixo (sem efeito na atividade) | Decidir (a)/(b) em `HEARTBEAT_SUPABASE.md` §9 |
+| 0234 rotinas de funções de borda | versionada (`fase6-conclusao`), `verify_0234` 50/50 | — | 8 rotinas com definição antiga; `refund-sweep` e `promotions-tick` **só existem no hospedado**; `recovery-queue` */5 no hospedado e */10 nas migrations antigas | **Apenas versionado** (lacuna de nivelamento fechada na comparação de rotinas) | Médio-baixo (timeouts de 5 s sem efeito na atividade; falhas de função invisíveis) | Aplicar após export + autorização (`PACOTE_PROMOCAO_0234.md`) |
+| `push-notify`, `purge-files`, `support-admin` | comparação de segredo em tempo constante (`fase6-conclusao`) | — | código anterior (`!==`) | **Apenas versionado** | Baixo (endurecimento) | Publicar com autorização |
 | `assistant-chat` | #411 na main (cache do prefixo) | — | v64, código anterior | **Apenas versionado** | Baixo (só custo) | Publicação com autorização |
 | `conecta` | `knowledge.js` com o texto de visitas e interesse (PR #398) | — | v39 sem esse trecho | **Divergente: versionado, não publicado** | Baixo (a assistente de apoio ainda não conhece o texto de visitas) | Publicar junto da próxima rodada de funções, com autorização |
 | Demais 8 funções (`payments`, `platform-billing`, `account-recovery`, `send-email`, `support-admin`, `video`, `push-notify`, `purge-files`) | arquivos | — | todos os arquivos idênticos | **Sincronizado** | — | — |

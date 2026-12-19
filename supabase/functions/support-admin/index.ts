@@ -2,7 +2,7 @@
 // Duas portas: (1) administrador logado (cabeçalho Authorization); (2) rotina do banco (cabeçalho x-push-secret, guardado no Vault).
 // Regras em core.js. Segredos: os do próprio Supabase (URL, chave de serviço e chave pública).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { SupportError, runAdminAction, runDeletions } from "./core.js";
+import { SupportError, runAdminAction, runDeletions, safeEqual } from "./core.js";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
     const secret = req.headers.get("x-push-secret");
     if (secret !== null) {
       const { data: cfg } = await admin.rpc("push_config");
-      if (!cfg?.webhook_secret || secret !== cfg.webhook_secret) return json({ error: "nao_autorizado" }, 401);
+      if (!cfg?.webhook_secret || !safeEqual(secret, cfg.webhook_secret)) return json({ error: "nao_autorizado" }, 401);
       if (body.action !== "run_deletions") return json({ error: "acao_invalida" }, 400);
       const result = await runDeletions({
         rpc,

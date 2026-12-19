@@ -16,6 +16,14 @@ export function safeRedirect(v) {
   return null;
 }
 
+/** Comparação do segredo da rotina em tempo constante; false para tipos/tamanhos diferentes ou vazio. */
+export function safeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length || a.length === 0) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
 export class SupportError extends Error {
   constructor(code, message, status = 400) { super(message); this.code = code; this.status = status; }
 }

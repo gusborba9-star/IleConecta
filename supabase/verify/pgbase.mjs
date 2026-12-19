@@ -20,23 +20,26 @@ create function extensions.gen_random_bytes(n integer) returns bytea language sq
 create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
 create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, owner uuid, metadata jsonb, created_at timestamptz default now());
 create function storage.foldername(name text) returns text[] language sql as $$ select string_to_array(name,'/') $$;
-create table cron.job (jobid bigserial, jobname text, schedule text, command text);
-create function cron.schedule(a text, b text, c text) returns bigint language sql as $$ select 1::bigint $$;
-create function cron.schedule(a text, b text) returns bigint language sql as $$ select 1::bigint $$;
-create function cron.unschedule(a text) returns boolean language sql as $$ select true $$;
-create function cron.unschedule(a bigint) returns boolean language sql as $$ select true $$;
+create table cron.job (jobid bigserial primary key, jobname text, schedule text, command text, active boolean default true);
+create function cron.schedule(a text, b text, c text) returns bigint language plpgsql as $$ declare v bigint; begin if not exists (select 1 from pg_extension where extname = 'pg_cron') then return 1; end if; delete from cron.job where jobname = a; insert into cron.job(jobname,schedule,command) values (a,b,c) returning jobid into v; return v; end $$;
+create function cron.schedule(a text, b text) returns bigint language plpgsql as $$ declare v bigint; begin if not exists (select 1 from pg_extension where extname = 'pg_cron') then return 1; end if; insert into cron.job(jobname,schedule,command) values (null,a,b) returning jobid into v; return v; end $$;
+create function cron.unschedule(a text) returns boolean language plpgsql as $$ begin if not exists (select 1 from pg_extension where extname = 'pg_cron') then return true; end if; delete from cron.job where jobname = a; return found; end $$;
+create function cron.unschedule(a bigint) returns boolean language plpgsql as $$ begin if not exists (select 1 from pg_extension where extname = 'pg_cron') then return true; end if; delete from cron.job where jobid = a; return found; end $$;
 create table vault.secrets (id uuid default gen_random_uuid(), name text, secret text);
 create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets;
 create function vault.create_secret(s text, n text default null, d text default null) returns uuid language sql as $$ select gen_random_uuid() $$;
+create table net._http_response (id bigint primary key, status_code int, content_type text, headers jsonb, content text, timed_out boolean, error_msg text, created timestamptz default now());
 create function net.http_post(url text, body jsonb default null, headers jsonb default null) returns bigint language sql as $$ select 1::bigint $$;
 `;
 export async function admin() { const c = new pg.Client({ ...CONN, database: "postgres" }); await c.connect(); return c; }
 export async function connect(db) { const c = new pg.Client({ ...CONN, database: db }); await c.connect(); await c.query("select set_config('test.role','service_role',false)"); return c; }
-export async function freshDb(name, { with64 = false, vaultSecret = null, max = Infinity, supabaseDefaults = false } = {}) {
+export async function freshDb(name, { with64 = false, vaultSecret = null, max = Infinity, supabaseDefaults = false, cronExtension = false } = {}) {
   const a = await admin();
   await a.query(`drop database if exists ${name} with (force)`); await a.query(`create database ${name}`); await a.end();
   const c = await connect(name);
   await c.query(STUBS);
+  // Registra pg_cron no catálogo (só superusuário local) para que as migrations que agendam sob `if exists (pg_extension pg_cron)` realmente agendem no stub.
+  if (cronExtension) await c.query("insert into pg_extension(oid,extname,extowner,extnamespace,extrelocatable,extversion) values (900001,'pg_cron',10,11,false,'1.6')");
   // Privilégios padrão do Supabase no schema public (todo objeto novo nasce acessível a anon/authenticated/service_role; as migrations revogam o que for preciso).
   if (supabaseDefaults) await c.query("alter default privileges in schema public grant all on tables to anon, authenticated, service_role; alter default privileges in schema public grant all on functions to anon, authenticated, service_role; alter default privileges in schema public grant all on sequences to anon, authenticated, service_role");
   // Vault simulado do harness (vault.secrets -> view decrypted_secrets): permite exercitar a função REAL da migration 0065, sem stub.

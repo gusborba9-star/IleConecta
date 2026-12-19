@@ -56,7 +56,7 @@ const CARDS: Record<string, ReactNode> = {
   "avaliacao-ia": <AssistantEvalCard />, docs: <AdminDocs />,
 };
 // Ajustes de largura para qualquer cartão caber no celular e a 200% de texto (antes ficavam num invólucro só da aba Configurações).
-const FIT = "min-w-0 space-y-4 [overflow-wrap:anywhere] [&_select]:max-w-full [&_input]:min-w-0 [&_label]:min-w-0 [&_label>>select]:w-full [&_span]:min-w-0 [&_button]:h-auto [&_button]:min-h-10 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2 [&_button]:text-center";
+const FIT = "min-w-0 space-y-4 [overflow-wrap:anywhere] [&_select]:max-w-full [&_input]:min-w-0 [&_label]:min-w-0 [&_label_select]:w-full [&_span]:min-w-0 [&_button]:h-auto [&_button]:min-h-10 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2 [&_button]:text-center";
 const HOME_SHORTCUTS = ["pendencias", "suporte", "financeiro", "avisos", "moderacao", "contas"];
 
 function Stat({ label, value, warm = false }: { label: string; value: number; warm?: boolean }) {

@@ -33,6 +33,7 @@ if (!rapida) {
   if (process.env.DENO_BIN) { run("E2E pagamentos (Edge Function real no Deno)", "node", ["supabase/verify/e2e/run_e2e.mjs"]); run("E2E assistente (Edge Function real no Deno)", "node", ["supabase/verify/e2e/run_assistant_e2e.mjs"]); }
   else console.log("PULADO  E2E das funções de borda (defina DENO_BIN; o Deno vem de `npm i deno`)");
 }
+run("auditoria de segurança do banco (RLS, anon, SECURITY DEFINER, políticas)", "node", ["scripts/seguranca/auditoria_banco.mjs"]);
 run("ensaio das migrations 0231/0232", "node", ["scripts/homologacao/ensaio_0231_0232.mjs"]);
 const bad = res.filter((r) => !r.ok);
 console.log(`\n${res.length - bad.length}/${res.length} etapas ok em ${Math.round((Date.now() - t0) / 1000)}s`);

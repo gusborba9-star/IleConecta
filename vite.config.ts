@@ -17,6 +17,20 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Separa bibliotecas estáveis do código do app: a cada publicação só o código do app muda, e o navegador reaproveita do cache
+        // react/react-router e o cliente Supabase (hoje ~60% do JavaScript de entrada). Não altera o que é carregado na primeira visita.
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          if (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(id)) return "vendor-react";
+          if (/node_modules\/(@supabase|iceberg-js)\//.test(id)) return "vendor-supabase";
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     host: "::",
     port: 8080,
