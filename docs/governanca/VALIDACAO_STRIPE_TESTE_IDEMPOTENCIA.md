@@ -15,6 +15,9 @@ Cenários: A) aprovado, repetir não cobra de novo; B) cobra, cai antes da baixa
 
 Salvaguardas: recusa chave que não seja `sk_test_…`; aborta se o Stripe responder `livemode=true`; nunca imprime o segredo; clientes criados levam `metadata.teste=idempotencia_0235` (limpeza trivial no painel de teste).
 
+## 2.1 Estado (19/12/2026, 22h)
+Validador e workflow **integrados na `main`** (#422, `f64d66e`); workflow ativo, só `workflow_dispatch`, `if: github.ref == 'refs/heads/main'`, `environment: stripe-teste`, `permissions: {}`. **Execução real: não realizada** — depende do secret `STRIPE_TEST_SECRET` e da autorização operacional do proprietário. Não será executada sem secret e a chave nunca é pedida por chat. Nenhuma função hospedada foi publicada para viabilizar o teste.
+
 ## 3. O que é REAL e o que é SIMULADO
 | Elemento | Real (Stripe TESTE) | Simulado (memória) |
 |---|---|---|
