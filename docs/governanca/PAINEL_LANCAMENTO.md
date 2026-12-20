@@ -31,3 +31,21 @@ Timeouts do `pg_net` (causa, solução e prova local); nivelamento das rotinas d
 - Vídeo: minutos por plano com contagem em `video_usage`; custo real depende do provedor (LiveKit) e do teste de 3 dispositivos.
 - Notificações e e-mail: consumo ainda não medido; medir no primeiro mês de uso real e reavaliar as franquias.
 - Supabase/Vercel: Free hoje; ver item 1.
+
+## Painel consolidado de conclusão — 19/12/2026 (fim da fase de conclusão técnica)
+Percentuais = itens concluíveis sem ação externa já concluídos e provados. "Externo" = depende do proprietário, de serviço ou plano.
+
+| Domínio | Conclusão | Evidência | Risco restante / impedimento |
+|---|---|---|---|
+| Código e testes locais | 98 % | rotina completa 165/165; testes de rotinas 37/37; verificações no PG real 52/52 | PostgREST/GoTrue reais não rodam aqui |
+| Banco (migrations 0231–0235) | 100 % preparado, 0 % aplicado | dossiês, ensaios com reversão idêntica, pré-checks | autorização + export de segurança do proprietário |
+| Idempotência das rotinas | 100 % local | `AUDITORIA_IDEMPOTENCIA_ROTINAS.md` | publicação das 3 funções depende de autorização |
+| Segurança | 95 % | `AUDITORIA_SEGURANCA_2026-12-19.md`; as 18 funções executáveis por anon estão na lista aceita; assessor do Supabase sem item novo | proteção de senha vazada exige plano Pro (decisão) |
+| Stripe TESTE | 90 % | fluxos de cartão/Pix/reembolso/cobrança automática já validados; busca por metadata validada de verdade; `VALIDACAO_STRIPE_TESTE_IDEMPOTENCIA.md` | falta rodar o cenário de interrupção com chave de teste do proprietário; depois, cobrança real mínima |
+| IA e custos | 85 % | `LIMITES_CONSUMO_IA.md` | teto no OpenRouter (proprietário); cache não publicado |
+| Desempenho | 90 % | assessor: 40 FKs sem índice, 34 índices sem uso, 6 tabelas com políticas permissivas múltiplas (classe B, banco jovem e de baixo tráfego; qualquer mudança exige migration autorizada) | reavaliar com tráfego real |
+| Infra e deploy | 100 % | main f8731d3, Vercel READY, domínios 200/308, CI verde, Supabase intacto (hash, 77 migrações, 38 cron) | Free plan: pausa por inatividade (heartbeat mitiga) |
+| Vídeo | 80 % | provado localmente | teste com 3 dispositivos e resposta do advogado |
+| Pagamentos reais | 0 % (por decisão) | só modo TESTE | contas, webhooks e valor real mínimo |
+
+**Impedimentos reais para o lançamento:** planos pagos (backup e sem pausa); pagamentos reais; teste de vídeo em 3 dispositivos e parecer jurídico; teto de IA; autorização das migrations/funções com export de segurança prévio; decisão de retenção do histórico do cron (0233).
