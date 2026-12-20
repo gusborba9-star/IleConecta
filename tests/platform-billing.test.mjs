@@ -72,7 +72,10 @@ test("avisos: só os de pagamento e de falha da sessão importam", () => {
   assert.equal(classifyEvent("checkout.session.async_payment_succeeded"), "paid_candidate");
   assert.equal(classifyEvent("checkout.session.async_payment_failed"), "failed");
   assert.equal(classifyEvent("checkout.session.expired"), "failed");
-  assert.equal(classifyEvent("charge.refunded"), "ignore");
+  assert.equal(classifyEvent("charge.refunded"), "refund");
+  assert.equal(classifyEvent("refund.updated"), "refund");
+  assert.equal(classifyEvent("charge.dispute.funds_withdrawn"), "dispute");
+  assert.equal(classifyEvent("customer.created"), "ignore");
 });
 
 function fetchMock(responses) {

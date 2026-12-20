@@ -72,6 +72,8 @@ export function createStore(admin) {
       if (error) throw new Error(error.message);
       return data?.id ?? null;
     },
+    ledgerExternal: ({ chargeId, mode, objectId, balanceTx, amountCents }) => rpc("platform_ledger_record_external", { p_charge: chargeId, p_mode: mode, p_object_id: objectId, p_balance_tx: balanceTx, p_amount_cents: amountCents }),
+    divergence: ({ source, mode, object, kind, expected, ledger, detail }) => rpc("ledger_divergence_record", { p_source: source, p_mode: mode, p_object_id: object, p_kind: kind, p_expected: expected ?? null, p_ledger: ledger ?? null, p_detail: detail ?? {} }),
     async eventSeen(provider, eventId) {
       const { data, error } = await admin.from("platform_billing_events").select("id").eq("provider", provider).eq("event_id", eventId).maybeSingle();
       if (error) throw new Error(error.message);

@@ -58,22 +58,7 @@ create unique index if not exists ledger_mov_unico on public.ledger_entries (mod
 create unique index if not exists pledger_mov_unico on public.platform_ledger_entries (mode, stripe_object_id, movement_type, entry_type)
   where stripe_object_id is not null;
 
--- 5) eventos do provedor já vistos (idempotência e ordem independentes do corpo do webhook)
-create table if not exists public.stripe_events_seen (
-  mode text not null check (mode in ('test','live')),
-  event_id text not null,
-  source text not null check (source in ('payments','platform-billing')),
-  event_type text not null,
-  object_id text,
-  object_status text,
-  seen_at timestamptz not null default now(),
-  primary key (mode, event_id)
-);
-alter table public.stripe_events_seen enable row level security;
-revoke all on public.stripe_events_seen from anon, authenticated;
-grant select, insert on public.stripe_events_seen to service_role;
-
--- 6) divergências detectadas pela conciliação (nunca viram lançamento automático)
+-- 5) divergências detectadas pela conciliação (nunca viram lançamento automático)
 create table if not exists public.ledger_divergencias (
   id uuid primary key default gen_random_uuid(),
   source text not null check (source in ('payments','platform-billing')),

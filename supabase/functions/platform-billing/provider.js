@@ -53,5 +53,5 @@ export function createRegistry(adapters) {
     if (byId.has(a.id)) throw new ProviderError(`Provedor "${a.id}" registrado duas vezes.`, "invalid_registry");
     byId.set(a.id, a);
   }
-  return { byId: (id) => byId.get(id) ?? null, ids: () => [...byId.keys()] };
+  return { byId: (id) => byId.get(id) ?? null, ids: () => [...byId.keys()], all: () => [...byId.values()] };
 }

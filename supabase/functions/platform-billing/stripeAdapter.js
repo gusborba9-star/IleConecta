@@ -1,6 +1,6 @@
 // Adaptador do Stripe para a Cobrança da Plataforma: conta PRÓPRIA da plataforma (sem Stripe-Account, sem repasse).
 // É o único arquivo desta função que fala com a API do Stripe. Sem Deno: tudo entra pela fábrica, então roda em Node nos testes.
-import { buildAutoChargeParams, buildCardSetupParams, buildCheckoutParams, classifyEvent, interpretAutoCharge, interpretRefund, feeFromBalanceTransaction, formBody, verifyStripeSignature } from "./logic.js";
+import { modeOfKey, buildAutoChargeParams, buildCardSetupParams, buildCheckoutParams, classifyEvent, interpretAutoCharge, interpretRefund, feeFromBalanceTransaction, formBody, verifyStripeSignature } from "./logic.js";
 import { ProviderError } from "./provider.js";
 
 const BASE = "https://api.stripe.com";
@@ -20,6 +20,7 @@ export function cardFingerprint(charge) {
 }
 
 export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE_API_VERSION, fetchImpl = fetch, log = console }) {
+  const mode = modeOfKey(secret);
   async function call(path, opts = {}) {
     const headers = { Authorization: `Bearer ${secret}`, "Stripe-Version": apiVersion };
     if (opts.idem) headers["Idempotency-Key"] = opts.idem;
@@ -154,18 +155,49 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
       return { outcome: i.outcome, ref: i.ref, code: i.code };
     },
 
+    mode,
+
     /** Estorno parcial ou total de um pagamento. ref pode ser a página de pagamento (cs_) ou o pagamento (pi_). null = não sabemos (repete com a mesma chave). */
-    async refund({ ref, amountCents, idempotencyKey }) {
+    async refund({ ref, amountCents, idempotencyKey, refundId = null, kind = "credit" }) {
       let pi = String(ref);
       if (pi.startsWith("cs_")) {
         const s = await call(`/v1/checkout/sessions/${encodeURIComponent(pi)}`);
         pi = typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id ?? "";
       }
       if (!pi.startsWith("pi_")) throw new ProviderError("Pagamento sem referência para estorno.", "stripe_error");
-      const raw = await callRaw("/v1/refunds", { form: { payment_intent: pi, amount: Number(amountCents), reason: "requested_by_customer", metadata: { source: "credit_refund" } }, idem: idempotencyKey });
+      // Antes de pedir de novo, lê o estorno que já criamos para este reembolso: a repetição da mesma chave devolveria a resposta ANTIGA (ainda "pending").
+      if (refundId) {
+        const list = await call(`/v1/refunds?payment_intent=${encodeURIComponent(pi)}&limit=100`);
+        const mine = (list.data ?? []).find((x) => x?.metadata?.pb_refund_id === refundId);
+        if (mine) return interpretRefund({ ok: true, status: 200, data: mine });
+      }
+      const raw = await callRaw("/v1/refunds", { form: { payment_intent: pi, amount: Number(amountCents), reason: "requested_by_customer", metadata: { source: "platform_billing", pb_kind: kind, ...(refundId ? { pb_refund_id: refundId } : {}) } }, idem: idempotencyKey });
       const r = interpretRefund(raw);
       if (!r) log.error("refund_unknown", JSON.stringify({ status: raw.status, type: raw.data?.error?.type, code: raw.data?.error?.code, message: String(raw.data?.error?.message ?? "").slice(0, 300) }));
       return r;
+    },
+
+    /** Leituras para conciliar sem depender de aviso: o estado real vem sempre do Stripe. */
+    getRefund: (id) => call(`/v1/refunds/${encodeURIComponent(id)}`),
+    async refundsOfCharge(chargeId) {
+      return ((await call(`/v1/refunds?charge=${encodeURIComponent(chargeId)}&limit=100`)).data ?? []);
+    },
+    getDispute: (id) => call(`/v1/disputes/${encodeURIComponent(id)}`),
+    /** Janela de estornos/contestações criados desde `sinceSec` (paginada, no máximo `maxPages` páginas). */
+    async listSince(kind, sinceSec, maxPages = 5) {
+      const out = []; let after = null;
+      for (let i = 0; i < maxPages; i++) {
+        const page = await call(`/v1/${kind}?created[gte]=${Math.floor(sinceSec)}&limit=100${after ? `&starting_after=${after}` : ""}`);
+        out.push(...(page.data ?? []));
+        if (!page.has_more || !page.data?.length) return { items: out, complete: true };
+        after = page.data[page.data.length - 1].id;
+      }
+      return { items: out, complete: false };
+    },
+    /** Pagamento (pi_) de um estorno ou contestação -> sessão (cs_), para achar a fatura quando o que guardamos é a sessão. */
+    async sessionOfPaymentIntent(pi) {
+      const r = await call(`/v1/checkout/sessions?payment_intent=${encodeURIComponent(pi)}&limit=1`);
+      return r.data?.[0]?.id ?? null;
     },
 
     async detachCard({ method }) {

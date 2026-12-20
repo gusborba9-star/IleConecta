@@ -103,6 +103,9 @@ export function classifyEvent(type, object = null) {
   if (type === "checkout.session.async_payment_failed" || type === "checkout.session.expired") return "failed";
   // Recusa de cobrança automática é tratada na hora pela rotina (a tentativa fica registrada); só o "pago" chega por aviso (ex.: Pix/cartão em análise).
   if (type === "payment_intent.succeeded") return object?.metadata?.auto === "1" ? "paid_candidate" : "ignore";
+  // Estornos (inclusive os feitos direto no painel do Stripe) e contestações: o aviso só aponta o objeto; o estado real é sempre relido no Stripe.
+  if (type === "charge.refunded" || type === "refund.created" || type === "refund.updated" || type === "refund.failed" || type === "charge.refund.updated") return "refund";
+  if (typeof type === "string" && type.startsWith("charge.dispute.")) return "dispute";
   return "ignore";
 }
 
@@ -206,20 +209,62 @@ export function promoPurchaseError(message) {
   return "Não foi possível iniciar a contratação agora. Tente de novo.";
 }
 
+/** Estado monotônico de um estorno do Stripe: só "succeeded" é dinheiro que de fato saiu; "pending"/"requires_action" ainda não é movimento. */
+export function refundState(status) {
+  if (status === "succeeded") return "succeeded";
+  if (status === "failed" || status === "canceled") return "failed";
+  if (status === "pending" || status === "requires_action") return "pending";
+  return "unknown";
+}
+
 /**
- * Resposta do Stripe a um pedido de estorno. 'done' = o provedor aceitou (estorno de Pix pode ficar "pending" por um tempo: o dinheiro já está a caminho).
- * 'failed' só para recusa definitiva e segura (pedido inválido). Qualquer outra coisa (rede, 5xx, 429, chave repetida, estorno já feito por fora) é NULL:
- * o reembolso fica pendente e a rotina repete com a mesma chave, sem estornar duas vezes e sem devolver o saldo por engano.
+ * Resposta do Stripe a um pedido de estorno.
+ *  - 'done'    = o estorno foi concluído (succeeded): só então o livro-razão recebe o lançamento.
+ *  - 'pending' = o provedor aceitou, mas o dinheiro ainda não saiu (Pix, saldo insuficiente na conta): o reembolso fica pendente e a rotina/aviso conclui depois.
+ *  - 'failed'  = recusa definitiva e segura (pedido inválido, estorno falhou ou foi cancelado).
+ * Qualquer outra coisa (rede, 5xx, 429, resposta desconhecida) é NULL: fica pendente e a rotina repete com a mesma chave, sem estornar duas vezes.
+ * "charge_already_refunded" = o valor já foi devolvido por outro caminho (ex.: painel do Stripe): continua pendente, com o código, para a casa de máquinas conferir.
  */
 export function interpretRefund({ ok, status, data }) {
   if (ok) {
-    if (data?.status === "succeeded" || data?.status === "pending" || data?.status === "requires_action") return { outcome: "done", ref: String(data.id) };
-    if (data?.status === "failed" || data?.status === "canceled") return { outcome: "failed", code: String(data.failure_reason || data.status).slice(0, 60) };
+    const st = refundState(data?.status);
+    if (st === "succeeded") return { outcome: "done", ref: String(data.id) };
+    if (st === "pending") return { outcome: "pending", ref: String(data.id) };
+    if (st === "failed") return { outcome: "failed", code: String(data.failure_reason || data.status).slice(0, 60) };
     return null;
   }
   const err = data?.error;
-  if ((status === 400 || status === 404) && err?.type === "invalid_request_error" && err?.code !== "charge_already_refunded") {
+  if (err?.code === "charge_already_refunded") return { outcome: "pending", ref: null, code: "charge_already_refunded" };
+  if ((status === 400 || status === 404) && err?.type === "invalid_request_error") {
     return { outcome: "failed", code: String(err.code || err.param || "invalid_request").slice(0, 60) };
   }
   return null;
+}
+
+/** Modo da conta pela chave secreta (sk_/rk_ + test/live). Nunca deduzido do segredo do webhook. Desconhecido = null (bloqueia). */
+export function modeOfKey(key) {
+  const m = /^(?:sk|rk)_(test|live)_/.exec(String(key ?? ""));
+  return m ? m[1] : null;
+}
+
+/** O objeto veio do mesmo modo da chave? (livemode ausente = não dá para provar = incompatível) */
+export function modeMatches(mode, object) {
+  if (!mode || typeof object?.livemode !== "boolean") return false;
+  return (object.livemode ? "live" : "test") === mode;
+}
+
+/** Decide o que fazer com um estorno lido do Stripe. Puro: sem rede nem banco. */
+export function planRefundObject(r, mode) {
+  if (!r?.id) return { action: "skip", why: "sem_id" };
+  if (!modeMatches(mode, r)) return { action: "divergence", kind: "modo_incompativel" };
+  const st = refundState(r.status);
+  const ownId = r.metadata?.pb_refund_id ?? null;
+  const kind = r.metadata?.pb_kind ?? null;
+  if (ownId && /^[0-9a-f-]{36}$/i.test(ownId) && ["credit", "plan", "promo", "seat"].includes(kind)) {
+    if (st === "succeeded") return { action: "own_done", refundId: ownId, kind };
+    if (st === "failed") return { action: "own_failed", refundId: ownId, kind, code: String(r.failure_reason || r.status).slice(0, 60) };
+    return { action: "wait" };
+  }
+  if (st === "succeeded") return { action: "external_done" };
+  return { action: "wait" }; // pendente/falho feito por fora: nenhum dinheiro saiu, nada a lançar
 }

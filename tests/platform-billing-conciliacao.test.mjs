@@ -1,0 +1,134 @@
+// Estornos e contestações da Cobrança da Plataforma: só movimento real vira lançamento; pendente/falho/contestação não; repetição e ordem não importam.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { applyRefundObject, applyDisputeObject, reconcileProviderObjects, reconcileRecent, creditRefund, processWebhook } from "../supabase/functions/platform-billing/core.js";
+import { planRefundObject, modeOfKey, modeMatches, refundState, interpretRefund } from "../supabase/functions/platform-billing/logic.js";
+import { createStripeAdapter } from "../supabase/functions/platform-billing/stripeAdapter.js";
+const createRegistry = (list) => ({ byId: (id) => list.find((a) => a.id === id) ?? null, all: () => list });
+
+const silent = { error() {}, log() {} };
+const RF = "33333333-3333-3333-3333-333333333333";
+function world() {
+  const w = { done: [], fail: [], ledger: new Map(), div: new Map(), charges: new Map([["pi_1", "c-1"], ["cs_2", "c-2"]]), events: new Set(), logs: [] };
+  w.store = {
+    refundDone: async (id, ref) => { w.done.push(["credit", id, ref]); }, refundFail: async (id, e) => { w.fail.push(["credit", id, e]); },
+    planRefundDone: async (id, ref) => { w.done.push(["plan", id, ref]); }, planRefundFail: async (id, e) => { w.fail.push(["plan", id, e]); },
+    promoRefundDone: async () => {}, promoRefundFail: async () => {}, seatRefundDone: async () => {}, seatRefundFail: async () => {},
+    chargeIdByRef: async (_p, ref) => w.charges.get(ref) ?? null,
+    ledgerExternal: async ({ chargeId, mode, objectId, amountCents }) => { const k = `${mode}:${objectId}`; if (w.ledger.has(k)) return false; w.ledger.set(k, { chargeId, amountCents }); return true; },
+    divergence: async ({ mode, object, kind }) => { const k = `${mode}:${object}:${kind}`; const n = !w.div.has(k); w.div.set(k, 1); return n; },
+    eventSeen: async (_p, id) => w.events.has(id), logEvent: async (r) => { w.events.add(r.event_id); w.logs.push(r); },
+  };
+  w.adapter = { id: "stripe", mode: "test", sessionOfPaymentIntent: async (pi) => (pi === "pi_cs" ? "cs_2" : null), verifyWebhook: () => true,
+    parseEvent: (e) => ({ id: e.id, type: e.type, kind: e.type.startsWith("charge.dispute") ? "dispute" : e.type.includes("refund") ? "refund" : "ignore", ref: e.data.object.id }),
+    objects: new Map(), getRefund: async (id) => w.adapter.objects.get(id), getDispute: async (id) => w.adapter.objects.get(id), refundsOfCharge: async (ch) => [...w.adapter.objects.values()].filter((o) => o.charge === ch) };
+  w.registry = createRegistry([w.adapter]);
+  return w;
+}
+const R = (o = {}) => ({ id: "re_1", object: "refund", status: "succeeded", amount: 500, payment_intent: "pi_1", balance_transaction: "txn_1", livemode: false, metadata: {}, ...o });
+
+test("estado e modo: pendente não é concluído; modo vem da chave, nunca do segredo do webhook", () => {
+  assert.equal(refundState("pending"), "pending"); assert.equal(refundState("requires_action"), "pending"); assert.equal(refundState("canceled"), "failed"); assert.equal(refundState("x"), "unknown");
+  assert.equal(modeOfKey("sk_test_abc"), "test"); assert.equal(modeOfKey("rk_live_abc"), "live"); assert.equal(modeOfKey("whsec_abc"), null); assert.equal(modeOfKey(undefined), null);
+  assert.equal(modeMatches("test", { livemode: false }), true); assert.equal(modeMatches("test", { livemode: true }), false); assert.equal(modeMatches("test", {}), false); assert.equal(modeMatches(null, { livemode: false }), false);
+  assert.equal(interpretRefund({ ok: true, data: { id: "re", status: "failed" } }).outcome, "failed");
+});
+
+test("planRefundObject: próprio x externo, pendente/falho sem lançamento, modo incompatível", () => {
+  assert.equal(planRefundObject(R(), "test").action, "external_done");
+  assert.equal(planRefundObject(R({ status: "pending" }), "test").action, "wait");
+  assert.equal(planRefundObject(R({ status: "failed" }), "test").action, "wait");
+  assert.deepEqual(planRefundObject(R({ metadata: { pb_refund_id: RF, pb_kind: "plan" } }), "test"), { action: "own_done", refundId: RF, kind: "plan" });
+  assert.equal(planRefundObject(R({ status: "canceled", metadata: { pb_refund_id: RF, pb_kind: "credit" } }), "test").action, "own_failed");
+  assert.equal(planRefundObject(R({ metadata: { pb_refund_id: "x'; drop", pb_kind: "credit" } }), "test").action, "external_done", "id forjado não vira reembolso próprio");
+  assert.equal(planRefundObject(R({ livemode: true }), "test").kind, "modo_incompativel");
+  assert.equal(planRefundObject(R(), null).kind, "modo_incompativel", "sem modo conhecido, nada é aplicado");
+});
+
+test("estorno feito direto no painel: um lançamento por estorno, repetido e fora de ordem não duplica", async () => {
+  const w = world();
+  assert.equal(await applyRefundObject({ store: w.store, adapter: w.adapter, refund: R({ status: "pending" }), log: silent }), "wait");
+  assert.equal(w.ledger.size, 0, "pendente: nenhum lançamento");
+  assert.equal(await applyRefundObject({ store: w.store, adapter: w.adapter, refund: R(), log: silent }), "external_done");
+  assert.equal(await applyRefundObject({ store: w.store, adapter: w.adapter, refund: R(), log: silent }), "external_already");
+  assert.equal(await applyRefundObject({ store: w.store, adapter: w.adapter, refund: R({ status: "pending" }), log: silent }), "wait", "aviso atrasado (pendente) depois do concluído não desfaz nem duplica");
+  assert.equal(w.ledger.size, 1); assert.equal(w.ledger.get("test:re_1").amountCents, 500);
+  assert.equal(await applyRefundObject({ store: w.store, adapter: w.adapter, refund: R({ id: "re_2", payment_intent: "pi_cs", amount: 70 }), log: silent }), "external_done", "acha a fatura pela sessão");
+  assert.equal(w.ledger.get("test:re_2").chargeId, "c-2");
+  assert.equal(await applyRefundObject({ store: w.store, adapter: w.adapter, refund: R({ id: "re_3", payment_intent: "pi_desconhecido" }), log: silent }), "sem_fatura");
+  assert.equal(w.ledger.size, 2, "estorno sem fatura não cria lançamento");
+  assert.ok(w.div.has("test:re_3:estorno_sem_fatura"));
+});
+
+test("estorno próprio: pendente não conclui; concluído conclui; falho/cancelado devolve; falha depois do sucesso só registra divergência", async () => {
+  const w = world(); const own = { pb_refund_id: RF, pb_kind: "plan" };
+  assert.equal(await applyRefundObject({ store: w.store, adapter: w.adapter, refund: R({ status: "pending", metadata: own }), log: silent }), "wait");
+  assert.equal(w.done.length, 0);
+  assert.equal(await applyRefundObject({ store: w.store, adapter: w.adapter, refund: R({ metadata: own }), log: silent }), "own_done");
+  assert.deepEqual(w.done[0], ["plan", RF, "re_1"]);
+  assert.equal(w.ledger.size, 0, "o próprio estorno não entra como externo (a função do banco já lançou)");
+  assert.equal(await applyRefundObject({ store: w.store, adapter: w.adapter, refund: R({ status: "failed", failure_reason: "expired_or_canceled_card", metadata: own }), log: silent }), "own_failed");
+  assert.equal(w.fail[0][2], "expired_or_canceled_card"); assert.ok(w.div.has("test:re_1:estorno_proprio_falhou"), "livro não é reescrito: vira divergência");
+});
+
+test("contestação: só estado e divergência, nunca lançamento; modo incompatível recusado", async () => {
+  const w = world();
+  const D = { id: "dp_1", status: "needs_response", amount: 1000, reason: "fraudulent", payment_intent: "pi_1", livemode: false, balance_transactions: [{ id: "txn_d", net: -1000, type: "adjustment" }] };
+  assert.equal(await applyDisputeObject({ store: w.store, adapter: w.adapter, dispute: D }), "dispute_recorded");
+  assert.equal(await applyDisputeObject({ store: w.store, adapter: w.adapter, dispute: { ...D, status: "won" } }), "dispute_recorded");
+  assert.ok(w.div.has("test:dp_1:disputa_needs_response") && w.div.has("test:dp_1:disputa_won"));
+  assert.equal(w.ledger.size, 0);
+  assert.equal(await applyDisputeObject({ store: w.store, adapter: w.adapter, dispute: { ...D, livemode: true } }), "divergence");
+});
+
+test("aviso de estorno: relê o objeto (não confia no corpo), repetido não duplica, falha temporária devolve 500", async () => {
+  const w = world(); w.adapter.objects.set("re_1", R());
+  const body = JSON.stringify({ id: "evt_1", type: "refund.updated", data: { object: { id: "re_1", status: "pending", amount: 1 } } }); // corpo mente: estado real vem do Stripe
+  const r1 = await processWebhook({ registry: w.registry, store: w.store, providerId: "stripe", rawBody: body, headers: {}, log: silent });
+  assert.equal(r1.status, 200); assert.equal(w.ledger.get("test:re_1").amountCents, 500, "valor vem do Stripe, não do corpo");
+  const r2 = await processWebhook({ registry: w.registry, store: w.store, providerId: "stripe", rawBody: body, headers: {}, log: silent });
+  assert.equal(r2.body.duplicate, true); assert.equal(w.ledger.size, 1);
+  w.adapter.getRefund = async () => { throw new Error("rede"); };
+  const r3 = await processWebhook({ registry: w.registry, store: w.store, providerId: "stripe", rawBody: body.replace("evt_1", "evt_2"), headers: {}, log: silent });
+  assert.equal(r3.status, 500);
+});
+
+test("charge.refunded: aplica todos os estornos da cobrança, parcial e total", async () => {
+  const w = world(); w.adapter.objects.set("re_a", R({ id: "re_a", charge: "ch_1", amount: 300 })); w.adapter.objects.set("re_b", R({ id: "re_b", charge: "ch_1", amount: 200, status: "pending" }));
+  const r = await reconcileProviderObjects({ store: w.store, adapter: w.adapter, kind: "refund", type: "charge.refunded", ref: "ch_1", log: silent });
+  assert.match(r.summary, /external_done:1/); assert.match(r.summary, /wait:1/); assert.equal(w.ledger.size, 1);
+});
+
+test("conciliação independente de aviso: lê a janela no Stripe e aplica o mesmo tratamento; avisa se a janela veio incompleta", async () => {
+  const w = world();
+  w.adapter.listSince = async (kind) => (kind === "refunds" ? { items: [R(), R({ id: "re_9", status: "pending" })], complete: true } : { items: [{ id: "dp_9", status: "lost", amount: 5, payment_intent: "pi_1", livemode: false }], complete: false });
+  const o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent });
+  assert.equal(o.refunds, 2); assert.equal(o.disputes, 1); assert.equal(o.incomplete, true); assert.equal(w.ledger.size, 1);
+  const o2 = await reconcileRecent({ registry: w.registry, store: w.store, log: silent });
+  assert.equal(w.ledger.size, 1, "segunda rodada não duplica"); assert.equal(o2.errors.length, 0);
+});
+
+test("reembolso próprio: estorno pendente no Stripe NÃO conclui nem lança; 'já estornado' no painel fica pendente com divergência", async () => {
+  const mk = (outcome) => { const done = []; const div = []; return { done, div, store: { houseOfOwner: async () => "h1", refundBegin: async () => ({ refund_id: RF, provider: "stripe", ref: "pi_1", amount_cents: 500 }), refundDone: async (...a) => done.push(a), refundFail: async () => {}, divergence: async (d) => div.push(d) },
+    registry: createRegistry([{ id: "stripe", mode: "test", refund: async () => outcome }]) }; };
+  let t = mk({ outcome: "pending", ref: "re_1" });
+  assert.equal((await creditRefund({ registry: t.registry, store: t.store, userId: "u", chargeId: "c", log: silent })).status, "pending"); assert.equal(t.done.length, 0);
+  t = mk({ outcome: "pending", ref: null, code: "charge_already_refunded" });
+  assert.equal((await creditRefund({ registry: t.registry, store: t.store, userId: "u", chargeId: "c", log: silent })).status, "pending"); assert.equal(t.done.length, 0); assert.equal(t.div[0].kind, "estorno_proprio_ja_reembolsado");
+  t = mk({ outcome: "done", ref: "re_2" });
+  assert.equal((await creditRefund({ registry: t.registry, store: t.store, userId: "u", chargeId: "c", log: silent })).status, "done"); assert.deepEqual(t.done[0], [RF, "re_2"]);
+});
+
+test("adaptador: relê o estorno já criado (resposta repetida da chave seria antiga) e pagina a janela de conciliação", async () => {
+  const reqs = []; const q = [
+    { status: 200, body: { data: [{ id: "re_7", status: "succeeded", metadata: { pb_refund_id: RF } }] } },
+    { status: 200, body: { data: [{ id: "re_a" }], has_more: true } }, { status: 200, body: { data: [{ id: "re_b" }], has_more: false } },
+  ];
+  const fetchImpl = async (u, o) => { reqs.push(u); const r = q.shift(); return { ok: true, status: 200, json: async () => r.body }; };
+  const a = createStripeAdapter({ secret: "sk_test_x", webhookSecret: "w", fetchImpl, log: silent });
+  assert.equal(a.mode, "test");
+  assert.deepEqual(await a.refund({ ref: "pi_1", amountCents: 5, idempotencyKey: "k", refundId: RF }), { outcome: "done", ref: "re_7" });
+  assert.equal(reqs.length, 1, "achou o estorno: não cria outro");
+  const l = await a.listSince("refunds", 1000); assert.equal(l.items.length, 2); assert.equal(l.complete, true); assert.match(reqs[2], /starting_after=re_a/);
+  assert.equal(createStripeAdapter({ secret: "xx", webhookSecret: "w", log: silent }).mode, null);
+});

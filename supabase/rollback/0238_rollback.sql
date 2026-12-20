@@ -1,6 +1,5 @@
 -- Reverte a 0238 (não toca em nenhum lançamento).
 drop table if exists public.ledger_divergencias;
-drop table if exists public.stripe_events_seen;
 drop index if exists public.ledger_mov_unico; drop index if exists public.pledger_mov_unico;
 alter table public.ledger_entries drop constraint if exists ledger_mode_ck;
 alter table public.platform_ledger_entries drop constraint if exists pledger_mode_ck;

@@ -3,7 +3,7 @@
 // Regras que valem aqui: o valor vem sempre da fatura; o aviso do provedor só diz ONDE olhar, a verdade é consultada de novo;
 // a confirmação financeira é uma função atômica do banco; tarifa desconhecida fica nula (nunca zero).
 import { ChargeStateError, DivergenceError } from "./provider.js";
-import { checkoutExpiry } from "./logic.js";
+import { checkoutExpiry, planRefundObject, refundState } from "./logic.js";
 
 const msg = (e) => String(e?.message ?? e).slice(0, 300);
 const DB_DIVERGENCE = /valor_divergente|cobranca_cancelada|cobranca_desconhecida|tarifa_invalida|referencia_de_outra_fatura/;
@@ -146,6 +146,16 @@ export async function processWebhook({ registry, store, providerId, rawBody, hea
   if (await store.eventSeen(adapter.id, `${ev.id}:ok`) || await store.eventSeen(adapter.id, `${ev.id}:rej`)) return { status: 200, body: { received: true, duplicate: true } };
   await store.logEvent({ provider: adapter.id, event_id: ev.id, kind: ev.type || "aviso", outcome: "recebido" }).catch((e) => log.error("log_received_failed", msg(e)));
   if (ev.kind === "ignore" || !ev.ref) return { status: 200, body: { received: true, ignored: true } };
+  if (ev.kind === "refund" || ev.kind === "dispute") {
+    try {
+      const r = await reconcileProviderObjects({ store, adapter, kind: ev.kind, type: ev.type, ref: ev.ref, log });
+      await store.logEvent({ provider: adapter.id, event_id: `${ev.id}:ok`, kind: ev.type, outcome: "processado", reason: r.summary });
+      return { status: 200, body: { received: true, outcome: r.summary } };
+    } catch (e) {
+      log.error("event_failed", ev.id, msg(e));
+      return { status: 500, body: { error: "Falha ao processar." } }; // o provedor reenvia; tratar de novo é seguro (idempotente)
+    }
+  }
   try {
     const r = await settleRef({ store, adapter, ref: ev.ref, hint: ev.kind === "failed" ? "failed" : null, log });
     await store.logEvent({ provider: adapter.id, event_id: `${ev.id}:ok`, kind: ev.type, charge_id: r.charge, outcome: "processado", reason: r.outcome });
@@ -171,11 +181,18 @@ async function runRefund({ registry, store, b, log = console, kind = "credit" })
   if (!adapter || typeof adapter.refund !== "function") throw new ChargeStateError("O meio de pagamento está indisponível no momento. Tente de novo mais tarde.", "provider_unavailable");
   let r = null;
   try {
-    r = await adapter.refund({ ref: b.ref, amountCents: Number(b.amount_cents), idempotencyKey: `pbrefund:${b.refund_id}` });
+    r = await adapter.refund({ ref: b.ref, amountCents: Number(b.amount_cents), idempotencyKey: `pbrefund:${b.refund_id}`, refundId: b.refund_id, kind });
   } catch (e) {
     log.error("refund_failed_call", b.refund_id, msg(e));
   }
   if (!r) return { status: "pending", amount_cents: Number(b.amount_cents) };
+  // Aceito pelo provedor mas o dinheiro ainda não saiu: NÃO lança no livro nem encerra o reembolso. O aviso do Stripe ou a rotina conclui depois.
+  if (r.outcome === "pending") {
+    if (r.code === "charge_already_refunded") {
+      await store.divergence?.({ source: "platform-billing", mode: adapter.mode ?? "test", object: `pbrefund:${b.refund_id}`, kind: "estorno_proprio_ja_reembolsado", expected: Number(b.amount_cents), ledger: 0, detail: { kind } }).catch((e) => log.error("divergence_failed", msg(e)));
+    }
+    return { status: "pending", amount_cents: Number(b.amount_cents) };
+  }
   if (r.outcome === "failed") {
     await (kind === "plan" ? store.planRefundFail : kind === "promo" ? store.promoRefundFail : kind === "seat" ? store.seatRefundFail : store.refundFail)(b.refund_id, r.code ?? "recusado");
     throw new ChargeStateError(`Não foi possível concluir o reembolso agora. ${kind === "plan" ? "Sua assinatura foi mantida." : kind === "promo" ? "Os seus dias foram mantidos." : kind === "seat" ? "Sua vaga foi mantida." : "Seus créditos foram mantidos."} Tente de novo em instantes ou fale com o suporte.`, "refund_failed");
@@ -441,10 +458,96 @@ export async function autoCharge({ registry, store, nowMs = Date.now(), limit = 
   return out;
 }
 
+// ---------- estornos e contestações (inclusive feitos direto no painel do Stripe) ----------
+const OWN_DONE = { credit: "refundDone", plan: "planRefundDone", promo: "promoRefundDone", seat: "seatRefundDone" };
+const OWN_FAIL = { credit: "refundFail", plan: "planRefundFail", promo: "promoRefundFail", seat: "seatRefundFail" };
+
+/** Acha a fatura de um pagamento (pi_) tentando o pagamento e, depois, a sessão (cs_) em que o guardamos. */
+async function chargeOfPayment({ store, adapter, pi }) {
+  if (!pi) return null;
+  const direct = await store.chargeIdByRef(adapter.id, pi);
+  if (direct) return direct;
+  const cs = await adapter.sessionOfPaymentIntent?.(pi);
+  return cs ? (await store.chargeIdByRef(adapter.id, cs)) ?? null : null;
+}
+
+/** Trata UM estorno já relido no Stripe. Idempotente: pode ser chamado por aviso, repetição ou conciliação, em qualquer ordem. */
+export async function applyRefundObject({ store, adapter, refund, log = console }) {
+  const mode = adapter.mode ?? null;
+  const plan = planRefundObject(refund, mode);
+  const dv = (kind, extra = {}) => store.divergence({ source: "platform-billing", mode: mode ?? "test", object: refund.id, kind, expected: Number(refund.amount ?? 0), ledger: extra.ledger ?? null, detail: { status: refund.status, ...extra.detail } });
+  if (plan.action === "skip" || plan.action === "wait") return plan.action;
+  if (plan.action === "divergence") { if (mode) await dv(plan.kind); return "divergence"; }
+  if (plan.action === "own_done") {
+    await store[OWN_DONE[plan.kind]](plan.refundId, refund.id);
+    return "own_done";
+  }
+  if (plan.action === "own_failed") {
+    await store[OWN_FAIL[plan.kind]](plan.refundId, plan.code);
+    // Se o reembolso já tinha sido concluído e o Stripe diz que falhou depois, o livro NÃO é reescrito: fica registrado para decisão.
+    await dv("estorno_proprio_falhou", { detail: { pb_refund_id: plan.refundId, code: plan.code } });
+    return "own_failed";
+  }
+  // estorno concluído por fora (painel): dinheiro que de fato saiu
+  const pi = typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id ?? null;
+  const chargeId = await chargeOfPayment({ store, adapter, pi });
+  if (!chargeId) { await dv("estorno_sem_fatura", { detail: { payment_intent: pi } }); return "sem_fatura"; }
+  const bt = typeof refund.balance_transaction === "string" ? refund.balance_transaction : refund.balance_transaction?.id ?? null;
+  const inserted = await store.ledgerExternal({ chargeId, mode, objectId: refund.id, balanceTx: bt, amountCents: Number(refund.amount) });
+  if (inserted) await dv("estorno_externo", { detail: { charge_id: chargeId } });
+  return inserted ? "external_done" : "external_already";
+}
+
+/** Contestação: só estado. Valores e movimentos (retirada/devolução de fundos) não viram lançamento sem decisão do dono: ficam em divergências. */
+export async function applyDisputeObject({ store, adapter, dispute }) {
+  const mode = adapter.mode ?? null;
+  if (!mode || typeof dispute?.livemode !== "boolean" || (dispute.livemode ? "live" : "test") !== mode) {
+    if (mode && dispute?.id) await store.divergence({ source: "platform-billing", mode, object: dispute.id, kind: "modo_incompativel", expected: null, ledger: null, detail: {} });
+    return "divergence";
+  }
+  const pi = typeof dispute.payment_intent === "string" ? dispute.payment_intent : dispute.payment_intent?.id ?? null;
+  const chargeId = await chargeOfPayment({ store, adapter, pi }).catch(() => null);
+  await store.divergence({ source: "platform-billing", mode, object: dispute.id, kind: `disputa_${String(dispute.status ?? "desconhecida").slice(0, 40)}`, expected: Number(dispute.amount ?? 0), ledger: null,
+    detail: { reason: dispute.reason ?? null, status: dispute.status ?? null, charge_id: chargeId, balance_transactions: (dispute.balance_transactions ?? []).map((t) => ({ id: t.id, net: t.net, type: t.type })).slice(0, 5) } });
+  return "dispute_recorded";
+}
+
+/** O aviso só diz ONDE olhar: relê o objeto no Stripe e aplica o estado atual (ordem e repetição não importam). */
+export async function reconcileProviderObjects({ store, adapter, kind, type, ref, log = console }) {
+  const counts = {};
+  const bump = (k) => { counts[k] = (counts[k] ?? 0) + 1; };
+  if (kind === "dispute") {
+    bump(await applyDisputeObject({ store, adapter, dispute: await adapter.getDispute(ref) }));
+  } else {
+    const refunds = type === "charge.refunded" ? await adapter.refundsOfCharge(ref) : [await adapter.getRefund(ref)];
+    for (const r of refunds) bump(await applyRefundObject({ store, adapter, refund: r, log }));
+  }
+  return { summary: Object.entries(counts).map(([k, v]) => `${k}:${v}`).join(",") || "nada" };
+}
+
+/** Conciliação independente de aviso: lê no Stripe os estornos e contestações recentes e aplica o mesmo tratamento do aviso. */
+export async function reconcileRecent({ registry, store, nowMs = Date.now(), windowDays = 3, log = console }) {
+  const out = { refunds: 0, disputes: 0, incomplete: false, errors: [] };
+  for (const adapter of registry.all?.() ?? []) {
+    if (typeof adapter.listSince !== "function") continue;
+    const since = nowMs / 1000 - windowDays * 86400;
+    try {
+      const rs = await adapter.listSince("refunds", since);
+      const ds = await adapter.listSince("disputes", since);
+      if (!rs.complete || !ds.complete) out.incomplete = true;
+      for (const r of rs.items) { try { await applyRefundObject({ store, adapter, refund: r, log }); out.refunds++; } catch (e) { out.errors.push(`estorno ${r.id}: ${msg(e)}`); } }
+      for (const d of ds.items) { try { await applyDisputeObject({ store, adapter, dispute: d }); out.disputes++; } catch (e) { out.errors.push(`disputa ${d.id}: ${msg(e)}`); } }
+    } catch (e) {
+      out.errors.push(`${adapter.id}: ${msg(e)}`);
+    }
+  }
+  return out;
+}
+
 // ---------- rotina diária ----------
 /** Emite/avisa/suspende (banco), confere no provedor o que ficou sem resposta e completa a tarifa dos pagamentos já feitos. */
 export async function sweep({ registry, store, limit = 50, nowMs = Date.now(), log = console, skipAuto = false }) {
-  const out = { tick: null, promo: null, auto: null, refunds: null, checked: 0, settled: 0, fees: 0, errors: [] };
+  const out = { tick: null, promo: null, auto: null, refunds: null, reconcile: null, checked: 0, settled: 0, fees: 0, errors: [] };
   try {
     out.tick = await store.tick();
   } catch (e) {
@@ -460,6 +563,12 @@ export async function sweep({ registry, store, limit = 50, nowMs = Date.now(), l
     for (const x of out.refunds.errors) out.errors.push(`refund: ${x}`);
   } catch (e) {
     out.errors.push(`refund: ${msg(e)}`);
+  }
+  try {
+    out.reconcile = await reconcileRecent({ registry, store, nowMs, log });
+    for (const x of out.reconcile.errors) out.errors.push(`conciliação: ${x}`);
+  } catch (e) {
+    out.errors.push(`conciliação: ${msg(e)}`);
   }
   try {
     // Pagamentos em manutenção (interruptor de emergência): não cobra cartões salvos automaticamente; o resto da conferência segue.

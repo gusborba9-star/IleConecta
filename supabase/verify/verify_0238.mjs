@@ -66,10 +66,8 @@ ok("modo inválido recusado", !!(await as("service_role", "", (c) => q(c, "inser
 // concorrência: 20 inserts do mesmo movimento -> exatamente 1
 const res = await Promise.all(Array.from({ length: 20 }, () => as("service_role", "", (c) => q(c, "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_id,movement_type) values ($1,$2,'estorno',-5,'test','re_conc','refund')", [P, H]))));
 ok("20 inserções concorrentes do mesmo movimento geram 1 linha", res.filter((r) => !r.err).length === 1 && (await sv("select count(*)::int n from ledger_entries where stripe_object_id='re_conc'")).rows[0].n === 1);
-// tabelas auxiliares
-ok("stripe_events_seen/ledger_divergencias fechadas a anon/authenticated", !!(await as("authenticated", OWN, (c) => q(c, "select 1 from stripe_events_seen"))).err && !!(await as("anon", "", (c) => q(c, "select 1 from ledger_divergencias"))).err);
-const ev = (id) => as("service_role", "", (c) => q(c, "insert into stripe_events_seen(mode,event_id,source,event_type) values ('test',$1,'payments','charge.refunded')", [id]));
-ok("evento repetido é recusado (idempotência)", !(await ev("evt_1")).err && (await ev("evt_1")).code === "23505");
+// tabela de divergências fechada
+ok("ledger_divergencias fechada a anon/authenticated", !!(await as("authenticated", OWN, (c) => q(c, "select 1 from ledger_divergencias"))).err && !!(await as("anon", "", (c) => q(c, "select 1 from ledger_divergencias"))).err);
 // escritores reais seguem funcionando: nenhum faz UPDATE/DELETE no livro
 const body = (await sv("select string_agg(prosrc,' ') s from pg_proc where prosrc ilike '%ledger_entries%' and pronamespace='public'::regnamespace")).rows[0].s;
 ok("nenhuma função pública faz UPDATE/DELETE/TRUNCATE em livro-razão", !/(update|delete\s+from|truncate)\s+(public\.)?(platform_)?ledger_entries/i.test(body));
