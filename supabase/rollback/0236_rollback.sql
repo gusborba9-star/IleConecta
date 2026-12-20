@@ -1,0 +1,5 @@
+drop index if exists public.house_card_setups_house_fk, public.house_quick_replies_house_fk, public.house_staff_invites_house_fk, public.member_invites_member_fk,
+  public.house_payment_accounts_owner_fk, public.announcement_mails_user_fk, public.schedule_proposals_conversation_fk, public.schedule_proposals_order_fk,
+  public.support_case_snapshots_case_fk, public.support_case_evidence_submitted_fk, public.social_notice_log_actor_fk, public.account_recovery_requests_parent_fk,
+  public.stories_music_fk, public.house_rewards_referral_fk, public.ai_credit_ledger_pack_fk, public.platform_credit_refunds_pack_fk, public.promo_refunds_promotion_fk,
+  public.house_auto_authorizations_consent_fk;
