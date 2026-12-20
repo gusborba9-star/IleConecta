@@ -1,20 +1,35 @@
 name: Stripe TESTE - idempotencia da cobranca automatica
-# Manual. Usa a chave de TESTE do Stripe (secret STRIPE_TEST_SECRET, sk_test_...). Nao toca no Supabase nem na producao.
+# Somente manual. Usa a chave de TESTE do Stripe (secret STRIPE_TEST_SECRET, sk_test_...) guardada no ambiente "stripe-teste".
+# Nao toca no Supabase nem na producao. Roda apenas a partir da main (um ramo alterado nao recebe o segredo).
 on:
   workflow_dispatch:
+    inputs:
+      acao:
+        description: "validar = roda os cenarios; limpar = remove so os clientes marcados por este teste"
+        type: choice
+        options: [validar, limpar]
+        default: validar
 permissions: {}
+concurrency:
+  group: stripe-teste-idempotencia
+  cancel-in-progress: false
 jobs:
   stripe-teste:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: stripe-teste
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - name: Autoteste (sem rede)
+      - name: Autoteste (sem rede e sem segredo)
         run: node scripts/stripe/validar_cobranca_automatica_teste.mjs --selftest
-      - name: Cenarios reais no Stripe TESTE
+      - name: Executar no Stripe TESTE
         env:
           STRIPE_TEST_SECRET: ${{ secrets.STRIPE_TEST_SECRET }}
-        run: node scripts/stripe/validar_cobranca_automatica_teste.mjs
+          ACAO: ${{ inputs.acao }}
+        run: |
+          echo "::add-mask::$STRIPE_TEST_SECRET"
+          if [ "$ACAO" = "limpar" ]; then node scripts/stripe/validar_cobranca_automatica_teste.mjs --cleanup; else node scripts/stripe/validar_cobranca_automatica_teste.mjs; fi

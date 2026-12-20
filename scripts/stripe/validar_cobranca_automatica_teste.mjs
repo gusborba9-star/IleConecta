@@ -1,37 +1,85 @@
 // Validação ISOLADA da cobrança automática contra a API REAL do Stripe em modo TESTE (nunca produção, nunca o Supabase hospedado).
-// Prova o que a simulação local não prova: cobrança real do cartão salvo, queda DEPOIS de cobrar, retomada com a chave de idempotência "expirada",
-// busca do PaymentIntent por metadata (findAutoCharge), ausência de segundo PaymentIntent e baixa da fatura.
-// Uso (máquina do proprietário ou o workflow manual `stripe-teste-idempotencia`):  STRIPE_TEST_SECRET=sk_test_... node scripts/stripe/validar_cobranca_automatica_teste.mjs
-//        Autoteste sem rede/segredo (valida a própria lógica do script):          node scripts/stripe/validar_cobranca_automatica_teste.mjs --selftest
-// Trava: recusa qualquer chave que não comece com sk_test_ e qualquer resposta com livemode=true. O segredo nunca é impresso.
+// Roda o código REAL (autoCharge + createStripeAdapter) contra o Stripe TESTE; a fatura/banco é SIMULADA em memória.
+//   REAL (Stripe TESTE): clientes, cartões de teste, PaymentIntents, chaves de idempotência, busca por metadata, cancelamentos.
+//   SIMULADO (memória):  tabela de faturas, tentativas e baixa (o banco do Supabase não é tocado); a "expiração" da chave de idempotência
+//                        (cada chamada recebe chave nova, o que acontece ~24 h depois) e a "queda" (exceção injetada depois do Stripe aceitar).
+// Uso:  STRIPE_TEST_SECRET=sk_test_... node scripts/stripe/validar_cobranca_automatica_teste.mjs [--keep]
+//       node scripts/stripe/validar_cobranca_automatica_teste.mjs --cleanup   (remove SÓ os clientes marcados por este script)
+//       node scripts/stripe/validar_cobranca_automatica_teste.mjs --selftest  (sem rede nem segredo; prova a lógica do script)
+// Travas: só aceita sk_test_...; confere livemode=false na conta ANTES de qualquer escrita; aborta se QUALQUER resposta vier com livemode=true;
+// o segredo é mascarado em todo texto impresso; objetos criados levam metadata.teste=idempotencia_0235 e metadata.run.
 import { autoCharge } from "../../supabase/functions/platform-billing/core.js";
 import { createRegistry } from "../../supabase/functions/platform-billing/provider.js";
-import { createStripeAdapter } from "../../supabase/functions/platform-billing/stripeAdapter.js";
+import { createStripeAdapter, STRIPE_API_VERSION } from "../../supabase/functions/platform-billing/stripeAdapter.js";
 import { formBody } from "../../supabase/functions/platform-billing/logic.js";
 
-const SELF = process.argv.includes("--selftest");
+const ARGS = new Set(process.argv.slice(2));
+const SELF = ARGS.has("--selftest");
+const CLEANUP_ONLY = ARGS.has("--cleanup");
+const KEEP = ARGS.has("--keep");
+const TAG = "idempotencia_0235";
 const secret = SELF ? "sk_test_selftest" : (process.env.STRIPE_TEST_SECRET ?? "");
-if (!/^sk_test_[A-Za-z0-9_]+$/.test(secret)) { console.error("Recusado: informe STRIPE_TEST_SECRET com uma chave de TESTE (sk_test_...). Chave de produção nunca é aceita."); process.exit(2); }
+
+// 1) o segredo nunca aparece em texto impresso (mesmo dentro de mensagens de erro)
+const mask = (v) => String(v).split(secret).join("***").replace(/sk_(test|live)_[A-Za-z0-9_]+/g, "sk_$1_***");
+for (const k of ["log", "error"]) { const o = console[k].bind(console); console[k] = (...a) => o(...a.map((x) => (typeof x === "string" ? mask(x) : mask(JSON.stringify(x) ?? String(x))))); }
+
+for (const ev of ["uncaughtException", "unhandledRejection"]) process.on(ev, (e) => { console.error(`ERRO: ${e?.message ?? e}`); process.exit(1); });
+
+// 2) só chave de TESTE
+if (!/^sk_test_[A-Za-z0-9_]{6,}$/.test(secret)) { console.error("Recusado: informe STRIPE_TEST_SECRET com uma chave de TESTE (sk_test_...). Chave de produção ou restrita fora do padrão nunca é aceita."); process.exit(2); }
 
 let bad = 0, total = 0;
 const ok = (n, c, d = "") => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}${d ? " — " + String(d).slice(0, 200) : ""}`); if (!c) bad++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, SELF ? 0 : ms));
 const silent = { error() {}, log() {} };
 const runId = Date.now().toString(36);
+const created = []; // clientes criados NESTA execução (só estes são removidos no fim)
 
-// ---- cliente HTTP do Stripe (real, ou simulado no autoteste) ----
-const stripeFetch = SELF ? makeFakeStripe() : fetch;
+// 3) TODA resposta do Stripe (inclusive as do adaptador) passa por esta guarda: livemode=true aborta na hora
+const rawFetch = SELF ? makeFakeStripe() : fetch;
+const guardedFetch = async (url, opts) => {
+  if (!String(url).startsWith("https://api.stripe.com/")) throw new Error("destino fora do Stripe recusado");
+  const res = await rawFetch(url, opts);
+  const data = await res.json().catch(() => ({}));
+  if (data?.livemode === true || data?.error?.livemode === true) { console.error("ABORTADO: o Stripe respondeu livemode=true. Nada mais será feito."); process.exit(3); }
+  return { ok: res.ok, status: res.status, json: async () => data };
+};
 async function api(path, form, method) {
-  const r = await stripeFetch(`https://api.stripe.com${path}`, { method: method ?? (form ? "POST" : "GET"), headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/x-www-form-urlencoded", "Stripe-Version": "2025-04-30.basil" }, body: form ? formBody(form) : undefined });
-  const data = await r.json().catch(() => ({}));
-  if (data?.livemode === true) { console.error("ABORTADO: o Stripe respondeu livemode=true. Nada mais será feito."); process.exit(3); }
-  if (!r.ok) throw new Error(`${path} ${r.status} ${data?.error?.code ?? ""}`);
+  const r = await guardedFetch(`https://api.stripe.com${path}`, { method: method ?? (form ? "POST" : "GET"), headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/x-www-form-urlencoded", "Stripe-Version": STRIPE_API_VERSION }, body: form ? formBody(form) : undefined });
+  const data = await r.json();
+  if (!r.ok) throw new Error(`${method ?? (form ? "POST" : "GET")} ${path.split("?")[0]} ${r.status} ${data?.error?.code ?? ""}`);
   return data;
 }
 
+// 4) a conta precisa ser de TESTE (afirmativamente) antes de qualquer escrita
+{
+  const b = await api("/v1/balance");
+  if (b.livemode !== false) { console.error("ABORTADO: não foi possível confirmar que a conta está em modo TESTE (livemode !== false)."); process.exit(3); }
+  console.log("Conta Stripe em modo TESTE confirmada (livemode=false).");
+}
+
+// 5) limpeza: remove SOMENTE clientes com a marca deste script (e confere a marca no objeto antes de apagar)
+async function removeCustomer(id, onlyRun) {
+  const c = await api(`/v1/customers/${id}`);
+  if (c.metadata?.teste !== TAG || (onlyRun && c.metadata?.run !== onlyRun)) return false;
+  await api(`/v1/customers/${id}`, undefined, "DELETE");
+  return true;
+}
+async function cleanupAll() {
+  let n = 0, after;
+  for (let i = 0; i < 20; i++) {
+    const r = await api(`/v1/customers/search?query=${encodeURIComponent(`metadata['teste']:'${TAG}'`)}&limit=50${after ? `&page=${after}` : ""}`);
+    for (const c of r.data) if (await removeCustomer(c.id, null)) n++;
+    if (!r.has_more) break; after = r.next_page;
+  }
+  return n;
+}
+if (CLEANUP_ONLY) { console.log(`Clientes de teste removidos: ${await cleanupAll()}`); process.exit(0); }
+
 // ---- mundo mínimo (banco simulado só para a fatura; o Stripe é REAL) ----
 function world(chargeId) {
-  const w = { charge: { id: chargeId, house_id: "22222222-2222-2222-2222-222222222222", kind: "plan", amount_cents: "1799", description: "Teste de idempotência", status: "aberta", provider: null, provider_ref: null }, attempts: [], paid: 0, results: [], crashAfterCharge: false };
+  const w = { charge: { id: chargeId, house_id: "22222222-2222-2222-2222-222222222222", kind: "plan", amount_cents: "1799", description: "Teste de idempotência", status: "aberta", provider: null, provider_ref: null }, attempts: [], paid: 0, results: [], crashAfterCharge: false, failConfirm: 0 };
   const store = {
     autoDue: async () => { if (w.charge.status !== "aberta") return []; const a = w.attempts.at(-1); if (a && a.outcome !== "iniciada") return []; return [{ charge_id: chargeId, house_id: w.charge.house_id, attempt: a ? a.attempt : 1, amount_cents: "1799", due_date: "2026-12-01", provider: "stripe", customer_ref: w.customer, method_ref: w.method, last4: "4242" }]; },
     autoIsResume: async (id, n) => w.attempts.some((t) => t.attempt === n && t.outcome === "iniciada"),
@@ -40,7 +88,7 @@ function world(chargeId) {
     chargeById: async () => w.charge, expected: async () => 1799, payable: async () => 1799,
     attach: async (id, prov, ref) => { if (w.crashAfterCharge) { w.crashAfterCharge = false; throw new Error("queda simulada depois de cobrar"); } w.charge.provider = prov; w.charge.provider_ref = ref; },
     chargeIdByRef: async (p, ref) => (ref === w.charge.provider_ref ? chargeId : null),
-    confirm: async () => { if (w.charge.status === "paga") return { duplicate: true }; w.charge.status = "paga"; w.paid++; return { duplicate: false }; },
+    confirm: async () => { if (w.failConfirm > 0) { w.failConfirm--; throw new Error("falha transitória simulada na baixa"); } if (w.charge.status === "paga") return { duplicate: true }; w.charge.status = "paga"; w.paid++; return { duplicate: false }; },
     progress: async () => {}, logEvent: async () => {},
   };
   return { w, store };
@@ -49,70 +97,85 @@ const countPIs = async (chargeId, attempt) => (await api(`/v1/payment_intents/se
 async function waitIndexed(chargeId, attempt, want) { for (let i = 0; i < 18; i++) { if ((await countPIs(chargeId, attempt)) >= want) return true; await sleep(5000); } return false; }
 const uuid = () => crypto.randomUUID();
 
-async function novoCliente(pm) {
-  const c = await api("/v1/customers", { name: `TESTE idempotencia ${runId}`, metadata: { teste: "idempotencia_0235", run: runId } });
-  await api(`/v1/payment_methods/${pm}/attach`, { customer: c.id });
-  return { customer: c.id, method: (await api(`/v1/customers/${c.id}`)).invoice_settings?.default_payment_method ?? null, pm };
-}
-async function attachedPm(customer, token) { const p = await api(`/v1/payment_methods/${token}/attach`, { customer }); return p.id; }
-
 // "expira" a chave de idempotência: o provedor recebe uma chave nova a cada chamada, exatamente o que acontece depois de ~24 h
-function expiringKeys(real) { let n = 0; return { ...real, id: "stripe", chargeSaved: (a) => real.chargeSaved({ ...a, idempotencyKey: `${a.idempotencyKey}:expirada${++n}` }) }; }
+function expiringKeys(adapter) { let n = 0; return { ...adapter, id: "stripe", chargeSaved: (a) => adapter.chargeSaved({ ...a, idempotencyKey: `${a.idempotencyKey}:expirada${++n}` }) }; }
 
-async function cenario(nome, token, fn) {
+async function cenario(nome, pmToken, fn) {
   console.log(`\n== ${nome}`);
-  const cust = await api("/v1/customers", { name: `TESTE idempotencia ${runId}`, metadata: { teste: "idempotencia_0235", run: runId } });
-  const pmId = await attachedPm(cust.id, token);
+  const cust = await api("/v1/customers", { name: `TESTE idempotencia ${runId}`, metadata: { teste: TAG, run: runId } });
+  created.push(cust.id);
+  const pm = await api(`/v1/payment_methods/${pmToken}/attach`, { customer: cust.id });
   const chargeId = uuid();
-  const { w, store } = world(chargeId); w.customer = cust.id; w.method = pmId;
+  const { w, store } = world(chargeId); w.customer = cust.id; w.method = pm.id;
   await fn({ w, store, chargeId });
 }
 
-const real = createStripeAdapter({ secret, webhookSecret: "whsec_nao_usado", fetchImpl: (u, o) => stripeFetch(u, o), log: silent });
+const real = createStripeAdapter({ secret, webhookSecret: "whsec_nao_usado", fetchImpl: guardedFetch, log: silent });
 const run = (adapter, store) => autoCharge({ registry: createRegistry([adapter]), store, log: silent });
 
-// A) cobrança normal + repetição
-await cenario("A) cartão aprovado: cobra uma vez, baixa a fatura, repetir não cobra", "pm_card_visa", async ({ w, store, chargeId }) => {
-  await run(real, store); await run(real, store);
-  ok("A1 fatura baixada uma vez", w.paid === 1 && w.charge.status === "paga");
-  ok("A2 resultado registrado uma vez (aprovada)", w.results.length === 1 && w.results[0] === "aprovada", w.results.join());
-  ok("A3 no Stripe existe 1 PaymentIntent para fatura+tentativa", await waitIndexed(chargeId, 1, 1) && (await countPIs(chargeId, 1)) === 1);
-});
+try {
+  await cenario("A) cartão aprovado: cobra uma vez, baixa a fatura, repetir não cobra", "pm_card_visa", async ({ w, store, chargeId }) => {
+    await run(real, store); await run(real, store);
+    ok("A1 fatura baixada uma vez", w.paid === 1 && w.charge.status === "paga");
+    ok("A2 resultado registrado uma vez (aprovada)", w.results.length === 1 && w.results[0] === "aprovada", w.results.join());
+    ok("A3 no Stripe existe 1 PaymentIntent para fatura+tentativa", (await waitIndexed(chargeId, 1, 1)) && (await countPIs(chargeId, 1)) === 1);
+  });
 
-// B) queda DEPOIS de cobrar + chave expirada na retomada
-await cenario("B) queda depois de cobrar + chave de idempotência expirada: a retomada acha o PaymentIntent e NÃO cobra de novo", "pm_card_visa", async ({ w, store, chargeId }) => {
-  w.crashAfterCharge = true;
-  const r1 = await run(expiringKeys(real), store);
-  ok("B1 1ª rodada cobrou e caiu antes de baixar (erro registrado, fatura aberta, tentativa 'iniciada')", r1.errors.length > 0 && w.charge.status === "aberta" && w.attempts[0].outcome === "iniciada");
-  ok("B2 o Stripe já tem 1 PaymentIntent (aguarda a busca indexar)", await waitIndexed(chargeId, 1, 1));
-  await run(expiringKeys(real), store); await run(expiringKeys(real), store);   // retomada: toda chamada de cobrança teria chave nova
-  ok("B3 a retomada baixou a fatura exatamente uma vez", w.paid === 1 && w.charge.status === "paga");
-  await sleep(8000);
-  ok("B4 NENHUM segundo PaymentIntent foi criado no Stripe (duplicidade evitada)", (await countPIs(chargeId, 1)) === 1, `PIs=${await countPIs(chargeId, 1)}`);
-  ok("B5 resultado registrado uma vez", w.results.length === 1 && w.results[0] === "aprovada");
-});
+  await cenario("B) queda DEPOIS do Stripe aceitar + chave de idempotência expirada: a retomada acha o PaymentIntent e NÃO cobra de novo", "pm_card_visa", async ({ w, store, chargeId }) => {
+    w.crashAfterCharge = true;
+    const r1 = await run(expiringKeys(real), store);
+    ok("B1 1ª rodada cobrou e caiu antes de baixar (erro registrado, fatura aberta, tentativa 'iniciada')", r1.errors.length > 0 && w.charge.status === "aberta" && w.attempts[0].outcome === "iniciada");
+    ok("B2 o Stripe já tem 1 PaymentIntent (aguarda a busca indexar)", await waitIndexed(chargeId, 1, 1));
+    await run(expiringKeys(real), store); await run(expiringKeys(real), store);
+    ok("B3 a retomada localizou a cobrança anterior e baixou a fatura exatamente uma vez", w.paid === 1 && w.charge.status === "paga");
+    await sleep(8000);
+    const n = await countPIs(chargeId, 1);
+    ok("B4 NENHUM segundo PaymentIntent foi criado no Stripe (duplicidade evitada)", n === 1, `PaymentIntents=${n}`);
+    ok("B5 resultado registrado uma vez (aprovada)", w.results.length === 1 && w.results[0] === "aprovada");
+  });
 
-// C) recusado
-await cenario("C) cartão recusado: tentativa decidida, sem baixa, sem nova cobrança no mesmo dia", "pm_card_chargeDeclined", async ({ w, store, chargeId }) => {
-  await run(real, store); await run(real, store);
-  ok("C1 fatura continua aberta, resultado 'recusada' uma vez", w.charge.status === "aberta" && w.results.length === 1 && w.results[0] === "recusada", w.results.join());
-  ok("C2 1 PaymentIntent no Stripe", await waitIndexed(chargeId, 1, 1) && (await countPIs(chargeId, 1)) === 1);
-});
+  await cenario("C) cartão recusado: tentativa decidida, sem baixa, sem nova cobrança", "pm_card_chargeCustomerFail", async ({ w, store, chargeId }) => {
+    await run(real, store); await run(real, store);
+    ok("C1 fatura continua aberta, resultado 'recusada' uma vez", w.charge.status === "aberta" && w.results.length === 1 && w.results[0] === "recusada", w.results.join());
+    ok("C2 1 PaymentIntent no Stripe", (await waitIndexed(chargeId, 1, 1)) && (await countPIs(chargeId, 1)) === 1);
+  });
 
-// D) exige autenticação (3DS)
-await cenario("D) cartão que exige autenticação: 'exige_acao', PaymentIntent cancelado, sem baixa", "pm_card_authenticationRequired", async ({ w, store, chargeId }) => {
-  await run(real, store);
-  ok("D1 resultado 'exige_acao' e fatura aberta", w.results[0] === "exige_acao" && w.charge.status === "aberta", w.results.join());
-  ok("D2 busca da cobrança anterior devolve o PaymentIntent (cancelado => exige_acao)", await waitIndexed(chargeId, 1, 1) && (await real.findAutoCharge({ chargeId, attempt: 1 }))?.outcome === "exige_acao");
-});
+  await cenario("D) cartão que exige autenticação (3DS): 'exige_acao', sem baixa", "pm_card_authenticationRequired", async ({ w, store, chargeId }) => {
+    await run(real, store);
+    ok("D1 resultado 'exige_acao' e fatura aberta", w.results[0] === "exige_acao" && w.charge.status === "aberta", w.results.join());
+    ok("D2 a busca da cobrança anterior devolve o PaymentIntent (cancelado ⇒ exige_acao)", (await waitIndexed(chargeId, 1, 1)) && (await real.findAutoCharge({ chargeId, attempt: 1 }))?.outcome === "exige_acao");
+  });
 
-// E) busca de algo inexistente
-{
-  console.log("\n== E) busca sem resultado");
-  ok("E1 fatura que nunca foi cobrada => null (nada a retomar)", (await real.findAutoCharge({ chargeId: uuid(), attempt: 1 })) === null);
+  await cenario("E) falha TRANSITÓRIA na baixa depois de cobrar: baixa adiada e recuperada na rodada seguinte, sem cobrar de novo", "pm_card_visa", async ({ w, store, chargeId }) => {
+    w.failConfirm = 1;
+    await run(expiringKeys(real), store);
+    ok("E1 cobrança aceita, baixa falhou: fatura aberta e tentativa ainda 'iniciada' (nada de resultado final)", w.charge.status === "aberta" && w.attempts[0].outcome === "iniciada" && w.results.length === 0);
+    ok("E2 o Stripe tem 1 PaymentIntent", await waitIndexed(chargeId, 1, 1));
+    await run(expiringKeys(real), store);
+    ok("E3 a rodada seguinte baixou a fatura uma vez", w.paid === 1 && w.charge.status === "paga" && w.results[0] === "aprovada", w.results.join());
+    await sleep(5000);
+    ok("E4 continua 1 PaymentIntent", (await countPIs(chargeId, 1)) === 1);
+  });
+
+  await cenario("F) duas execuções SIMULTÂNEAS sobre a mesma fatura: um único PaymentIntent e uma única baixa", "pm_card_visa", async ({ w, store, chargeId }) => {
+    await Promise.allSettled([run(real, store), run(real, store)]);
+    await run(real, store); // rodada de fechamento (cobre a corrida em que uma execução viu a outra ainda em curso)
+    ok("F1 fatura baixada exatamente uma vez", w.paid === 1 && w.charge.status === "paga", `paid=${w.paid}`);
+    await sleep(8000);
+    const n = await countPIs(chargeId, 1);
+    ok("F2 um único PaymentIntent no Stripe", n === 1, `PaymentIntents=${n}`);
+    ok("F3 resultado registrado uma vez", w.results.length === 1, w.results.join());
+  });
+
+  console.log("\n== G) busca sem resultado");
+  ok("G1 fatura nunca cobrada ⇒ null (nada a retomar)", (await real.findAutoCharge({ chargeId: uuid(), attempt: 1 })) === null);
+} finally {
+  if (!KEEP) {
+    let n = 0; for (const id of created) { try { if (await removeCustomer(id, runId)) n++; } catch (e) { console.error("limpeza:", e.message); } }
+    console.log(`\nLimpeza: ${n} cliente(s) desta execução removido(s) (PaymentIntents de teste permanecem como evidência).`);
+  } else console.log(`\n--keep: clientes mantidos: ${created.join(", ")}  (remova com --cleanup)`);
 }
-
-console.log(`\n${total - bad}/${total} verificações passaram${SELF ? " (autoteste, sem rede)" : " (Stripe TESTE real)"}`);
+console.log(`\n${total - bad}/${total} verificações passaram${SELF ? " (autoteste, Stripe SIMULADO, sem rede)" : " (Stripe TESTE real)"}`);
 process.exit(bad ? 1 : 0);
 
 // ---- Stripe simulado SÓ para o autoteste da lógica do script ----
@@ -120,12 +183,16 @@ function makeFakeStripe() {
   const pis = [], customers = new Map(), keys = new Map(); let n = 0;
   const res = (status, body) => ({ ok: status < 300, status, json: async () => body });
   return async (url, opts = {}) => {
-    const u = new URL(String(url)); const p = u.pathname; const m = opts.method ?? "GET";
+    let t; const u = new URL(String(url)); const p = u.pathname; const m = opts.method ?? "GET";
     const form = Object.fromEntries(new URLSearchParams(opts.body ?? ""));
     const flat = (o) => { const out = {}; for (const [k, v] of Object.entries(o)) { const mm = k.match(/^metadata\[(.+)\]$/); if (mm) (out.metadata ??= {})[mm[1]] = v; else out[k] = v; } return out; };
-    if (p === "/v1/customers" && m === "POST") { const id = "cus_" + ++n; customers.set(id, {}); return res(200, { id, livemode: false, invoice_settings: {} }); }
-    if (/^\/v1\/customers\/cus_/.test(p)) return res(200, { id: p.split("/").pop(), livemode: false, invoice_settings: {} });
-    let t = p.match(/^\/v1\/payment_methods\/(pm_card_\w+)\/attach$/);
+    if (p === "/v1/balance") return res(200, { object: "balance", livemode: false });
+    if (p === "/v1/customers" && m === "POST") { const id = "cus_" + ++n; customers.set(id, { id, livemode: false, metadata: flat(form).metadata ?? {} }); return res(200, customers.get(id)); }
+    if (p === "/v1/customers/search") { const t = u.searchParams.get("query").match(/'teste'\]:'([^']+)'/)?.[1]; return res(200, { livemode: false, has_more: false, data: [...customers.values()].filter((c) => c.metadata?.teste === t) }); }
+    t = p.match(/^\/v1\/customers\/(cus_\d+)$/);
+    if (t && m === "GET") return customers.has(t[1]) ? res(200, customers.get(t[1])) : res(404, { error: { code: "resource_missing" } });
+    if (t && m === "DELETE") { customers.delete(t[1]); return res(200, { id: t[1], deleted: true, livemode: false }); }
+    t = p.match(/^\/v1\/payment_methods\/(pm_card_\w+)\/attach$/);
     if (t) return res(200, { id: `${t[1]}__${form.customer}`, livemode: false });
     if (p === "/v1/payment_intents" && m === "POST") {
       const idem = opts.headers?.["Idempotency-Key"]; if (idem && keys.has(idem)) return res(200, keys.get(idem));
@@ -133,9 +200,9 @@ function makeFakeStripe() {
       const base = { id, livemode: false, metadata: f.metadata };
       let out;
       if (tok === "pm_card_visa") out = { ok: true, st: 200, body: { ...base, status: "succeeded" } };
-      else if (tok === "pm_card_chargeDeclined") out = { ok: false, st: 402, body: { error: { type: "card_error", code: "card_declined", decline_code: "generic_decline", payment_intent: { id } } } };
+      else if (tok === "pm_card_chargeCustomerFail") out = { ok: false, st: 402, body: { error: { type: "card_error", code: "card_declined", decline_code: "generic_decline", payment_intent: { id } } } };
       else out = { ok: false, st: 402, body: { error: { type: "card_error", code: "authentication_required", payment_intent: { id } } } };
-      pis.push({ ...base, status: out.ok ? "succeeded" : tok === "pm_card_chargeDeclined" ? "requires_payment_method" : "requires_action" });
+      pis.push({ ...base, status: out.ok ? "succeeded" : tok === "pm_card_chargeCustomerFail" ? "requires_payment_method" : "requires_action" });
       if (idem) keys.set(idem, out.body);
       return { ok: out.ok, status: out.st, json: async () => out.body };
     }

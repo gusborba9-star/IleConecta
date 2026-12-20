@@ -32,20 +32,30 @@ Timeouts do `pg_net` (causa, solução e prova local); nivelamento das rotinas d
 - Notificações e e-mail: consumo ainda não medido; medir no primeiro mês de uso real e reavaliar as franquias.
 - Supabase/Vercel: Free hoje; ver item 1.
 
-## Painel consolidado de conclusão — 19/12/2026 (fim da fase de conclusão técnica)
-Percentuais = itens concluíveis sem ação externa já concluídos e provados. "Externo" = depende do proprietário, de serviço ou plano.
+## Painel de fechamento — 19/12/2026 (sem percentuais; cada linha diz o que foi provado e onde)
+Estados: **DC** desenvolvimento concluído · **TL** testes locais aprovados · **VE** validação externa concluída · **PP** promoção preparada · **HP** homologação de produção pendente · **DJ** decisão comercial/jurídica pendente. "—" = não se aplica ainda.
 
-| Domínio | Conclusão | Evidência | Risco restante / impedimento |
-|---|---|---|---|
-| Código e testes locais | 98 % | rotina completa 165/165; testes de rotinas 37/37; verificações no PG real 52/52 | PostgREST/GoTrue reais não rodam aqui |
-| Banco (migrations 0231–0235) | 100 % preparado, 0 % aplicado | dossiês, ensaios com reversão idêntica, pré-checks | autorização + export de segurança do proprietário |
-| Idempotência das rotinas | 100 % local | `AUDITORIA_IDEMPOTENCIA_ROTINAS.md` | publicação das 3 funções depende de autorização |
-| Segurança | 95 % | `AUDITORIA_SEGURANCA_2026-12-19.md`; as 18 funções executáveis por anon estão na lista aceita; assessor do Supabase sem item novo | proteção de senha vazada exige plano Pro (decisão) |
-| Stripe TESTE | 90 % | fluxos de cartão/Pix/reembolso/cobrança automática já validados; busca por metadata validada de verdade; `VALIDACAO_STRIPE_TESTE_IDEMPOTENCIA.md` | falta rodar o cenário de interrupção com chave de teste do proprietário; depois, cobrança real mínima |
-| IA e custos | 85 % | `LIMITES_CONSUMO_IA.md` | teto no OpenRouter (proprietário); cache não publicado |
-| Desempenho | 90 % | assessor: 40 FKs sem índice, 34 índices sem uso, 6 tabelas com políticas permissivas múltiplas (classe B, banco jovem e de baixo tráfego; qualquer mudança exige migration autorizada) | reavaliar com tráfego real |
-| Infra e deploy | 100 % | main f8731d3, Vercel READY, domínios 200/308, CI verde, Supabase intacto (hash, 77 migrações, 38 cron) | Free plan: pausa por inatividade (heartbeat mitiga) |
-| Vídeo | 80 % | provado localmente | teste com 3 dispositivos e resposta do advogado |
-| Pagamentos reais | 0 % (por decisão) | só modo TESTE | contas, webhooks e valor real mínimo |
+| Item | DC | TL | VE | PP | HP | Evidência / o que falta |
+|---|---|---|---|---|---|---|
+| Site (código web) na `main` e Vercel | sim | sim | **sim** | — | — | `main` e deploy de produção no mesmo SHA, READY; CI verde |
+| Migration 0231 + 0232 | sim | sim (ensaio com reversão idêntica) | não | sim | **pendente** | autorização + export de segurança do proprietário |
+| Migration 0233 (saúde do cron) | sim | sim | não | sim | pendente | **DJ:** retenção do histórico do cron |
+| Migration 0234 + 0235 (rotinas) | sim | sim (`verify_0234` 50/50; `verify_idempotencia_rotinas` 52/52; 37 testes) | não | sim | pendente | autorização; sobem juntas e com as 3 funções |
+| Migration 0236 (18 índices de FK) | sim | sim (`verify_0236_0237` 17/17) | não | sim | pendente | autorização; baixa prioridade |
+| Migration 0237 (políticas únicas de leitura) | sim | sim (119 cenários idênticos antes/depois/reversão) | não | sim | pendente | autorização; baixa prioridade |
+| Funções `account-recovery`, `platform-billing`, `purge-files` (idempotência) | sim | sim | **parcial** | sim | pendente | busca de PaymentIntent validada de verdade no Stripe TESTE (leitura); **cenário de interrupção + chave expirada ainda não executado no Stripe TESTE** (aguarda o secret do proprietário) |
+| Funções `assistant-chat` (cache de prefixo), `conecta`, `push-notify`, `support-admin` | sim | sim | não | sim | pendente | autorização; medir custo de IA depois |
+| Stripe TESTE: cartão, Pix, reembolso, cobrança automática (aprovada/recusada/3DS) | sim | sim | **sim** (Roadmap ~262–279; linhas 7, 10, 11) | — | — | feito com usuários de teste |
+| Stripe TESTE: validador de interrupção/retomada | sim | sim (autoteste 20/20; segurança 6/6) | **não** | sim | — | procedimento em `VALIDACAO_STRIPE_TESTE_IDEMPOTENCIA.md` §3 |
+| Segurança do banco (auditoria permanente + assessor) | sim | sim | **sim** (assessor hospedado, só leitura) | — | — | nada novo; B2 proteção de senha vazada exige plano Pro |
+| Desempenho (assessor) | sim | sim | sim (leitura) | sim (0236/0237) | pendente | `AUDITORIA_DESEMPENHO_E_POLITICAS.md`; B1 `payments_read_member` |
+| Heartbeat do Supabase | sim | sim | sim | — | — | workflow diário na `main` |
+| Limites de IA | sim | sim | não | — | pendente | teto no OpenRouter é ação do proprietário (`LIMITES_CONSUMO_IA.md`) |
+| API/Auth reais (PostgREST/GoTrue) | — | não rodam aqui (hosts bloqueados) | não | — | pendente | `PARIDADE_LOCAL_SUPABASE.md`: Docker na máquina do proprietário ou liberar hosts |
+| Vídeo (3 dispositivos) | sim | sim | **não** | — | pendente | `ROTEIRO_TESTE_VIDEO.md`; **DJ:** resposta do advogado (`MENSAGEM_ADVOGADO_VIDEO_2.md`) |
+| Pagamentos reais | sim (código) | sim | **não** | — | pendente | **DJ/externo:** conta e webhooks de produção, cobrança mínima real, `payments_enabled` |
+| Planos pagos (Supabase Pro/Vercel) | — | — | — | — | — | **DJ:** backup diário gerenciado e fim da pausa por inatividade |
+| Limpeza dos dados de teste (2 reservas de outubro) | — | — | — | — | pendente | autorização, na hora do lançamento, com export antes |
 
-**Impedimentos reais para o lançamento:** planos pagos (backup e sem pausa); pagamentos reais; teste de vídeo em 3 dispositivos e parecer jurídico; teto de IA; autorização das migrations/funções com export de segurança prévio; decisão de retenção do histórico do cron (0233).
+**Impedimentos reais para o lançamento (todos dependem do proprietário, de serviço externo ou de autorização):** (1) planos pagos; (2) pagamentos reais; (3) teste de vídeo em 3 dispositivos e parecer jurídico; (4) teto de gasto de IA no provedor; (5) autorização das migrations 0231–0237 e das funções, **com export de segurança do proprietário antes**; (6) decisão de retenção do histórico do cron (0233); (7) executar o validador Stripe TESTE com o secret do proprietário; (8) homologação de API/Auth reais fora deste ambiente.
+**Nenhum item acima é trabalho técnico que eu possa concluir sozinho sem alterar o hospedado.**
