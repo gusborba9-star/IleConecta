@@ -606,6 +606,8 @@ A casa gerencia membros, valor de mensalidade, vencimento individual, situação
 
 Quando pagamento ocorre pela plataforma, aplica-se comissão de 4%. Pagamento direto não pode ser registrado como confirmado pela plataforma sem validação. Membro não é automaticamente cliente ou seguidor.
 
+**Leitura do próprio pagamento (19/12/2026, versionada na migration 0237, não aplicada):** o membro lê, no banco, somente os pagamentos das suas próprias mensalidades (função `member_owns_due`, limitada ao próprio vínculo); nunca os de outra pessoa. O app continua mostrando as mensalidades por `my_memberships()`; o dono da casa não lê a tabela `payments` diretamente (vê pelas telas financeiras). Não altera preço, comissão nem fluxo.
+
 ---
 
 # 21. NOTIFICAÇÕES

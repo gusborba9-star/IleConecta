@@ -12,6 +12,7 @@ drop policy if exists waitlist_read on public.event_waitlist;
 create policy waitlist_house on public.event_waitlist for select to authenticated using (exists (select 1 from public.events e where e.id = event_waitlist.event_id and is_house_owner(e.house_id)));
 create policy waitlist_self on public.event_waitlist for select to authenticated using (user_id = (select auth.uid()));
 drop policy if exists payments_read on public.payments;
+drop function if exists public.member_owns_due(uuid);
 create policy payments_read on public.payments for select to authenticated using (exists (select 1 from public.reservations r where r.id = payments.reservation_id and r.user_id = (select auth.uid())));
 create policy payments_read_member on public.payments for select to authenticated using ((member_due_id is not null) and exists (select 1 from public.member_dues d join public.house_members m on m.id = d.member_id where d.id = payments.member_due_id and m.user_id = (select auth.uid())));
 create policy payments_read_orders on public.payments for select to authenticated using (exists (select 1 from public.service_orders o where o.id = payments.order_id and o.client_id = (select auth.uid())));
