@@ -2,6 +2,7 @@
 // Não conhece Stripe nem Supabase: fala com o provedor REGISTRADO na transação (registry) e com o banco por "portas" (store).
 // Pode ser testado em Node com um provedor e um banco falsos.
 import { CheckoutStateError, DivergenceError, ProviderError, assertSameTransaction } from "./provider.js";
+import { modeMatches, refundMovement } from "./logic.js";
 
 const msg = (e) => String(e?.message ?? e).slice(0, 500);
 
@@ -86,14 +87,64 @@ async function handleEvent({ registry, store, adapter, event, log }) {
     assertSameTransaction(pay, { provider: adapter.id, ref: ev.ref, account: ev.account });
     await store.failPending(pay);
   } else if (ev.kind === "refunded") {
-    if (!ev.fullyRefunded || !ev.paymentId) return; // devolução parcial não fecha nada
-    const pay = await store.paymentById(ev.paymentId);
-    if (!pay) return;
-    assertSameTransaction(pay, { provider: adapter.id, account: ev.account });
+    await handleChargeRefunded({ store, adapter, ev, log });
+  } else if (ev.kind === "refund_changed") {
+    await handleRefundChanged({ store, adapter, ev, log });
+  } else if (ev.kind === "dispute") {
+    await handleDispute({ store, adapter, ev, log });
+  }
+}
+
+const dvRecord = (store, adapter, object, kind, expected, ledger, detail) =>
+  store.divergence?.({ source: "payments", mode: adapter.mode ?? "test", object, kind, expected: expected ?? null, ledger: ledger ?? null, detail: detail ?? {} });
+
+/** Estorno total fecha o pagamento (como antes). Parcial NÃO lança nada: vira divergência com o valor real. A comissão não volta sozinha: confere. */
+async function handleChargeRefunded({ store, adapter, ev, log }) {
+  if (adapter.mode && !modeMatches(adapter.mode, ev)) { await dvRecord(store, adapter, ev.chargeId || ev.id, "modo_incompativel"); return; }
+  const pay = ev.paymentId ? await store.paymentById(ev.paymentId) : null;
+  if (!ev.fullyRefunded) {
+    if (ev.amountRefunded > 0) await dvRecord(store, adapter, ev.chargeId, "estorno_parcial", ev.amountRefunded, null, { amount: ev.amount, payment_id: pay?.id ?? null });
+    return; // devolução parcial não fecha nada nem lança nada
+  }
+  if (!pay) { await dvRecord(store, adapter, ev.chargeId, "estorno_sem_pagamento", ev.amountRefunded); return; }
+  assertSameTransaction(pay, { provider: adapter.id, account: ev.account });
+  const rr = await store.approvedRefundRequest(pay.id);
+  if (rr) await store.completeRefund(rr.id);
+  else if (pay.status === "confirmado") await store.completeCancelRefund(pay.id);
+  // O livro assume que a comissão voltou junto. Estorno feito sem refund_application_fee deixa a comissão com a plataforma: registra, sem lançar.
+  try {
+    const c = await adapter.getCharge({ chargeId: ev.chargeId, account: ev.account });
+    if (c.fee && c.fee.amountRefunded < c.fee.amount) await dvRecord(store, adapter, ev.chargeId, "comissao_nao_devolvida", c.fee.amount - c.fee.amountRefunded, null, { fee: c.fee.amount, devolvida: c.fee.amountRefunded, payment_id: pay.id });
+  } catch (e) {
+    log.error("fee_check_failed", ev.chargeId, msg(e));
+    throw e; // o Stripe reenvia; a conferência é idempotente
+  }
+}
+
+/** Reembolso que mudou de estado: relê no Stripe. Falho depois de concluído NUNCA reescreve o livro: fica registrado. */
+async function handleRefundChanged({ store, adapter, ev, log }) {
+  if (adapter.mode && !modeMatches(adapter.mode, ev)) { await dvRecord(store, adapter, ev.refundId, "modo_incompativel"); return; }
+  const r = await adapter.getRefund({ id: ev.refundId, account: ev.account });
+  const mv = refundMovement(r.status);
+  const payId = r.metadata?.payment_id ?? null;
+  const pay = payId ? await store.paymentById(payId) : null;
+  if (mv === "moved" && pay && Number(r.amount) >= Number(pay.gross_cents)) {
     const rr = await store.approvedRefundRequest(pay.id);
     if (rr) await store.completeRefund(rr.id);
     else if (pay.status === "confirmado") await store.completeCancelRefund(pay.id);
+  } else if (mv === "moved") {
+    await dvRecord(store, adapter, r.id, "estorno_parcial", Number(r.amount), null, { payment_id: payId });
+  } else if (mv === "failed") {
+    await dvRecord(store, adapter, r.id, "estorno_falhou", Number(r.amount), null, { payment_id: payId, status: r.status, failure_reason: r.failure_reason ?? null });
   }
+  // pendente: retenção operacional, nada a lançar
+}
+
+/** Contestação (cobrança direta): o Stripe debita a conta da casa e NUNCA devolve a comissão sozinho. Só estado e divergência; sem lançamento. */
+async function handleDispute({ store, adapter, ev, log }) {
+  if (adapter.mode && !modeMatches(adapter.mode, ev)) { await dvRecord(store, adapter, ev.disputeId, "modo_incompativel"); return; }
+  const d = await adapter.getDispute({ id: ev.disputeId, account: ev.account });
+  await dvRecord(store, adapter, d.id, `disputa_${String(d.status ?? "desconhecida").slice(0, 40)}`, Number(d.amount ?? 0), null, { reason: d.reason ?? null, charge: ev.chargeId, comissao_nao_devolvida_pelo_stripe: true });
 }
 
 /** Acha a transação pelo provedor + referência; se não achar, pelo id da própria transação (e a conferência pega qualquer divergência). */
@@ -234,6 +285,10 @@ export async function executeRefund({ registry, store, rr, log = console }) {
     return msg(e);
   }
   if (result.reused) log.error("refund_reused", pay.id, result.refundRef);
+  // Só o reembolso CONCLUÍDO no Stripe fecha o pedido e lança no livro. Pendente (saldo da casa insuficiente) ou falho: o pedido segue "aprovado"
+  // e a rotina/aviso conclui quando o Stripe confirmar.
+  const mv = refundMovement(result.status);
+  if (mv !== "moved") return mv === "pending" ? "Reembolso aceito, mas ainda não concluído no Stripe." : mv === "failed" ? "O Stripe não concluiu o reembolso." : "Estado do reembolso desconhecido.";
   try {
     await store.completeRefund(rr.id);
   } catch (e) {
@@ -249,10 +304,11 @@ export async function settleSource({ registry, store, kind, sourceId, log = cons
   for (const pay of pays) {
     try {
       if (!pay.provider_ref || !pay.stripe_account_id) { failed++; continue; }
-      await registry.forPayment(pay).refund({
+      const r = await registry.forPayment(pay).refund({
         ref: pay.provider_ref, account: pay.stripe_account_id,
         correlation: { payment_id: pay.id, reason: "cancelamento" }, idempotencyKey: `cancel_refund_${pay.id}`,
       });
+      if (refundMovement(r?.status) !== "moved") { failed++; continue; } // pendente/falho: nada lançado; a rotina repete
       await store.completeCancelRefund(pay.id);
       refunded++;
     } catch (e) {

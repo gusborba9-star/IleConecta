@@ -1,6 +1,6 @@
 // Adaptador do Stripe Connect (cobrança direta na conta da casa, comissão por application_fee_amount).
 // É o ÚNICO lugar que fala com a API do Stripe. Sem Deno e sem acesso a segredos: tudo entra pela fábrica, então roda em Node nos testes.
-import { accountState, buildCheckoutParams, classifyEvent, formBody, verifyStripeSignature } from "./logic.js";
+import { modeOfKey, accountState, buildCheckoutParams, classifyEvent, formBody, verifyStripeSignature } from "./logic.js";
 import { ProviderError } from "./provider.js";
 
 const BASE = "https://api.stripe.com";
@@ -48,6 +48,7 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
 
   return {
     id: "stripe",
+    mode: modeOfKey(secret),
 
     // ---------- cobrança ----------
     async createCheckout({ payment, title, appUrl, clientEmail, account, expiresAt, idempotencyKey }) {
@@ -76,6 +77,20 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
       const metadata = { provider: "stripe", ...Object.fromEntries(Object.entries(correlation).filter(([, v]) => v !== undefined && v !== null)) };
       const r = await call("/v1/refunds", { form: { payment_intent: s.payment_intent, refund_application_fee: true, metadata }, account, idem: idempotencyKey });
       return { refundRef: String(r.id), status: r.status, reused: false };
+    },
+
+    /** Cobrança direta relida na conta da casa: quanto foi devolvido e o que aconteceu com a comissão (application fee). */
+    async getCharge({ chargeId, account }) {
+      const c = await call(`/v1/charges/${encodeURIComponent(chargeId)}?expand[]=application_fee`, { account });
+      const fee = c.application_fee && typeof c.application_fee === "object" ? c.application_fee : null;
+      return { id: String(c.id), amount: Number(c.amount), amountRefunded: Number(c.amount_refunded ?? 0), paymentIntent: typeof c.payment_intent === "string" ? c.payment_intent : c.payment_intent?.id ?? null,
+        livemode: c.livemode, metadata: c.metadata ?? {}, fee: fee ? { id: String(fee.id), amount: Number(fee.amount), amountRefunded: Number(fee.amount_refunded ?? 0) } : null };
+    },
+    async getRefund({ id, account }) {
+      return call(`/v1/refunds/${encodeURIComponent(id)}`, { account });
+    },
+    async getDispute({ id, account }) {
+      return call(`/v1/disputes/${encodeURIComponent(id)}`, { account });
     },
 
     // ---------- conciliação de tarifas (separada da confirmação financeira) ----------
@@ -132,7 +147,13 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
       if (kind === "refunded") {
         // Só devolução total conta; devolução parcial não fecha nada.
         const full = obj.refunded === true || (Number(obj.amount_refunded) > 0 && Number(obj.amount_refunded) >= Number(obj.amount));
-        return { ...base, ref: null, paymentId: obj.metadata?.payment_id ?? null, fullyRefunded: full };
+        return { ...base, ref: null, paymentId: obj.metadata?.payment_id ?? null, fullyRefunded: full, chargeId: String(obj.id ?? ""), amount: Number(obj.amount ?? 0), amountRefunded: Number(obj.amount_refunded ?? 0), livemode: event?.livemode };
+      }
+      if (kind === "refund_changed") {
+        return { ...base, ref: null, refundId: String(obj.id ?? ""), chargeId: typeof obj.charge === "string" ? obj.charge : obj.charge?.id ?? null, livemode: event?.livemode };
+      }
+      if (kind === "dispute") {
+        return { ...base, ref: null, disputeId: String(obj.id ?? ""), chargeId: typeof obj.charge === "string" ? obj.charge : obj.charge?.id ?? null, livemode: event?.livemode };
       }
       return base;
     },

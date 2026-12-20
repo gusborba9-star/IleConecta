@@ -88,5 +88,31 @@ export function classifyEvent(type) {
   if (type === "checkout.session.completed" || type === "checkout.session.async_payment_succeeded") return "paid_candidate";
   if (type === "checkout.session.async_payment_failed" || type === "checkout.session.expired") return "failed";
   if (type === "charge.refunded") return "refunded";
+  // Mudança de estado de um reembolso (pendente -> concluído/falho) e contestações: o aviso só aponta; o estado real é relido no Stripe.
+  if (type === "refund.created" || type === "refund.updated" || type === "refund.failed" || type === "charge.refund.updated") return "refund_changed";
+  if (typeof type === "string" && type.startsWith("charge.dispute.")) return "dispute";
   return "ignore";
+}
+
+/** Modo da conta pela chave secreta; nunca pelo segredo do webhook. Desconhecido = null. */
+export function modeOfKey(key) {
+  const m = /^(?:sk|rk)_(test|live)_/.exec(String(key ?? ""));
+  return m ? m[1] : null;
+}
+
+/** O objeto/aviso veio do mesmo modo da chave? Sem `livemode` booleano não dá para provar: incompatível. */
+export function modeMatches(mode, obj) {
+  if (!mode || typeof obj?.livemode !== "boolean") return false;
+  return (obj.livemode ? "live" : "test") === mode;
+}
+
+/**
+ * O que um estado de reembolso do Stripe permite fazer no livro: SÓ "succeeded" é dinheiro que saiu da conta da casa.
+ * pending/requires_action = retido operacionalmente (nada lançado); failed/canceled = nada saiu.
+ */
+export function refundMovement(status) {
+  if (status === "succeeded") return "moved";
+  if (status === "pending" || status === "requires_action") return "pending";
+  if (status === "failed" || status === "canceled") return "failed";
+  return "unknown";
 }

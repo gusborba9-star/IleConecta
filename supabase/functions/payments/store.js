@@ -13,6 +13,10 @@ function must({ data, error }, what) {
 
 export function createStore(admin) {
   return {
+    /** Divergência financeira (nunca vira lançamento sozinha). Idempotente por (origem, modo, objeto, tipo). */
+    async divergence({ source, mode, object, kind, expected, ledger, detail }) {
+      return must(await admin.rpc("ledger_divergence_record", { p_source: source, p_mode: mode, p_object_id: object, p_kind: kind, p_expected: expected ?? null, p_ledger: ledger ?? null, p_detail: detail ?? {} }), "divergence");
+    },
     // ----- eventos (trava atômica) -----
     /** { outcome: "acquired" | "done" | "busy", token } — o token identifica o dono da trava. */
     async acquireEvent({ id, type, account, payload }) {

@@ -38,7 +38,7 @@ test("0064: trava atômica por INSERT ... ON CONFLICT e restrição NOT VALID pa
 test("código não referencia funções que a migração não cria", () => {
   const store = readFileSync(new URL("../supabase/functions/payments/store.js", import.meta.url), "utf8");
   const used = [...store.matchAll(/rpc\("([a-z_]+)"/g)].map((m) => m[1]);
-  const existing = new Set(["complete_refund", "complete_cancel_refund"]); // já existem no banco real (0019)
+  const existing = new Set(["complete_refund", "complete_cancel_refund", "ledger_divergence_record"]); // já existem no banco real (0019) / criada na 0239
   for (const fn of used) assert.ok(existing.has(fn) || new RegExp(`function public\\.${fn}\\b`).test(sql + sql66), fn);
 });
 
