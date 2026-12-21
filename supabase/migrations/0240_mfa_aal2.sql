@@ -2,6 +2,20 @@
 -- Chave de ativação em `mfa_enforcement` (desligada por padrão): só liga depois de o dono provar um segundo fator (aal2). Enquanto desligada, nada muda.
 -- Permissão operacional x financeira preservada: o equipe com permissão "pedidos" não ganha nem perde nada aqui.
 
+-- Reaplicação depois de uma reversão: devolve o histórico arquivado pela reversão (pedidos de recuperação do segundo fator); a reversão renomeia, nunca apaga.
+do $$ begin
+  if to_regclass('public.mfa_recovery_requests_arquivo_0240') is not null and to_regclass('public.mfa_recovery_requests') is null then
+    alter table public.mfa_recovery_requests_arquivo_0240 rename to mfa_recovery_requests;
+  end if;
+end $$;
+-- Reaplicação depois de uma reversão: devolve o histórico arquivado pela reversão (estado da chave de ativação); a reversão renomeia, nunca apaga.
+do $$ begin
+  if to_regclass('public.mfa_enforcement_arquivo_0240') is not null and to_regclass('public.mfa_enforcement') is null then
+    alter table public.mfa_enforcement_arquivo_0240 rename to mfa_enforcement;
+  end if;
+end $$;
+
+
 create table if not exists public.mfa_enforcement (
   id boolean primary key default true check (id),            -- uma única linha
   enforced boolean not null default false,

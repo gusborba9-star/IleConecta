@@ -4,6 +4,14 @@
 -- Também: uma execução por minuto agendado (disparo duplicado não repete), trava com validade (sobreposição é registrada e ignorada) e recuperação (travas vencidas fecham sozinhas).
 -- Ordem de promoção: publicar as funções de borda ANTES desta migration (função nova tolera banco sem a função; banco novo sem função nova marca "sem_conclusao"). Reversível: supabase/rollback/0241_rollback.sql.
 
+-- Reaplicação depois de uma reversão: devolve o histórico arquivado pela reversão (histórico de execuções das rotinas); a reversão renomeia, nunca apaga.
+do $$ begin
+  if to_regclass('public.cron_edge_runs_arquivo_0241') is not null and to_regclass('public.cron_edge_runs') is null then
+    alter table public.cron_edge_runs_arquivo_0241 rename to cron_edge_runs;
+  end if;
+end $$;
+
+
 create table if not exists public.cron_edge_runs (
   run_id          uuid primary key default gen_random_uuid(),
   job             text not null references public.cron_edge_calls(job) on delete cascade,

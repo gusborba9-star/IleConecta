@@ -1,5 +1,5 @@
 -- Reverte a 0241: devolve cron_edge_reconcile/cron_call_edge/admin_cron_edge_status (0234), admin_run_routine (0157) e health_cron (0233) às definições anteriores.
--- O histórico de execuções (cron_edge_runs) é descartável. Não toca em dados de produto.
+-- O histórico de execuções (cron_edge_runs) NÃO é apagado: a tabela é arquivada (renomeada) e a reaplicação a devolve. Não toca em dados de produto.
 
 create or replace function public.cron_edge_reconcile() returns int
 language plpgsql security definer set search_path = public, pg_temp as $$
@@ -130,6 +130,8 @@ end $$;
 
 drop function if exists public.cron_run_finish(uuid, text, int, int, int, jsonb);
 drop function if exists public.cron_run_close(uuid, text, int, text);
-drop table if exists public.cron_edge_runs;
+-- cron_edge_runs: ARQUIVADA (renomeada), nunca apagada. A reaplicação da migration devolve o nome original.
+alter table if exists public.cron_edge_runs rename to cron_edge_runs_arquivo_0241;
+revoke all on public.cron_edge_runs_arquivo_0241 from public, anon, authenticated;
 revoke all on function public.cron_edge_reconcile(), public.cron_call_edge(text), public.admin_cron_edge_status() from public, anon, authenticated, service_role;
 grant execute on function public.admin_cron_edge_status() to authenticated;
