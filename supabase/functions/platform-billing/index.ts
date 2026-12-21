@@ -12,6 +12,7 @@ import { createStore } from "./store.js";
 import * as core from "./core.js";
 import { maintenanceFor } from "./maintenance.js";
 import { CREDIT_PACKS, creditPurchaseError, PROMO_ITEMS, PROMO_KINDS, PROMO_SCOPES, promoPurchaseError } from "./logic.js";
+import { aalOfToken, mfaDecision } from "./aal.js";
 
 const SECRET = Deno.env.get("PLATFORM_STRIPE_SECRET_KEY") ?? "";
 const WEBHOOK_SECRET = Deno.env.get("PLATFORM_STRIPE_WEBHOOK_SECRET") ?? "";
@@ -35,6 +36,7 @@ const fail = (message: string, status = 400, code?: string) => json({ error: mes
 // deno-lint-ignore no-explicit-any
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Obj = Record<string, any>;
+const MFA_ACTIONS = ["card_setup", "card_sync", "card_auto", "card_remove", "credit_refund", "plan_refund", "seat_refund", "promo_refund"];
 const CODE_STATUS: Record<string, number> = { not_found: 404, forbidden: 403, card_state: 409, authorization_required: 409, refund_denied: 409, reactivation_denied: 409, plan_change_denied: 409, refund_failed: 502, disabled: 503, provider_unavailable: 503, paid: 409, cancelled: 409, processing: 409 };
 
 async function userOf(req: Request) {
@@ -64,6 +66,12 @@ Deno.serve(async (req) => {
     const user = await userOf(req);
     if (!user) return fail("Entre na sua conta.", 401);
     const input = (await req.json().catch(() => ({}))) as Obj;
+    // Segundo fator (aal2) validado no servidor ANTES de qualquer chamada ao Stripe: cartão salvo e reembolsos são ações da casa com dinheiro. Compras ficam fora (decisão do dono).
+    if (MFA_ACTIONS.includes(String(input.action))) {
+      const { data: enforced } = await admin.rpc("mfa_enforced");
+      const d = mfaDecision({ enforced: enforced === true, aal: aalOfToken((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "")) });
+      if (!d.ok) return fail(d.message, 403, d.code);
+    }
     // Interruptor de emergência: só começos de cobrança; reembolsos, conferência e ajustes do cartão salvo seguem funcionando.
     if (["pay", "buy_credits", "buy_promo", "card_setup", "reactivate", "subscribe", "upgrade", "seat"].includes(String(input.action))) {
       const { data: mrow, error: merr } = await admin.from("platform_settings").select("value").eq("key", "maintenance").maybeSingle();

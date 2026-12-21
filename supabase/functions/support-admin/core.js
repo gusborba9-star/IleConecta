@@ -139,3 +139,30 @@ export async function runDeletions(deps) {
   }
   return out;
 }
+
+/**
+ * Recuperação do segundo fator (a pessoa perdeu os aparelhos): só o DONO (já em aal2), só pedido APROVADO e depois das 24 h.
+ * Remove os fatores da pessoa no Auth e fecha o pedido. Repetir é seguro (sem fatores = já feito). `deps`: { isOwner, actorId, authAdmin, getRequest, rpc }
+ */
+export async function runMfaRecovery(deps, input) {
+  const { isOwner, actorId, authAdmin, getRequest, rpc } = deps;
+  if (!(await isOwner())) throw new SupportError("nao_autorizado", "Apenas o dono da plataforma.", 403);
+  const id = String(input?.request_id ?? "");
+  if (!UUID.test(id)) throw new SupportError("pedido_invalido", "Pedido inválido.");
+  const rq = await getRequest(id);
+  if (!rq) throw new SupportError("nao_encontrado", "Pedido não encontrado.", 404);
+  if (rq.status !== "aprovado" && rq.status !== "executado") throw new SupportError("nao_aprovado", "O pedido ainda não foi aprovado.", 409);
+  if (new Date(rq.eligible_at) > new Date()) throw new SupportError("prazo", "O prazo de 24 horas ainda não terminou.", 409);
+  if (rq.user_id === actorId) throw new SupportError("proprio_pedido", "Ninguém executa a própria recuperação.", 403);
+  const { data: list, error: listErr } = await authAdmin.mfa.listFactors({ userId: rq.user_id });
+  if (listErr) throw new SupportError("falha_auth", "Não foi possível consultar os fatores agora.", 502);
+  let removed = 0;
+  for (const f of list?.factors ?? list ?? []) {
+    const { error } = await authAdmin.mfa.deleteFactor({ userId: rq.user_id, id: f.id });
+    if (error) throw new SupportError("falha_auth", "Não foi possível remover um fator agora. Tente de novo.", 502);
+    removed++;
+  }
+  await rpc("mfa_recovery_executed", { p_id: id });
+  await rpc("support_log_action", { p_case: null, p_actor: actorId, p_action: "mfa_recuperacao", p_reason: "Recuperação do segundo fator aprovada e executada", p_data: { usuario: rq.user_id, fatores_removidos: removed } });
+  return { fatores_removidos: removed };
+}

@@ -2,7 +2,7 @@
 // Duas portas: (1) administrador logado (cabeçalho Authorization); (2) rotina do banco (cabeçalho x-push-secret, guardado no Vault).
 // Regras em core.js. Segredos: os do próprio Supabase (URL, chave de serviço e chave pública).
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { SupportError, runAdminAction, runDeletions, safeEqual } from "./core.js";
+import { SupportError, runAdminAction, runDeletions, runMfaRecovery, safeEqual } from "./core.js";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
 const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -75,6 +75,15 @@ Deno.serve(async (req) => {
     const { data: u } = await admin.auth.getUser(token);
     if (!u?.user) return json({ error: "nao_autorizado" }, 401);
     const asUser = createClient(SB_URL, SB_ANON, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${token}` } } });
+    if (body.action === "mfa_recovery_execute") {
+      return json(await runMfaRecovery({
+        isOwner: async () => Boolean((await asUser.rpc("admin_can", { p_module: "dono" })).data),
+        actorId: u.user.id,
+        authAdmin: admin.auth.admin,
+        getRequest: async (id: string) => (await admin.from("mfa_recovery_requests").select("id, user_id, status, eligible_at").eq("id", id).maybeSingle()).data,
+        rpc,
+      }, body));
+    }
     const result = await runAdminAction({
       isAdmin: async () => Boolean((await asUser.rpc("admin_can", { p_module: "suporte" })).data),
       actorId: u.user.id,
