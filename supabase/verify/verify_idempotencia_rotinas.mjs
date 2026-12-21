@@ -211,9 +211,13 @@ async function mkHouse(owner, tag) {
   const rec = await par(6, "select public.cron_edge_reconcile() n");
   ok("J2: 6 reconciliações simultâneas de uma resposta 500 — nenhuma falha", rec.every((x) => !x.err), rec.find((x) => x.err)?.err);
   ok("J3: a falha é registrada uma única vez (1 anomalia, 1 falha consecutiva)", (await one("select count(*)::int n from cron_edge_anomalies where job='video-sweep' and request_id=$1", [last])).n === 1 && (await one("select consecutive_failures n from cron_edge_state where job='video-sweep'")).n === 1);
-  const next = (await one("select public.cron_call_edge('video-sweep') id")).id;
+  // 0241: um disparo por minuto agendado; o segundo disparo no mesmo minuto é (corretamente) descartado — aqui usa-se disparo manual.
+  const next = (await one("select set_config('app.cron_trigger','manual',false), public.cron_call_edge('video-sweep') id")).id;
+  await su.query("select set_config('app.cron_trigger','',false)");
   await su.query("insert into net._http_response(id,status_code) values ($1,200)", [next]);
   await su.query("select public.cron_edge_reconcile()");
+  // 0241: HTTP 2xx não conclui; a função precisa relatar. Aqui ela relata sucesso.
+  await su.query("select public.cron_run_finish(run_id, 'ok', 1, 0, 0) from cron_edge_runs where request_id=$1", [next]);
   ok("J4: a execução seguinte com sucesso recupera o estado (ok, falhas zeradas)", (await one("select last_outcome o, consecutive_failures n from cron_edge_state where job='video-sweep'")).o === "ok" && (await one("select consecutive_failures n from cron_edge_state where job='video-sweep'")).n === 0);
 }
 
