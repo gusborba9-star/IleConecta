@@ -2,6 +2,7 @@
 // Duas portas: (1) administrador logado (cabeçalho Authorization); (2) rotina do banco (cabeçalho x-push-secret, guardado no Vault).
 // Regras em core.js. Segredos: os do próprio Supabase (URL, chave de serviço e chave pública).
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { reportRun, runIdOf } from "./cronReport.js";
 import { SupportError, runAdminAction, runDeletions, runMfaRecovery, safeEqual } from "./core.js";
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
@@ -59,13 +60,20 @@ Deno.serve(async (req) => {
       const { data: cfg } = await admin.rpc("push_config");
       if (!cfg?.webhook_secret || !safeEqual(secret, cfg.webhook_secret)) return json({ error: "nao_autorizado" }, 401);
       if (body.action !== "run_deletions") return json({ error: "acao_invalida" }, 400);
-      const result = await runDeletions({
-        rpc,
-        authAdmin: admin.auth.admin,
-        storage: { remove: (bucket: string, paths: string[]) => admin.storage.from(bucket).remove(paths) },
-        randomPassword: () => crypto.randomUUID() + crypto.randomUUID(),
-        provider: { remove: removeAtProvider },
-      });
+      let result;
+      try {
+        result = await runDeletions({
+          rpc,
+          authAdmin: admin.auth.admin,
+          storage: { remove: (bucket: string, paths: string[]) => admin.storage.from(bucket).remove(paths) },
+          randomPassword: () => crypto.randomUUID() + crypto.randomUUID(),
+          provider: { remove: removeAtProvider },
+        });
+      } catch (e) {
+        await reportRun(admin, runIdOf(body), null, String(e));
+        throw e;
+      }
+      await reportRun(admin, runIdOf(body), result);
       return json(result);
     }
 

@@ -6,6 +6,7 @@
 //  - avisos do provedor (cabeçalho Stripe-Signature) e a rotina agendada (x-cron-secret).
 // Segredos (Supabase > Edge Functions > Secrets): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, APP_URL (opcional).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { reportRun, runIdOf } from "./cronReport.js";
 import { sessionExpiry } from "./logic.js";
 import { CheckoutStateError, DivergenceError, ProviderError, createRegistry } from "./provider.js";
 import { createStripeAdapter } from "./stripeAdapter.js";
@@ -214,7 +215,15 @@ async function refundPending(req: Request, userId: string) {
 async function sweep(req: Request) {
   const { data: okSecret } = await admin.rpc("check_cron_secret", { p_secret: req.headers.get("x-cron-secret") ?? "" });
   if (okSecret !== true) return fail("Não autorizado.", 401);
-  return json(await core.sweep({ registry, store }));
+  const body = await req.json().catch(() => ({}));
+  try {
+    const r = await core.sweep({ registry, store });
+    await reportRun(admin, runIdOf(body), r); // só o relatório conclui a execução (enfileirar/responder HTTP não conclui)
+    return json(r);
+  } catch (e) {
+    await reportRun(admin, runIdOf(body), null, String(e));
+    throw e;
+  }
 }
 
 async function refund(req: Request, userId: string, refundId: string) {

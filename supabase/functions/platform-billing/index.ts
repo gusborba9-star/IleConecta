@@ -6,6 +6,7 @@
 // Segredos (Supabase > Edge Functions > Secrets): PLATFORM_STRIPE_SECRET_KEY, PLATFORM_STRIPE_WEBHOOK_SECRET, APP_URL (opcional).
 // A chave da cobrança da plataforma NÃO é a do Marketplace (STRIPE_SECRET_KEY): conta/chave própria evita misturar os dois domínios.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { reportRun, runIdOf } from "./cronReport.js";
 import { ChargeStateError, ProviderError, createRegistry } from "./provider.js";
 import { createStripeAdapter } from "./stripeAdapter.js";
 import { createStore } from "./store.js";
@@ -61,7 +62,15 @@ Deno.serve(async (req) => {
       // Pagamentos em manutenção: a conferência segue (webhooks, reembolsos, faturas abertas), mas não cobra cartões salvos.
       const { data: mrow, error: merr } = await admin.from("platform_settings").select("value").eq("key", "maintenance").maybeSingle();
       if (merr) console.error("maintenance_read", merr.message);
-      return json(await core.sweep({ registry, store, skipAuto: !merr && maintenanceFor(mrow?.value, "payments") !== null }));
+      const cbody = await req.json().catch(() => ({}));
+      try {
+        const r = await core.sweep({ registry, store, skipAuto: !merr && maintenanceFor(mrow?.value, "payments") !== null });
+        await reportRun(admin, runIdOf(cbody), { ...r, errors: r.errors });
+        return json(r);
+      } catch (e) {
+        await reportRun(admin, runIdOf(cbody), null, String(e));
+        throw e;
+      }
     }
     const user = await userOf(req);
     if (!user) return fail("Entre na sua conta.", 401);
