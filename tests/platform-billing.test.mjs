@@ -130,7 +130,7 @@ test("Stripe: estado da sessão — pago com tarifa, pendente (Pix), expirado, t
 
 test("Stripe: o aviso vira forma neutra; só o id da sessão é usado", () => {
   const a = createStripeAdapter({ secret: "s", webhookSecret: "w", fetchImpl: async () => ({}), log: { error() {} } });
-  assert.deepEqual(a.parseEvent({ id: "evt_1", type: "checkout.session.completed", data: { object: { id: "cs_9", payment_status: "paid", amount_total: 1 } } }), { id: "evt_1", type: "checkout.session.completed", kind: "paid_candidate", ref: "cs_9" });
+  assert.deepEqual(a.parseEvent({ id: "evt_1", type: "checkout.session.completed", livemode: false, data: { object: { id: "cs_9", payment_status: "paid", amount_total: 1 } } }), { id: "evt_1", type: "checkout.session.completed", kind: "paid_candidate", ref: "cs_9", livemode: false });
   assert.equal(a.parseEvent({ id: "evt_2", type: "customer.created", data: { object: { id: "cus_1" } } }).kind, "ignore");
 });
 

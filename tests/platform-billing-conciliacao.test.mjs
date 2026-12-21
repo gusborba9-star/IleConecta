@@ -20,7 +20,7 @@ function world() {
     eventSeen: async (_p, id) => w.events.has(id), logEvent: async (r) => { w.events.add(r.event_id); w.logs.push(r); },
   };
   w.adapter = { id: "stripe", mode: "test", sessionOfPaymentIntent: async (pi) => (pi === "pi_cs" ? "cs_2" : null), verifyWebhook: () => true,
-    parseEvent: (e) => ({ id: e.id, type: e.type, kind: e.type.startsWith("charge.dispute") ? "dispute" : e.type.includes("refund") ? "refund" : "ignore", ref: e.data.object.id }),
+    parseEvent: (e) => ({ id: e.id, type: e.type, kind: e.type.startsWith("charge.dispute") ? "dispute" : e.type.includes("refund") ? "refund" : "ignore", ref: e.data.object.id, livemode: e.livemode }),
     objects: new Map(), getRefund: async (id) => w.adapter.objects.get(id), getDispute: async (id) => w.adapter.objects.get(id), refundsOfCharge: async (ch) => [...w.adapter.objects.values()].filter((o) => o.charge === ch) };
   w.registry = createRegistry([w.adapter]);
   return w;
@@ -83,7 +83,7 @@ test("contestação: só estado e divergência, nunca lançamento; modo incompat
 
 test("aviso de estorno: relê o objeto (não confia no corpo), repetido não duplica, falha temporária devolve 500", async () => {
   const w = world(); w.adapter.objects.set("re_1", R());
-  const body = JSON.stringify({ id: "evt_1", type: "refund.updated", data: { object: { id: "re_1", status: "pending", amount: 1 } } }); // corpo mente: estado real vem do Stripe
+  const body = JSON.stringify({ id: "evt_1", livemode: false, type: "refund.updated", data: { object: { id: "re_1", status: "pending", amount: 1 } } }); // corpo mente: estado real vem do Stripe
   const r1 = await processWebhook({ registry: w.registry, store: w.store, providerId: "stripe", rawBody: body, headers: {}, log: silent });
   assert.equal(r1.status, 200); assert.equal(w.ledger.get("test:re_1").amountCents, 500, "valor vem do Stripe, não do corpo");
   const r2 = await processWebhook({ registry: w.registry, store: w.store, providerId: "stripe", rawBody: body, headers: {}, log: silent });
@@ -131,4 +131,57 @@ test("adaptador: relê o estorno já criado (resposta repetida da chave seria an
   assert.equal(reqs.length, 1, "achou o estorno: não cria outro");
   const l = await a.listSince("refunds", 1000); assert.equal(l.items.length, 2); assert.equal(l.complete, true); assert.match(reqs[2], /starting_after=re_a/);
   assert.equal(createStripeAdapter({ secret: "xx", webhookSecret: "w", log: silent }).mode, null);
+});
+
+// ---------- modo: pagamentos aprovados/falhos, estornos e contestações (chave x aviso x objeto relido) ----------
+function pbWorld({ mode = "test", session = {}, chargeLive = false } = {}) {
+  const w = { confirm: 0, progress: [], logs: [], ledger: new Map(), div: [], events: new Set() };
+  w.session = { ref: "cs_1", livemode: false, status: "complete", paid: true, pending: false, amountCents: 5000, currency: "brl", feeCents: 100, payerKey: null, ...session };
+  w.store = {
+    eventSeen: async (_p, id) => w.events.has(id), logEvent: async (r) => { w.events.add(r.event_id); w.logs.push(r); },
+    chargeIdByRef: async () => "c-1", chargeById: async () => ({ id: "c-1", house_id: "h1", amount_cents: 5000 }), expected: async () => 5000,
+    confirm: async () => { w.confirm++; return { duplicate: false }; }, progress: async (_p, _r, s) => { w.progress.push(s); },
+    ledgerExternal: async ({ mode: m, objectId, chargeId, amountCents }) => { const k = `${m}:${objectId}`; if (w.ledger.has(k)) return false; w.ledger.set(k, { chargeId, amountCents }); return true; },
+    divergence: async (d) => { w.div.push(d); return true; },
+  };
+  w.adapter = { id: "stripe", mode, verifyWebhook: () => true, getCheckout: async () => w.session, chargeLivemode: async () => chargeLive, sessionOfPaymentIntent: async () => null,
+    parseEvent: (e) => ({ id: e.id, type: e.type, kind: e.type === "paid" ? "paid_candidate" : e.type === "failed" ? "failed" : e.type.includes("dispute") ? "dispute" : e.type.includes("refund") ? "refund" : "ignore", ref: e.ref ?? null, livemode: e.livemode }),
+    getRefund: async () => w.refund, refundsOfCharge: async () => [w.refund], getDispute: async () => w.dispute };
+  w.registry = createRegistry([w.adapter]);
+  w.hook = (e) => processWebhook({ registry: w.registry, store: w.store, providerId: "stripe", rawBody: JSON.stringify(e), headers: {}, log: silent });
+  return w;
+}
+const PE = (type, o = {}) => ({ id: "evt_" + Math.random().toString(36).slice(2), type, ref: "cs_1", livemode: false, ...o });
+
+test("modo (platform-billing): pagamento aprovado e falho só alteram com chave, aviso e sessão relida no mesmo modo", async () => {
+  for (const type of ["paid", "failed"]) {
+    const mk = (o) => pbWorld({ session: type === "failed" ? { paid: false, status: "expired" } : {}, ...o });
+    const changed = (w) => w.confirm + w.progress.length;
+    let w = mk(); await w.hook(PE(type)); assert.equal(changed(w), 1, `${type}: tudo compatível altera uma vez`);
+    w = mk(); await w.hook(PE(type, { livemode: true })); assert.equal(changed(w), 0, `${type}: aviso live na chave de teste`);
+    w = mk(); const e = PE(type); delete e.livemode; await w.hook(e); assert.equal(changed(w), 0, `${type}: aviso sem livemode`);
+    w = mk({ session: { livemode: true, ...(type === "failed" ? { paid: false, status: "expired" } : {}) } }); await w.hook(PE(type)); assert.equal(changed(w), 0, `${type}: sessão relida live`);
+    w = mk({ session: { livemode: null, ...(type === "failed" ? { paid: false, status: "expired" } : {}) } }); await w.hook(PE(type)); assert.equal(changed(w), 0, `${type}: sessão relida sem livemode`);
+    w = mk({ mode: null }); await w.hook(PE(type)); assert.equal(changed(w), 0, `${type}: chave de modo desconhecido`);
+    w = mk({ mode: "live" }); await w.hook(PE(type)); assert.equal(changed(w), 0, `${type}: chave live com aviso/objeto de teste`);
+  }
+});
+
+test("modo (platform-billing): estorno externo exige chave, aviso e cobrança relida no mesmo modo; desconhecido nunca vira test", async () => {
+  const run = async (o, evMode = false) => { const w = pbWorld(o); w.refund = R({ charge: "ch_1" }); delete w.refund.livemode; await w.hook(PE("refund.updated", { ref: "re_1", livemode: evMode })); return w; };
+  assert.equal((await run({})).ledger.size, 1, "tudo compatível lança");
+  assert.equal((await run({ chargeLive: true })).ledger.size, 0, "cobrança relida de outro modo");
+  assert.equal((await run({}, true)).ledger.size, 0, "aviso de outro modo");
+  assert.equal((await run({ chargeLive: null })).ledger.size, 0, "cobrança relida sem livemode");
+  const wu = await run({ mode: null }); assert.equal(wu.ledger.size, 0); assert.equal(wu.div.length, 0, "chave desconhecida: nenhuma divergência gravada com modo presumido");
+  const wl = await run({ mode: "live" }); assert.equal(wl.ledger.size, 0, "chave live com objeto de teste");
+  assert.ok(wl.div.every((d) => d.mode === "live"), "divergência usa o modo da CHAVE, nunca 'test' por omissão");
+});
+
+test("modo (platform-billing): contestação de outro modo ou sem livemode não grava nada", async () => {
+  for (const [mode, dLive, eLive] of [["test", true, false], ["test", undefined, false], ["test", false, true], [null, false, false]]) {
+    const w = pbWorld({ mode }); w.dispute = { id: "dp_1", status: "lost", amount: 5000, livemode: dLive, payment_intent: "pi_1" };
+    await w.hook(PE("charge.dispute.created", { ref: "dp_1", livemode: eLive }));
+    assert.equal(w.div.filter((d) => d.kind.startsWith("disputa_")).length, 0, JSON.stringify([mode, dLive, eLive]));
+  }
 });

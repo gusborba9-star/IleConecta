@@ -59,7 +59,7 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
 
     async getCheckout({ ref, account }) {
       const s = await call(`/v1/checkout/sessions/${ref}`, { account });
-      return { ref: String(s.id), status: s.status, url: s.url ?? null, paid: s.payment_status === "paid", paymentStatus: s.payment_status, paymentRef: s.payment_intent ?? null };
+      return { ref: String(s.id), livemode: s.livemode, status: s.status, url: s.url ?? null, paid: s.payment_status === "paid", paymentStatus: s.payment_status, paymentRef: s.payment_intent ?? null };
     },
 
     // ---------- reembolso ----------
@@ -84,10 +84,33 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
       const c = await call(`/v1/charges/${encodeURIComponent(chargeId)}?expand[]=application_fee`, { account });
       const fee = c.application_fee && typeof c.application_fee === "object" ? c.application_fee : null;
       return { id: String(c.id), amount: Number(c.amount), amountRefunded: Number(c.amount_refunded ?? 0), paymentIntent: typeof c.payment_intent === "string" ? c.payment_intent : c.payment_intent?.id ?? null,
-        livemode: c.livemode, metadata: c.metadata ?? {}, fee: fee ? { id: String(fee.id), amount: Number(fee.amount), amountRefunded: Number(fee.amount_refunded ?? 0) } : null };
+        livemode: c.livemode, metadata: c.metadata ?? {}, fee: fee ? { id: String(fee.id), amount: Number(fee.amount), amountRefunded: Number(fee.amount_refunded ?? 0), livemode: fee.livemode } : null,
+        refunded: c.refunded === true };
     },
     async getRefund({ id, account }) {
       return call(`/v1/refunds/${encodeURIComponent(id)}`, { account });
+    },
+    /** Todos os reembolsos de uma cobrança direta (relidos na conta da casa). */
+    async refundsOfCharge({ chargeId, account }) {
+      const r = await call(`/v1/refunds?charge=${encodeURIComponent(chargeId)}&limit=100`, { account });
+      return { items: r.data ?? [], complete: r.has_more !== true };
+    },
+    /** Devoluções da comissão (application fee) de uma cobrança: objeto da PLATAFORMA (sem conta conectada). `livemode` vem do objeto da comissão. */
+    async feeRefunds({ feeId }) {
+      const fee = await call(`/v1/application_fees/${encodeURIComponent(feeId)}`);
+      const r = await call(`/v1/application_fees/${encodeURIComponent(feeId)}/refunds?limit=100`);
+      return { livemode: fee.livemode, items: r.data ?? [], complete: r.has_more !== true };
+    },
+    /** Janela independente de aviso: reembolsos ou contestações criados desde `sinceSec` na conta da casa (paginada, teto de páginas). */
+    async listSince({ kind, sinceSec, account, maxPages = 3 }) {
+      const out = []; let after = null;
+      for (let i = 0; i < maxPages; i++) {
+        const page = await call(`/v1/${kind}?created[gte]=${Math.floor(sinceSec)}&limit=100${after ? `&starting_after=${encodeURIComponent(after)}` : ""}`, { account });
+        out.push(...(page.data ?? []));
+        if (!page.has_more || !page.data?.length) return { items: out, complete: true };
+        after = page.data[page.data.length - 1].id;
+      }
+      return { items: out, complete: false };
     },
     async getDispute({ id, account }) {
       return call(`/v1/disputes/${encodeURIComponent(id)}`, { account });
@@ -137,7 +160,7 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
     parseEvent(event) {
       const kind = classifyEvent(event?.type);
       const obj = event?.data?.object ?? {};
-      const base = { id: String(event?.id ?? ""), type: String(event?.type ?? ""), kind, account: event?.account ?? null };
+      const base = { id: String(event?.id ?? ""), type: String(event?.type ?? ""), kind, account: event?.account ?? null, livemode: event?.livemode };
       if (kind === "paid_candidate") {
         return { ...base, ref: String(obj.id ?? ""), paymentId: obj.metadata?.payment_id ?? obj.client_reference_id ?? null, paid: obj.payment_status === "paid" };
       }
@@ -147,13 +170,13 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
       if (kind === "refunded") {
         // Só devolução total conta; devolução parcial não fecha nada.
         const full = obj.refunded === true || (Number(obj.amount_refunded) > 0 && Number(obj.amount_refunded) >= Number(obj.amount));
-        return { ...base, ref: null, paymentId: obj.metadata?.payment_id ?? null, fullyRefunded: full, chargeId: String(obj.id ?? ""), amount: Number(obj.amount ?? 0), amountRefunded: Number(obj.amount_refunded ?? 0), livemode: event?.livemode };
+        return { ...base, ref: null, paymentId: obj.metadata?.payment_id ?? null, fullyRefunded: full, chargeId: String(obj.id ?? ""), amount: Number(obj.amount ?? 0), amountRefunded: Number(obj.amount_refunded ?? 0) };
       }
       if (kind === "refund_changed") {
-        return { ...base, ref: null, refundId: String(obj.id ?? ""), chargeId: typeof obj.charge === "string" ? obj.charge : obj.charge?.id ?? null, livemode: event?.livemode };
+        return { ...base, ref: null, refundId: String(obj.id ?? ""), chargeId: typeof obj.charge === "string" ? obj.charge : obj.charge?.id ?? null };
       }
       if (kind === "dispute") {
-        return { ...base, ref: null, disputeId: String(obj.id ?? ""), chargeId: typeof obj.charge === "string" ? obj.charge : obj.charge?.id ?? null, livemode: event?.livemode };
+        return { ...base, ref: null, disputeId: String(obj.id ?? ""), chargeId: typeof obj.charge === "string" ? obj.charge : obj.charge?.id ?? null };
       }
       return base;
     },

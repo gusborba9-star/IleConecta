@@ -253,10 +253,28 @@ export function modeMatches(mode, object) {
   return (object.livemode ? "live" : "test") === mode;
 }
 
-/** Decide o que fazer com um estorno lido do Stripe. Puro: sem rede nem banco. */
+/** Modo válido (nunca presumido): só "test" ou "live". */
+export const isMode = (m) => m === "test" || m === "live";
+
+/**
+ * Prova de modo: a chave tem modo conhecido E toda fonte informada (aviso, objeto relido na API) traz `livemode` booleano igual a ele.
+ * Qualquer lacuna (chave desconhecida, `livemode` ausente, divergência) = null: quem chama não altera nada financeiro.
+ * Nunca devolve "test" por omissão.
+ */
+export function modeProof(keyMode, ...sources) {
+  if (!isMode(keyMode) || !sources.length) return null;
+  for (const o of sources) if (typeof o?.livemode !== "boolean" || (o.livemode ? "live" : "test") !== keyMode) return null;
+  return keyMode;
+}
+
+/**
+ * Decide o que fazer com um estorno lido do Stripe. Puro: sem rede nem banco.
+ * `mode` já deve ter sido PROVADO por quem chama (chave + aviso + cobrança relida): o objeto Refund do Stripe não traz `livemode`.
+ * Se o objeto trouxer `livemode`, ele também precisa bater.
+ */
 export function planRefundObject(r, mode) {
   if (!r?.id) return { action: "skip", why: "sem_id" };
-  if (!modeMatches(mode, r)) return { action: "divergence", kind: "modo_incompativel" };
+  if (!isMode(mode) || (r.livemode !== undefined && !modeMatches(mode, r))) return { action: "divergence", kind: "modo_incompativel" };
   const st = refundState(r.status);
   const ownId = r.metadata?.pb_refund_id ?? null;
   const kind = r.metadata?.pb_kind ?? null;

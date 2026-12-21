@@ -100,6 +100,19 @@ export function modeOfKey(key) {
   return m ? m[1] : null;
 }
 
+export const isMode = (m) => m === "test" || m === "live";
+
+/**
+ * Prova de modo: a chave tem modo conhecido E toda fonte informada (aviso, objeto relido na API) traz `livemode` booleano igual a ele.
+ * Qualquer lacuna = null: quem chama não altera nada financeiro. Nunca devolve "test" por omissão.
+ * (O objeto Refund do Stripe não traz `livemode`: o modo dele é provado pela cobrança relida.)
+ */
+export function modeProof(keyMode, ...sources) {
+  if (!isMode(keyMode) || !sources.length) return null;
+  for (const o of sources) if (typeof o?.livemode !== "boolean" || (o.livemode ? "live" : "test") !== keyMode) return null;
+  return keyMode;
+}
+
 /** O objeto/aviso veio do mesmo modo da chave? Sem `livemode` booleano não dá para provar: incompatível. */
 export function modeMatches(mode, obj) {
   if (!mode || typeof obj?.livemode !== "boolean") return false;

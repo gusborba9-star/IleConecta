@@ -3,7 +3,7 @@
 // Regras que valem aqui: o valor vem sempre da fatura; o aviso do provedor só diz ONDE olhar, a verdade é consultada de novo;
 // a confirmação financeira é uma função atômica do banco; tarifa desconhecida fica nula (nunca zero).
 import { ChargeStateError, DivergenceError } from "./provider.js";
-import { checkoutExpiry, planRefundObject, refundState } from "./logic.js";
+import { checkoutExpiry, isMode, modeProof, planRefundObject, refundState } from "./logic.js";
 
 const msg = (e) => String(e?.message ?? e).slice(0, 300);
 const DB_DIVERGENCE = /valor_divergente|cobranca_cancelada|cobranca_desconhecida|tarifa_invalida|referencia_de_outra_fatura/;
@@ -78,6 +78,8 @@ export async function settleRef({ store, adapter, ref, hint = null, log = consol
   const chargeId = await store.chargeIdByRef(adapter.id, ref);
   if (!chargeId) throw new DivergenceError(`cobranca_desconhecida: ${String(ref).slice(0, 80)}`);
   const s = await adapter.getCheckout({ ref });
+  // Modo: chave + objeto relido na API. Sem prova, nada financeiro muda (nem pago, nem falho, nem em processamento).
+  if (!modeProof(adapter.mode, s)) throw new DivergenceError(`modo_incompativel: chave=${adapter.mode ?? "?"}, objeto=${typeof s.livemode === "boolean" ? (s.livemode ? "live" : "test") : "?"}`);
   try {
     if (s.paid) {
       const charge = await store.chargeById(chargeId);
@@ -146,9 +148,15 @@ export async function processWebhook({ registry, store, providerId, rawBody, hea
   if (await store.eventSeen(adapter.id, `${ev.id}:ok`) || await store.eventSeen(adapter.id, `${ev.id}:rej`)) return { status: 200, body: { received: true, duplicate: true } };
   await store.logEvent({ provider: adapter.id, event_id: ev.id, kind: ev.type || "aviso", outcome: "recebido" }).catch((e) => log.error("log_received_failed", msg(e)));
   if (ev.kind === "ignore" || !ev.ref) return { status: 200, body: { received: true, ignored: true } };
+  // Modo: chave x aviso. Aviso de outro modo (ou sem `livemode`) é rejeitado sem tocar em nada financeiro.
+  if (!modeProof(adapter.mode, ev)) {
+    log.error("event_mode_mismatch", ev.id);
+    await store.logEvent({ provider: adapter.id, event_id: `${ev.id}:rej`, kind: ev.type, outcome: "rejeitado", reason: "modo_incompativel" }).catch(() => {});
+    return { status: 200, body: { received: true, rejected: true } };
+  }
   if (ev.kind === "refund" || ev.kind === "dispute") {
     try {
-      const r = await reconcileProviderObjects({ store, adapter, kind: ev.kind, type: ev.type, ref: ev.ref, log });
+      const r = await reconcileProviderObjects({ store, adapter, kind: ev.kind, type: ev.type, ref: ev.ref, event: ev, log });
       await store.logEvent({ provider: adapter.id, event_id: `${ev.id}:ok`, kind: ev.type, outcome: "processado", reason: r.summary });
       return { status: 200, body: { received: true, outcome: r.summary } };
     } catch (e) {
@@ -189,7 +197,7 @@ async function runRefund({ registry, store, b, log = console, kind = "credit" })
   // Aceito pelo provedor mas o dinheiro ainda não saiu: NÃO lança no livro nem encerra o reembolso. O aviso do Stripe ou a rotina conclui depois.
   if (r.outcome === "pending") {
     if (r.code === "charge_already_refunded") {
-      await store.divergence?.({ source: "platform-billing", mode: adapter.mode ?? "test", object: `pbrefund:${b.refund_id}`, kind: "estorno_proprio_ja_reembolsado", expected: Number(b.amount_cents), ledger: 0, detail: { kind } }).catch((e) => log.error("divergence_failed", msg(e)));
+      if (isMode(adapter.mode)) await store.divergence?.({ source: "platform-billing", mode: adapter.mode, object: `pbrefund:${b.refund_id}`, kind: "estorno_proprio_ja_reembolsado", expected: Number(b.amount_cents), ledger: 0, detail: { kind } }).catch((e) => log.error("divergence_failed", msg(e)));
     }
     return { status: "pending", amount_cents: Number(b.amount_cents) };
   }
@@ -472,12 +480,16 @@ async function chargeOfPayment({ store, adapter, pi }) {
 }
 
 /** Trata UM estorno já relido no Stripe. Idempotente: pode ser chamado por aviso, repetição ou conciliação, em qualquer ordem. */
-export async function applyRefundObject({ store, adapter, refund, log = console }) {
-  const mode = adapter.mode ?? null;
-  const plan = planRefundObject(refund, mode);
-  const dv = (kind, extra = {}) => store.divergence({ source: "platform-billing", mode: mode ?? "test", object: refund.id, kind, expected: Number(refund.amount ?? 0), ledger: extra.ledger ?? null, detail: { status: refund.status, ...extra.detail } });
+export async function applyRefundObject({ store, adapter, refund, event = null, log = console }) {
+  const keyMode = adapter.mode ?? null;
+  // O objeto Refund não traz `livemode`: a prova vem da chave + da cobrança relida (+ do aviso, quando houver). Nunca se presume "test".
+  const chargeRef = typeof refund?.charge === "string" ? refund.charge : refund?.charge?.id ?? null;
+  const chargeLive = chargeRef && typeof adapter.chargeLivemode === "function" ? await adapter.chargeLivemode(chargeRef) : refund?.livemode;
+  const mode = modeProof(keyMode, { livemode: chargeLive }, ...(event ? [event] : []));
+  const plan = mode ? planRefundObject(refund, mode) : { action: "divergence", kind: "modo_incompativel" };
+  const dv = (kind, extra = {}) => store.divergence({ source: "platform-billing", mode: mode ?? keyMode, object: refund.id, kind, expected: Number(refund.amount ?? 0), ledger: extra.ledger ?? null, detail: { status: refund.status, ...extra.detail, ...(mode ? {} : { event_livemode: event?.livemode ?? null, charge_livemode: chargeLive ?? null }) } });
   if (plan.action === "skip" || plan.action === "wait") return plan.action;
-  if (plan.action === "divergence") { if (mode) await dv(plan.kind); return "divergence"; }
+  if (plan.action === "divergence") { if (isMode(keyMode)) await dv(plan.kind); return "divergence"; }
   if (plan.action === "own_done") {
     await store[OWN_DONE[plan.kind]](plan.refundId, refund.id);
     return "own_done";
@@ -499,10 +511,11 @@ export async function applyRefundObject({ store, adapter, refund, log = console 
 }
 
 /** Contestação: só estado. Valores e movimentos (retirada/devolução de fundos) não viram lançamento sem decisão do dono: ficam em divergências. */
-export async function applyDisputeObject({ store, adapter, dispute }) {
-  const mode = adapter.mode ?? null;
-  if (!mode || typeof dispute?.livemode !== "boolean" || (dispute.livemode ? "live" : "test") !== mode) {
-    if (mode && dispute?.id) await store.divergence({ source: "platform-billing", mode, object: dispute.id, kind: "modo_incompativel", expected: null, ledger: null, detail: {} });
+export async function applyDisputeObject({ store, adapter, dispute, event = null }) {
+  const keyMode = adapter.mode ?? null;
+  const mode = modeProof(keyMode, dispute, ...(event ? [event] : []));
+  if (!mode) {
+    if (isMode(keyMode) && dispute?.id) await store.divergence({ source: "platform-billing", mode: keyMode, object: dispute.id, kind: "modo_incompativel", expected: null, ledger: null, detail: { dispute_livemode: dispute?.livemode ?? null, event_livemode: event?.livemode ?? null } });
     return "divergence";
   }
   const pi = typeof dispute.payment_intent === "string" ? dispute.payment_intent : dispute.payment_intent?.id ?? null;
@@ -513,14 +526,14 @@ export async function applyDisputeObject({ store, adapter, dispute }) {
 }
 
 /** O aviso só diz ONDE olhar: relê o objeto no Stripe e aplica o estado atual (ordem e repetição não importam). */
-export async function reconcileProviderObjects({ store, adapter, kind, type, ref, log = console }) {
+export async function reconcileProviderObjects({ store, adapter, kind, type, ref, event = null, log = console }) {
   const counts = {};
   const bump = (k) => { counts[k] = (counts[k] ?? 0) + 1; };
   if (kind === "dispute") {
-    bump(await applyDisputeObject({ store, adapter, dispute: await adapter.getDispute(ref) }));
+    bump(await applyDisputeObject({ store, adapter, dispute: await adapter.getDispute(ref), event }));
   } else {
     const refunds = type === "charge.refunded" ? await adapter.refundsOfCharge(ref) : [await adapter.getRefund(ref)];
-    for (const r of refunds) bump(await applyRefundObject({ store, adapter, refund: r, log }));
+    for (const r of refunds) bump(await applyRefundObject({ store, adapter, refund: r, event, log }));
   }
   return { summary: Object.entries(counts).map(([k, v]) => `${k}:${v}`).join(",") || "nada" };
 }

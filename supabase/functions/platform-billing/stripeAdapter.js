@@ -66,6 +66,7 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
         const paid = p.status === "succeeded";
         return {
           ref: String(p.id),
+          livemode: p.livemode,
           status: paid || p.status === "processing" ? "complete" : p.status === "canceled" || p.status === "requires_payment_method" ? "expired" : "open",
           url: null,
           paid,
@@ -82,6 +83,7 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
       const paid = s.payment_status === "paid";
       return {
         ref: String(s.id),
+        livemode: s.livemode,
         status: s.status === "complete" ? "complete" : s.status === "expired" ? "expired" : "open",
         url: s.url ?? null,
         paid,
@@ -182,6 +184,11 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
     async refundsOfCharge(chargeId) {
       return ((await call(`/v1/refunds?charge=${encodeURIComponent(chargeId)}&limit=100`)).data ?? []);
     },
+    /** O objeto Refund NÃO traz `livemode`: o modo vem da cobrança (charge) à qual ele pertence. */
+    async chargeLivemode(chargeId) {
+      const c = await call(`/v1/charges/${encodeURIComponent(chargeId)}`);
+      return c.livemode;
+    },
     getDispute: (id) => call(`/v1/disputes/${encodeURIComponent(id)}`),
     /** Janela de estornos/contestações criados desde `sinceSec` (paginada, no máximo `maxPages` páginas). */
     async listSince(kind, sinceSec, maxPages = 5) {
@@ -211,7 +218,7 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
 
     parseEvent(event) {
       const obj = event?.data?.object ?? {};
-      return { id: String(event?.id ?? ""), type: String(event?.type ?? ""), kind: classifyEvent(event?.type, obj), ref: obj.id ? String(obj.id) : null };
+      return { id: String(event?.id ?? ""), type: String(event?.type ?? ""), kind: classifyEvent(event?.type, obj), ref: obj.id ? String(obj.id) : null, livemode: event?.livemode };
     },
   };
 }
