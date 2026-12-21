@@ -89,6 +89,7 @@ export const CRON_DESCRIPTIONS = {
   "recovery-queue": "Envia os e-mails da recuperação de acesso (decisão depois do prazo de 24 horas e link de confirmação só para o e-mail novo).",
   "purge-system-events": "Limpeza: apaga os erros registrados nesta tela depois de 30 dias e o histórico antigo das rotinas.",
   "refund-sweep": "Confere e conclui os reembolsos pendentes com a Stripe.",
+  "payments-reconcile": "Confere todo dia, direto na Stripe, estornos e contestações das cobranças das casas (sem depender de aviso).",
   "run-account-deletions": "Executa as exclusões de conta que as pessoas pediram, quando o prazo chega.",
 };
 

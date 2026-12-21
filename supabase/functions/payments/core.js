@@ -2,7 +2,7 @@
 // Não conhece Stripe nem Supabase: fala com o provedor REGISTRADO na transação (registry) e com o banco por "portas" (store).
 // Pode ser testado em Node com um provedor e um banco falsos.
 import { CheckoutStateError, DivergenceError, ProviderError, assertSameTransaction } from "./provider.js";
-import { modeMatches, refundMovement } from "./logic.js";
+import { isMode, modeProof, refundMovement } from "./logic.js";
 
 const msg = (e) => String(e?.message ?? e).slice(0, 500);
 
@@ -68,6 +68,12 @@ export async function processWebhook({ registry, store, providerId, rawBody, hea
 
 async function handleEvent({ registry, store, adapter, event, log }) {
   const ev = adapter.parseEvent(event);
+  if (ev.kind === "ignore") return;
+  // Modo: chave x aviso. Aviso de outro modo, ou sem `livemode`, não altera NADA financeiro (rejeitado e visível).
+  if (!modeProof(adapter.mode, ev)) {
+    if (isMode(adapter.mode)) await dvRecord(store, adapter, ev.chargeId || ev.refundId || ev.disputeId || ev.ref || ev.id, "modo_incompativel", null, null, { event_livemode: ev.livemode ?? null, event_type: ev.type });
+    throw new DivergenceError(`Aviso de modo incompatível com a chave (chave=${adapter.mode ?? "?"}, aviso=${typeof ev.livemode === "boolean" ? (ev.livemode ? "live" : "test") : "?"}).`);
+  }
   if (ev.kind === "paid_candidate") {
     if (!ev.paid) return; // Pix ainda aguardando: vem outro aviso quando pagar
     const pay = await findPayment(store, adapter.id, ev);
@@ -80,71 +86,178 @@ async function handleEvent({ registry, store, adapter, event, log }) {
       if (e instanceof DivergenceError) throw new DivergenceError(`${e.message} (ref do aviso=${ev.ref || "?"}, pagamento=${pay.id}, ref registrada=${pay.provider_ref ?? "?"})`);
       throw e;
     }
+    // O aviso só aponta: o estado e o modo vêm do objeto relido na API.
+    const s = await adapter.getCheckout({ ref: ev.ref, account: pay.stripe_account_id ?? ev.account });
+    assertObjectMode(adapter, s, "sessão paga");
+    if (!s.paid) return; // a API não confirma o pagamento: nada muda
     await confirmAndReconcile({ registry, store, pay, log });
   } else if (ev.kind === "failed") {
     const pay = await findPayment(store, adapter.id, ev);
     if (!pay) return;
     assertSameTransaction(pay, { provider: adapter.id, ref: ev.ref, account: ev.account });
+    const s = await adapter.getCheckout({ ref: ev.ref, account: pay.stripe_account_id ?? ev.account });
+    assertObjectMode(adapter, s, "sessão falha");
+    if (s.paid) return; // a API diz que foi pago: não falha por aviso (a confirmação cuida)
     await store.failPending(pay);
-  } else if (ev.kind === "refunded") {
-    await handleChargeRefunded({ store, adapter, ev, log });
-  } else if (ev.kind === "refund_changed") {
-    await handleRefundChanged({ store, adapter, ev, log });
+  } else if (ev.kind === "refunded" || ev.kind === "refund_changed") {
+    // O aviso só diz ONDE olhar: a cobrança inteira é relida e conciliada (ordem e repetição não importam).
+    let chargeId = ev.chargeId;
+    if (ev.kind === "refund_changed") {
+      const r = await adapter.getRefund({ id: ev.refundId, account: ev.account });
+      chargeId = typeof r.charge === "string" ? r.charge : r.charge?.id ?? null;
+    }
+    if (!chargeId) { await dvRecord(store, adapter, ev.refundId || ev.id, "estorno_sem_cobranca"); return; }
+    await reconcileCharge({ store, adapter, chargeId, account: ev.account, event: ev, log });
   } else if (ev.kind === "dispute") {
-    await handleDispute({ store, adapter, ev, log });
+    await reconcileDispute({ store, adapter, disputeId: ev.disputeId, account: ev.account, event: ev, log });
   }
 }
 
-const dvRecord = (store, adapter, object, kind, expected, ledger, detail) =>
-  store.divergence?.({ source: "payments", mode: adapter.mode ?? "test", object, kind, expected: expected ?? null, ledger: ledger ?? null, detail: detail ?? {} });
-
-/** Estorno total fecha o pagamento (como antes). Parcial NÃO lança nada: vira divergência com o valor real. A comissão não volta sozinha: confere. */
-async function handleChargeRefunded({ store, adapter, ev, log }) {
-  if (adapter.mode && !modeMatches(adapter.mode, ev)) { await dvRecord(store, adapter, ev.chargeId || ev.id, "modo_incompativel"); return; }
-  const pay = ev.paymentId ? await store.paymentById(ev.paymentId) : null;
-  if (!ev.fullyRefunded) {
-    if (ev.amountRefunded > 0) await dvRecord(store, adapter, ev.chargeId, "estorno_parcial", ev.amountRefunded, null, { amount: ev.amount, payment_id: pay?.id ?? null });
-    return; // devolução parcial não fecha nada nem lança nada
-  }
-  if (!pay) { await dvRecord(store, adapter, ev.chargeId, "estorno_sem_pagamento", ev.amountRefunded); return; }
-  assertSameTransaction(pay, { provider: adapter.id, account: ev.account });
-  const rr = await store.approvedRefundRequest(pay.id);
-  if (rr) await store.completeRefund(rr.id);
-  else if (pay.status === "confirmado") await store.completeCancelRefund(pay.id);
-  // O livro assume que a comissão voltou junto. Estorno feito sem refund_application_fee deixa a comissão com a plataforma: registra, sem lançar.
-  try {
-    const c = await adapter.getCharge({ chargeId: ev.chargeId, account: ev.account });
-    if (c.fee && c.fee.amountRefunded < c.fee.amount) await dvRecord(store, adapter, ev.chargeId, "comissao_nao_devolvida", c.fee.amount - c.fee.amountRefunded, null, { fee: c.fee.amount, devolvida: c.fee.amountRefunded, payment_id: pay.id });
-  } catch (e) {
-    log.error("fee_check_failed", ev.chargeId, msg(e));
-    throw e; // o Stripe reenvia; a conferência é idempotente
-  }
+/** O objeto relido na API precisa provar o mesmo modo da chave; sem prova, nada financeiro muda. */
+function assertObjectMode(adapter, obj, what) {
+  if (!modeProof(adapter.mode, obj)) throw new DivergenceError(`Modo incompatível (${what}): chave=${adapter.mode ?? "?"}, objeto=${typeof obj?.livemode === "boolean" ? (obj.livemode ? "live" : "test") : "?"}.`);
 }
 
-/** Reembolso que mudou de estado: relê no Stripe. Falho depois de concluído NUNCA reescreve o livro: fica registrado. */
-async function handleRefundChanged({ store, adapter, ev, log }) {
-  if (adapter.mode && !modeMatches(adapter.mode, ev)) { await dvRecord(store, adapter, ev.refundId, "modo_incompativel"); return; }
-  const r = await adapter.getRefund({ id: ev.refundId, account: ev.account });
-  const mv = refundMovement(r.status);
-  const payId = r.metadata?.payment_id ?? null;
-  const pay = payId ? await store.paymentById(payId) : null;
-  if (mv === "moved" && pay && Number(r.amount) >= Number(pay.gross_cents)) {
+/** Divergência só com modo conhecido (nunca presume "test"). */
+const dvRecord = async (store, adapter, object, kind, expected, ledger, detail) => {
+  if (!isMode(adapter.mode)) return false;
+  return store.divergence?.({ source: "payments", mode: adapter.mode, object, kind, expected: expected ?? null, ledger: ledger ?? null, detail: detail ?? {} });
+};
+
+/**
+ * Concilia UMA cobrança direta com o Stripe: relê a cobrança, os reembolsos e as devoluções de comissão e põe o livro de acordo.
+ *  - Reembolso só vale como movimento quando `succeeded`; pendente = retenção operacional; falho/cancelado = nada saiu.
+ *  - Parcial concluído: lançado (estorno + comissão devolvida juntos, uma vez por objeto do Stripe).
+ *  - Total: fecha o pagamento (o fechamento lança só o que falta).
+ *  - Qualquer diferença que não possa ser lançada com prova vira divergência (nunca lançamento automático).
+ */
+export async function reconcileCharge({ store, adapter, chargeId, account, event = null, log = console }) {
+  const ch = await adapter.getCharge({ chargeId, account });
+  const mode = modeProof(adapter.mode, ch, ...(event ? [event] : []));
+  if (!mode) {
+    await dvRecord(store, adapter, chargeId, "modo_incompativel", null, null, { charge_livemode: ch?.livemode ?? null, event_livemode: event?.livemode ?? null });
+    return { outcome: "modo_incompativel" };
+  }
+  const pay = ch.metadata?.payment_id ? await store.paymentById(ch.metadata.payment_id) : await store.paymentByChargeRef?.(adapter.id, chargeId);
+  if (!pay) { await dvRecord(store, adapter, chargeId, "estorno_sem_pagamento", ch.amountRefunded); return { outcome: "sem_pagamento" }; }
+  assertSameTransaction(pay, { provider: adapter.id, account });
+
+  const rl = await adapter.refundsOfCharge({ chargeId, account });
+  const moved = rl.items.filter((r) => refundMovement(r.status) === "moved");
+  for (const r of rl.items) {
+    if (refundMovement(r.status) === "failed") await dvRecord(store, adapter, r.id, "estorno_falhou", Number(r.amount), null, { payment_id: pay.id, status: r.status, failure_reason: r.failure_reason ?? null });
+  }
+  const totalMoved = moved.reduce((a, r) => a + Number(r.amount), 0);
+  // Comissão devolvida: objetos reais da plataforma (a prova de modo vem do objeto da comissão).
+  let feeItems = [];
+  if (ch.fee) {
+    const fr = await adapter.feeRefunds({ feeId: ch.fee.id });
+    if (!modeProof(adapter.mode, fr)) { await dvRecord(store, adapter, ch.fee.id, "modo_incompativel", null, null, { fee_livemode: fr?.livemode ?? null }); return { outcome: "modo_incompativel" }; }
+    feeItems = fr.items;
+  }
+  const full = totalMoved > 0 && totalMoved >= ch.amount;
+  const out = { outcome: "sem_movimento", moved: totalMoved };
+  if (full) {
+    // Estorno total concluído: fecha pelo caminho de sempre (o fechamento já desconta o que parciais reais lançaram).
     const rr = await store.approvedRefundRequest(pay.id);
     if (rr) await store.completeRefund(rr.id);
     else if (pay.status === "confirmado") await store.completeCancelRefund(pay.id);
-  } else if (mv === "moved") {
-    await dvRecord(store, adapter, r.id, "estorno_parcial", Number(r.amount), null, { payment_id: payId });
-  } else if (mv === "failed") {
-    await dvRecord(store, adapter, r.id, "estorno_falhou", Number(r.amount), null, { payment_id: payId, status: r.status, failure_reason: r.failure_reason ?? null });
+    out.outcome = "total";
+  } else if (moved.length) {
+    const res = await store.recordRefunds({ paymentId: pay.id, mode, refunds: moved.map((r) => ({ id: String(r.id), balance_tx: typeof r.balance_transaction === "string" ? r.balance_transaction : r.balance_transaction?.id ?? null, amount: Number(r.amount) })),
+      feeRefunds: feeItems.map((f) => ({ id: String(f.id), balance_tx: typeof f.balance_transaction === "string" ? f.balance_transaction : f.balance_transaction?.id ?? null, amount: Number(f.amount) })) });
+    out.outcome = res;
+    if (res === "aguarda_comissao") await dvRecord(store, adapter, chargeId, "estorno_sem_comissao_devolvida", totalMoved, null, { payment_id: pay.id, fee_refunded: ch.fee?.amountRefunded ?? 0 });
+    else if (res === "excede_pago" || res === "excede_comissao" || res === "total") await dvRecord(store, adapter, chargeId, `livro_${res}`, totalMoved, null, { payment_id: pay.id });
   }
-  // pendente: retenção operacional, nada a lançar
+  // Conferência final Stripe x livro (só enquanto o pagamento está aberto no livro; fechado por total o livro já assume o integral).
+  if (!full && pay.status === "confirmado" && (moved.length || feeItems.length)) {
+    const t = await store.refundTotals(pay.id, mode);
+    if (t && Number(t.refunded_cents) !== totalMoved) await dvRecord(store, adapter, chargeId, "livro_diverge_do_stripe_estorno", totalMoved, Number(t.refunded_cents), { payment_id: pay.id });
+    const feeSum = feeItems.reduce((a, f) => a + Number(f.amount), 0);
+    if (t && Number(t.fee_refunded_cents) !== feeSum) await dvRecord(store, adapter, chargeId, "livro_diverge_do_stripe_comissao", feeSum, Number(t.fee_refunded_cents), { payment_id: pay.id });
+  }
+  // Comissão que o Stripe não devolveu junto (reembolso feito sem refund_application_fee): o livro não presume; registra o valor proporcional esperado.
+  if (ch.fee && totalMoved > 0) {
+    const expected = full ? ch.fee.amount : Math.floor((ch.fee.amount * totalMoved) / ch.amount);
+    if (ch.fee.amountRefunded < expected) await dvRecord(store, adapter, chargeId, "comissao_nao_devolvida", expected - ch.fee.amountRefunded, null, { payment_id: pay.id, fee: ch.fee.amount, devolvida: ch.fee.amountRefunded, estorno: totalMoved });
+    const feeSum = feeItems.reduce((a, f) => a + Number(f.amount), 0);
+    if (feeSum !== ch.fee.amountRefunded) await dvRecord(store, adapter, chargeId, "comissao_divergente_objetos", ch.fee.amountRefunded, feeSum, { payment_id: pay.id });
+  }
+  return out;
 }
 
-/** Contestação (cobrança direta): o Stripe debita a conta da casa e NUNCA devolve a comissão sozinho. Só estado e divergência; sem lançamento. */
-async function handleDispute({ store, adapter, ev, log }) {
-  if (adapter.mode && !modeMatches(adapter.mode, ev)) { await dvRecord(store, adapter, ev.disputeId, "modo_incompativel"); return; }
-  const d = await adapter.getDispute({ id: ev.disputeId, account: ev.account });
-  await dvRecord(store, adapter, d.id, `disputa_${String(d.status ?? "desconhecida").slice(0, 40)}`, Number(d.amount ?? 0), null, { reason: d.reason ?? null, charge: ev.chargeId, comissao_nao_devolvida_pelo_stripe: true });
+/**
+ * Contestação (cobrança direta): persiste o ciclo operacional e só trata MOVIMENTO DE DINHEIRO provado por transação real do Stripe
+ * (retirada e devolução). A comissão da plataforma NUNCA volta sozinha numa contestação: nada é lançado para ela.
+ */
+export async function reconcileDispute({ store, adapter, disputeId, account, event = null, log = console }) {
+  const d = await adapter.getDispute({ id: disputeId, account });
+  const mode = modeProof(adapter.mode, d, ...(event ? [event] : []));
+  if (!mode) {
+    await dvRecord(store, adapter, disputeId, "modo_incompativel", null, null, { dispute_livemode: d?.livemode ?? null, event_livemode: event?.livemode ?? null });
+    return { outcome: "modo_incompativel" };
+  }
+  const chargeId = typeof d.charge === "string" ? d.charge : d.charge?.id ?? null;
+  let pay = null;
+  if (chargeId) {
+    pay = await store.paymentByChargeRef?.(adapter.id, chargeId);
+    if (!pay) {
+      const ch = await adapter.getCharge({ chargeId, account });
+      if (!modeProof(adapter.mode, ch)) { await dvRecord(store, adapter, chargeId, "modo_incompativel", null, null, { charge_livemode: ch?.livemode ?? null }); return { outcome: "modo_incompativel" }; }
+      pay = ch.metadata?.payment_id ? await store.paymentById(ch.metadata.payment_id) : null;
+    }
+  }
+  if (pay) assertSameTransaction(pay, { provider: adapter.id, account });
+  const sec = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? new Date(Number(v) * 1000).toISOString() : null);
+  await store.disputeUpsert({ mode, id: String(d.id), chargeId, paymentId: pay?.id ?? null, account: account ?? null, status: String(d.status ?? "desconhecido"), reason: d.reason ?? null,
+    amount: Number(d.amount ?? 0), currency: d.currency ?? null, evidenceDueBy: sec(d.evidence_details?.due_by), openedAt: sec(d.created), detail: { is_charge_refundable: d.is_charge_refundable ?? null, payment_intent: d.payment_intent ?? null } });
+  await dvRecord(store, adapter, String(d.id), `disputa_${String(d.status ?? "desconhecida").slice(0, 40)}`, Number(d.amount ?? 0), null, { reason: d.reason ?? null, charge: chargeId, comissao_nao_devolvida_pelo_stripe: true });
+  let booked = 0;
+  if (pay) {
+    for (const bt of d.balance_transactions ?? []) {
+      const cat = bt?.reporting_category ?? bt?.type;
+      if ((cat === "dispute" || cat === "dispute_reversal") && typeof bt.id === "string" && Number.isFinite(Number(bt.net)) && Number(bt.net) !== 0) {
+        const r = await store.disputeMovement({ paymentId: pay.id, mode, disputeId: String(d.id), balanceTx: bt.id, category: cat, netCents: Number(bt.net) });
+        if (r === "registrado") booked++;
+      }
+    }
+  } else if ((d.balance_transactions ?? []).length) {
+    await dvRecord(store, adapter, String(d.id), "disputa_sem_pagamento", Number(d.amount ?? 0));
+  }
+  return { outcome: "registrada", booked };
+}
+
+/**
+ * Conciliação DIÁRIA independente de aviso: lê no Stripe, por conta de casa, os reembolsos e as contestações recentes e aplica o mesmo tratamento
+ * do aviso. Tempo limitado (orçamento): o que não coube é reportado como parcial e retomado na rodada seguinte (rotação diária).
+ */
+export async function reconcileRecent({ registry, store, nowMs = Date.now(), windowDays = 3, budgetMs = 20000, maxAccounts = 200, log = console }) {
+  const out = { accounts: 0, refunds_charges: 0, disputes: 0, incomplete: false, errors: [] };
+  const adapter = registry.byId?.("stripe");
+  if (!adapter || typeof adapter.listSince !== "function") return out;
+  if (!isMode(adapter.mode)) { out.errors.push("modo da chave desconhecido: conciliação não executada"); return out; }
+  const sinceSec = nowMs / 1000 - windowDays * 86400;
+  let accounts = (await store.activeAccounts(new Date(nowMs - 90 * 86400000).toISOString())).slice(0, 2000);
+  const day = Math.floor(nowMs / 86400000);
+  if (accounts.length > maxAccounts) { const k = (day * maxAccounts) % accounts.length; accounts = [...accounts.slice(k), ...accounts.slice(0, k)].slice(0, maxAccounts); out.incomplete = true; }
+  const started = Date.now();
+  for (const account of accounts) {
+    if (Date.now() - started > budgetMs) { out.incomplete = true; break; }
+    out.accounts++;
+    try {
+      const rs = await adapter.listSince({ kind: "refunds", sinceSec, account });
+      const ds = await adapter.listSince({ kind: "disputes", sinceSec, account });
+      if (!rs.complete || !ds.complete) out.incomplete = true;
+      const charges = new Set(rs.items.map((r) => (typeof r.charge === "string" ? r.charge : r.charge?.id)).filter(Boolean));
+      for (const ch of charges) { try { await reconcileCharge({ store, adapter, chargeId: ch, account, log }); out.refunds_charges++; } catch (e) { out.errors.push(`cobrança ${ch}: ${msg(e)}`); } }
+      for (const d of ds.items) { try { await reconcileDispute({ store, adapter, disputeId: d.id, account, log }); out.disputes++; } catch (e) { out.errors.push(`disputa ${d.id}: ${msg(e)}`); } }
+    } catch (e) {
+      out.errors.push(`conta ${String(account).slice(0, 12)}: ${msg(e)}`);
+    }
+  }
+  out.skipped = out.incomplete ? 1 : 0; // contas/janela que não couberam: retomadas na próxima rodada
+  return out;
 }
 
 /** Acha a transação pelo provedor + referência; se não achar, pelo id da própria transação (e a conferência pega qualquer divergência). */
@@ -260,6 +373,7 @@ export async function syncPayment({ registry, store, pay, log = console }) {
   if (pay.status !== "pendente" || !pay.provider_ref || !pay.stripe_account_id) return { status: pay.status };
   const adapter = registry.forPayment(pay);
   const s = await adapter.getCheckout({ ref: pay.provider_ref, account: pay.stripe_account_id });
+  assertObjectMode(adapter, s, "sessão paga (rede de segurança)");
   if (!s.paid) return { status: pay.status, provider_status: s.paymentStatus };
   assertSameTransaction(pay, { provider: adapter.id, ref: s.ref, account: pay.stripe_account_id });
   const res = await confirmAndReconcile({ registry, store, pay, log });
@@ -347,7 +461,8 @@ export async function settlePending({ registry, store, scope = null, log = conso
 }
 
 /** Rotina agendada: reembolsos pendentes de qualquer pessoa + tarifas e vínculos que ficaram sem registro. */
-export async function sweep({ registry, store, log = console }) {
+export async function sweep({ registry, store, log = console, action = null }) {
+  if (action === "reconcile") return reconcileRecent({ registry, store, log });
   const r = await settlePending({ registry, store, scope: null, log });
   const f = await reconcileFees({ registry, store, log });
   const k = await linkMissingReferences({ registry, store, log });

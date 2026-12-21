@@ -217,7 +217,7 @@ async function sweep(req: Request) {
   if (okSecret !== true) return fail("Não autorizado.", 401);
   const body = await req.json().catch(() => ({}));
   try {
-    const r = await core.sweep({ registry, store });
+    const r = await core.sweep({ registry, store, action: body?.action === "reconcile" ? "reconcile" : null });
     await reportRun(admin, runIdOf(body), r); // só o relatório conclui a execução (enfileirar/responder HTTP não conclui)
     return json(r);
   } catch (e) {

@@ -33,6 +33,29 @@ export function createStore(admin) {
     async paymentById(id) {
       return must(await admin.from("payments").select(PAYMENT_COLS).eq("id", id).maybeSingle(), "payment_by_id");
     },
+    async paymentByChargeRef(provider, chargeRef) {
+      return must(await admin.from("payments").select(PAYMENT_COLS).eq("provider", provider).eq("provider_charge_ref", chargeRef).maybeSingle(), "payment_by_charge");
+    },
+    /** Estorno parcial concluído + comissão devolvida, juntos e idempotentes (o banco confere o estado final). */
+    async recordRefunds({ paymentId, mode, refunds, feeRefunds }) {
+      return must(await admin.rpc("ledger_record_refunds", { p_payment: paymentId, p_mode: mode, p_refunds: refunds ?? [], p_fee_refunds: feeRefunds ?? [] }), "record_refunds");
+    },
+    async refundTotals(paymentId, mode) {
+      const rows = must(await admin.rpc("ledger_refund_totals", { p_payment: paymentId, p_mode: mode }), "refund_totals");
+      return Array.isArray(rows) ? rows[0] ?? null : rows;
+    },
+    async disputeUpsert({ mode, id, chargeId, paymentId, account, status, reason, amount, currency, evidenceDueBy, openedAt, detail }) {
+      return must(await admin.rpc("payment_dispute_upsert", { p_mode: mode, p_dispute_id: id, p_charge: chargeId, p_payment: paymentId, p_account: account, p_status: status, p_reason: reason,
+        p_amount: amount, p_currency: currency, p_evidence_due_by: evidenceDueBy, p_opened_at: openedAt, p_detail: detail ?? {} }), "dispute_upsert");
+    },
+    async disputeMovement({ paymentId, mode, disputeId, balanceTx, category, netCents }) {
+      return must(await admin.rpc("ledger_record_dispute_movement", { p_payment: paymentId, p_mode: mode, p_dispute_id: disputeId, p_balance_tx: balanceTx, p_category: category, p_net_cents: netCents }), "dispute_movement");
+    },
+    /** Contas de recebimento com pagamento recente: a conciliação diária lê o Stripe conta a conta. */
+    async activeAccounts(sinceIso) {
+      const rows = must(await admin.from("payments").select("stripe_account_id").not("stripe_account_id", "is", null).in("status", ["confirmado", "estornado"]).gte("created_at", sinceIso).limit(5000), "active_accounts") ?? [];
+      return [...new Set(rows.map((r) => r.stripe_account_id))].sort();
+    },
     async paymentByRef(provider, ref) {
       return must(await admin.from("payments").select(PAYMENT_COLS).eq("provider", provider).eq("provider_ref", ref).maybeSingle(), "payment_by_ref");
     },

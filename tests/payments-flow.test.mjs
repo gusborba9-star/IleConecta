@@ -93,6 +93,13 @@ function memStore(seed = []) {
     async completeCancelRefund(paymentId) { const p = s.payments.get(paymentId); if (p.status === "estornado") return; p.status = "estornado"; s.log.completeCancel++; },
     async confirmedPaymentsOf(kind, id) { const c = kind === "reserva" ? "reservation_id" : "order_id"; return [...s.payments.values()].filter((p) => p[c] === id && p.status === "confirmado"); },
     async pendingSources() { return s.sources ?? []; },
+    async paymentByChargeRef(provider, ref) { return [...s.payments.values()].find((p) => p.provider === provider && p.provider_charge_ref === ref) ?? null; },
+    async recordRefunds(a) { (s.partials ??= []).push(a); return s.recordRefundsResult ?? "registrado"; },
+    async refundTotals() { return null; },
+    async divergence(d) { (s.divergences ??= []).push(d); return true; },
+    async disputeUpsert(d) { (s.disputes ??= []).push(d); return "novo"; },
+    async disputeMovement(d) { (s.movements ??= []).push(d); return "registrado"; },
+    async activeAccounts() { return ["acct_1"]; },
   });
 }
 
@@ -113,14 +120,17 @@ function stripeFake(opts = {}) {
     const bad = (msg) => ({ ok: false, status: 400, json: async () => ({ error: { message: msg } }) });
     let m;
     if (key === "GET /v1/refunds") return ok({ data: st.refunds });
+    if ((m = key.match(/^GET \/v1\/charges\/(.+)$/))) return ok({ id: m[1], amount: 10000, amount_refunded: st.chargeRefunded ?? 0, livemode: st.chargeLivemode ?? false, refunded: (st.chargeRefunded ?? 0) >= 10000, metadata: { payment_id: "p1" }, payment_intent: "pi_1", application_fee: st.noFee ? null : { id: "fee_1", amount: 1500, amount_refunded: st.feeRefunded ?? 0, livemode: false } });
+    if (key === "GET /v1/application_fees/fee_1") return ok({ id: "fee_1", livemode: st.feeLivemode ?? false });
+    if (key === "GET /v1/application_fees/fee_1/refunds") return ok({ data: st.feeRefundsList ?? [] });
     if (key === "POST /v1/refunds") { st.refundsCreated++; const r = { id: `re_${st.refundsCreated}`, status: "succeeded" }; st.refunds.push(r); return ok(r); }
     if (st.sessionError && key.startsWith("GET /v1/checkout/sessions/")) { if (st.sessionError === "network") throw new TypeError("fetch failed"); return { ok: false, status: st.sessionError, json: async () => ({ error: { message: `http ${st.sessionError}` } }) }; }
-    if ((m = key.match(/^GET \/v1\/checkout\/sessions\/(.+)$/))) return ok({ id: m[1], status: st.sessionStatus ?? "open", url: "https://pay/open", payment_status: st.paid === false ? "unpaid" : "paid", payment_intent: st.noIntent ? null : "pi_1" });
+    if ((m = key.match(/^GET \/v1\/checkout\/sessions\/(.+)$/))) return ok({ id: m[1], livemode: st.livemode ?? false, status: st.sessionStatus ?? "open", url: "https://pay/open", payment_status: st.paid === false ? "unpaid" : "paid", payment_intent: st.noIntent ? null : "pi_1" });
     if (key === "POST /v1/checkout/sessions") return ok({ id: "cs_new", url: "https://pay/new" });
     if (key.startsWith("GET /v1/payment_intents/")) return st.feeFail ? bad("fee api down") : ok({ latest_charge: { id: `ch_${st.chargeTag ?? "1"}`, payment_method_details: { type: "card" }, balance_transaction: { fee_details: [{ type: "stripe_fee", amount: 250 }] } } });
     return bad(`sem rota ${key}`);
   };
-  return { st, adapter: createStripeAdapter({ secret: "sk", webhookSecret: SECRET, fetchImpl, log: quiet }) };
+  return { st, adapter: createStripeAdapter({ secret: "sk_test_flow", webhookSecret: SECRET, fetchImpl, log: quiet }) };
 }
 
 const PAY = { id: "p1", provider_ref: "cs_1", gross_cents: 10000, fee_cents: 1500, reservation_id: "r1" };
@@ -131,7 +141,7 @@ function setup(seed = [PAY], fakeOpts) {
   return { store, registry, fake };
 }
 async function deliver(ctx, event) {
-  const raw = JSON.stringify(event);
+  const raw = JSON.stringify({ livemode: false, ...event });
   const headers = { "stripe-signature": await signStripePayload(raw, SECRET) };
   return core.processWebhook({ registry: ctx.registry, store: ctx.store, providerId: "stripe", rawBody: raw, headers, log: quiet });
 }
@@ -308,7 +318,7 @@ test("sessão paga com referência diferente da registrada: rejeitado com os ide
 
 // ---------- expiração ----------
 test("sessão expirada: só falha o pagamento pendente correspondente", async () => {
-  const c = setup([PAY, { id: "p2", provider_ref: "cs_2", status: "confirmado" }]);
+  const c = setup([PAY, { id: "p2", provider_ref: "cs_2", status: "confirmado" }], { paid: false, sessionStatus: "expired" });
   const exp = (id) => ({ id: `evt_${id}`, type: "checkout.session.expired", account: "acct_1", data: { object: { id, metadata: {} } } });
   await deliver(c, exp("cs_1"));
   await deliver(c, exp("cs_2"));
@@ -396,23 +406,28 @@ test("cancelamento: queda após a devolução e nova rodada não duplica a devol
 test("charge.refunded total conclui o pedido aprovado; parcial é ignorado", async () => {
   const c = setup([confirmedPay]);
   c.store.refundRequests.set("rr1", { ...RR });
-  const ev = (id, refunded) => ({ id, type: "charge.refunded", account: "acct_1", data: { object: { amount: 10000, amount_refunded: refunded, metadata: { payment_id: "p1" } } } });
-  await deliver(c, ev("evt_r1", 4000));
-  assert.equal(c.store.refundRequests.get("rr1").status, "aprovado");
-  await deliver(c, ev("evt_r2", 10000));
+  const ev = (id) => ({ id, type: "charge.refunded", account: "acct_1", data: { object: { id: "ch_1", amount: 10000, metadata: { payment_id: "p1" } } } });
+  c.fake.st.chargeRefunded = 4000; c.fake.st.refunds = [{ id: "re_part0001", status: "succeeded", amount: 4000, charge: "ch_1", balance_transaction: "txn_p0001" }];
+  await deliver(c, ev("evt_r1"));
+  assert.equal(c.store.refundRequests.get("rr1").status, "aprovado", "parcial não fecha o pedido");
+  assert.equal(c.store.partials.length, 1, "parcial concluído é lançado (uma chamada ao livro)");
+  assert.equal(c.store.partials[0].refunds[0].amount, 4000);
+  c.fake.st.chargeRefunded = 10000; c.fake.st.refunds = [{ id: "re_part0001", status: "succeeded", amount: 4000, charge: "ch_1" }, { id: "re_part0002", status: "succeeded", amount: 6000, charge: "ch_1" }];
+  await deliver(c, ev("evt_r2"));
   assert.equal(c.store.refundRequests.get("rr1").status, "reembolsado");
 });
 
 test("charge.refunded de cancelamento (sem pedido) conclui o estorno", async () => {
   const c = setup([confirmedPay]);
-  await deliver(c, { id: "evt_r3", type: "charge.refunded", account: "acct_1", data: { object: { amount: 10000, amount_refunded: 10000, metadata: { payment_id: "p1" } } } });
+  c.fake.st.chargeRefunded = 10000; c.fake.st.refunds = [{ id: "re_full0001", status: "succeeded", amount: 10000, charge: "ch_1" }];
+  await deliver(c, { id: "evt_r3", type: "charge.refunded", account: "acct_1", data: { object: { id: "ch_1", amount: 10000, metadata: { payment_id: "p1" } } } });
   assert.equal(c.store.payments.get("p1").status, "estornado");
 });
 
 test("charge.refunded de outra conta é rejeitado", async () => {
   const c = setup([confirmedPay]);
   c.store.refundRequests.set("rr1", { ...RR });
-  const r = await deliver(c, { id: "evt_r4", type: "charge.refunded", account: "acct_OUTRA", data: { object: { amount: 100, amount_refunded: 100, metadata: { payment_id: "p1" } } } });
+  const r = await deliver(c, { id: "evt_r4", type: "charge.refunded", account: "acct_OUTRA", data: { object: { id: "ch_1", amount: 100, metadata: { payment_id: "p1" } } } });
   assert.equal(r.body.rejected, true);
   assert.equal(c.store.refundRequests.get("rr1").status, "aprovado");
 });
