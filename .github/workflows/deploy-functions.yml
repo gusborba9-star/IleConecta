@@ -20,6 +20,9 @@ on:
           - conecta
           - video
           - push-notify
+          - account-recovery
+          - purge-files
+          - send-email
 
 permissions:
   contents: read
