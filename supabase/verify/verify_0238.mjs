@@ -24,6 +24,8 @@ await sv("insert into platform_ledger_entries(charge_id,house_id,entry_type,amou
 await sv("set session_replication_role = origin");
 const SUM = "select count(*)::int n, md5(string_agg(id::text||payment_id::text||house_id::text||entry_type||amount_cents::text||fee_rule_version||coalesce(note,'')||created_at::text, '|' order by id)) h from ledger_entries";
 const PSUM = "select count(*)::int n, md5(string_agg(id::text||charge_id::text||house_id::text||entry_type||amount_cents::text||created_at::text, '|' order by id)) h from platform_ledger_entries";
+const XMIN = "select md5(string_agg(id::text||xmin::text, '|' order by id)) h from ledger_entries", PXMIN = "select md5(string_agg(id::text||xmin::text, '|' order by id)) h from platform_ledger_entries";
+const xmin0 = (await sv(XMIN)).rows[0], pxmin0 = (await sv(PXMIN)).rows[0];
 const before = (await sv(SUM)).rows[0], pbefore = (await sv(PSUM)).rows[0];
 ok("semente: 57 + 49 lançamentos", before.n === 57 && pbefore.n === 49);
 
@@ -33,7 +35,15 @@ const r2 = await sv(mig); ok("0238 reaplica sem erro (idempotente)", !r2.err, r2
 const after = (await sv(SUM)).rows[0], pafter = (await sv(PSUM)).rows[0];
 ok("checksum das 57 linhas históricas idêntico antes/depois", after.n === 57 && after.h === before.h);
 ok("checksum das 49 linhas da plataforma idêntico antes/depois", pafter.n === 49 && pafter.h === pbefore.h);
-ok("linhas históricas leem mode='test' sem UPDATE", (await sv("select count(*)::int n from ledger_entries where mode='test'")).rows[0].n === 57);
+ok("linhas históricas leem mode='desconhecido' (NÃO presumido TEST) sem UPDATE", (await sv("select count(*)::int n from ledger_entries where mode='desconhecido'")).rows[0].n === 57 && (await sv("select count(*)::int n from platform_ledger_entries where mode='desconhecido'")).rows[0].n === 49 && (await sv("select count(*)::int n from ledger_entries where mode='test'")).rows[0].n === 0);
+ok("nenhuma linha histórica foi reescrita (xmin idêntico, 57 e 49)", (await sv(XMIN)).rows[0].h === xmin0.h && (await sv(PXMIN)).rows[0].h === pxmin0.h);
+const badIns = async (sql) => !!(await as("service_role", "", (c) => q(c, sql, [P, H]))).err;
+ok("novo movimento Stripe sem modo (NULL) recusado", await badIns("insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_type,stripe_object_id,movement_type) values ($1,$2,'estorno',-1,null,'refund','re_n1','refund')"));
+ok("novo movimento Stripe com modo 'desconhecido' recusado", await badIns("insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_type,stripe_object_id,movement_type) values ($1,$2,'estorno',-1,'desconhecido','refund','re_n2','refund')"));
+ok("novo movimento Stripe sem movement_type recusado", await badIns("insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_type,stripe_object_id) values ($1,$2,'estorno',-1,'test','refund','re_n3')"));
+ok("novo movimento Stripe sem stripe_object_type recusado", await badIns("insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_id,movement_type) values ($1,$2,'estorno',-1,'test','re_n4','refund')"));
+ok("NULL em movement_type não contorna a idempotência (recusado antes de entrar)", await badIns("insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_type,stripe_object_id,movement_type) values ($1,$2,'estorno',-1,'test','refund','re_n5',null)"));
+ok("plataforma: movimento Stripe sem modo/tipo recusado", !!(await as("service_role", "", (c) => q(c, "insert into platform_ledger_entries(charge_id,house_id,entry_type,amount_cents,mode,stripe_object_id) values ($1,$2,'estorno',-1,'desconhecido','re_p1')", [CH, H]))).err);
 ok("nenhuma tupla reescrita (xmin único das linhas históricas)", (await sv("select count(distinct xmin::text)::int n from ledger_entries")).rows[0].n === 1);
 
 // gatilhos: nem o dono (postgres) altera
@@ -56,20 +66,21 @@ ok("authenticated não insere ledger_entries", !!(await as("authenticated", OWN,
 ok("dono da casa lê só o seu ledger (RLS)", (await as("authenticated", OWN, (c) => q(c, "select count(*)::int n from ledger_entries"))).rows?.[0].n === 57);
 ok("outro usuário lê 0 linhas", (await as("authenticated", "e0238000-0000-0000-0000-0000000000ff", (c) => q(c, "select count(*)::int n from ledger_entries"))).rows?.[0].n === 0);
 ok("service_role ainda insere (caminho dos writers)", !(await as("service_role", "", (c) => q(c, "select 1"))).err);
-const ins = await as("service_role", "", (c) => q(c, "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_id,movement_type) values ($1,$2,'estorno',-100,'test','re_1','refund',)".replace(",)", ")"), [P, H]));
+const ins = await as("service_role", "", (c) => q(c, "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_type,stripe_object_id,movement_type) values ($1,$2,'estorno',-100,'test','refund','re_1','refund',)".replace(",)", ")"), [P, H]));
 ok("service_role insere lançamento novo com referência Stripe", !ins.err, ins.err);
-const dup = await as("service_role", "", (c) => q(c, "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_id,movement_type) values ($1,$2,'estorno',-100,'test','re_1','refund')", [P, H]));
+const dup = await as("service_role", "", (c) => q(c, "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_type,stripe_object_id,movement_type) values ($1,$2,'estorno',-100,'test','refund','re_1','refund')", [P, H]));
 ok("mesmo movimento do provedor não duplica (idempotência)", dup.code === "23505", dup.err);
-const other = await as("service_role", "", (c) => q(c, "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_id,movement_type) values ($1,$2,'estorno',-100,'live','re_1','refund')", [P, H]));
+const other = await as("service_role", "", (c) => q(c, "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_type,stripe_object_id,movement_type) values ($1,$2,'estorno',-100,'live','refund','re_1','refund')", [P, H]));
 ok("modo live com mesmo id é lançamento distinto", !other.err, other.err);
 ok("modo inválido recusado", !!(await as("service_role", "", (c) => q(c, "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode) values ($1,$2,'ajuste',1,'prod')", [P, H]))).err);
 // concorrência: 20 inserts do mesmo movimento -> exatamente 1
-const res = await Promise.all(Array.from({ length: 20 }, () => as("service_role", "", (c) => q(c, "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_id,movement_type) values ($1,$2,'estorno',-5,'test','re_conc','refund')", [P, H]))));
+const res = await Promise.all(Array.from({ length: 20 }, () => as("service_role", "", (c) => q(c, "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_type,stripe_object_id,movement_type) values ($1,$2,'estorno',-5,'test','refund','re_conc','refund')", [P, H]))));
 ok("20 inserções concorrentes do mesmo movimento geram 1 linha", res.filter((r) => !r.err).length === 1 && (await sv("select count(*)::int n from ledger_entries where stripe_object_id='re_conc'")).rows[0].n === 1);
 // tabela de divergências fechada
 ok("ledger_divergencias fechada a anon/authenticated", !!(await as("authenticated", OWN, (c) => q(c, "select 1 from ledger_divergencias"))).err && !!(await as("anon", "", (c) => q(c, "select 1 from ledger_divergencias"))).err);
 // escritores reais seguem funcionando: nenhum faz UPDATE/DELETE no livro
 const body = (await sv("select string_agg(prosrc,' ') s from pg_proc where prosrc ilike '%ledger_entries%' and pronamespace='public'::regnamespace")).rows[0].s;
 ok("nenhuma função pública faz UPDATE/DELETE/TRUNCATE em livro-razão", !/(update|delete\s+from|truncate)\s+(public\.)?(platform_)?ledger_entries/i.test(body));
+ok("linha sem vínculo Stripe nasce 'desconhecido' (nunca NULL nem test presumido)", (await as("service_role", "", (c) => q(c, "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents) values ($1,$2,'ajuste',1) returning mode", [P, H]))).rows?.[0]?.mode === "desconhecido");
 console.log(`\n${total - bad}/${total} verificações passaram`);
 await su.end(); process.exit(bad ? 1 : 0);

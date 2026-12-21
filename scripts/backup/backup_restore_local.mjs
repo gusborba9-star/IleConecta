@@ -112,7 +112,7 @@ ok("depois de reaplicar os GRANTs salvos, as permissões ficam idênticas às da
 const att = async (sql) => dstc.query(sql).then(() => null, (e) => e.message);
 ok("restaurado: UPDATE/DELETE/TRUNCATE no livro-razão continuam bloqueados", [await att("update ledger_entries set amount_cents=1"), await att("delete from ledger_entries"), await att("truncate ledger_entries"), await att("update platform_ledger_entries set amount_cents=1"), await att("truncate platform_ledger_entries")].every(Boolean));
 ok("restaurado: dados intactos após as tentativas", (await digest(dstc)).ledger.h === antes.ledger.h);
-ok("restaurado: aceita novo lançamento (idempotência e índice únicos restaurados)", await (async () => { const ins = "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_id,movement_type) values ($1,$2,'estorno',-1,'test','re_bk','refund')"; await dstc.query(ins, [PAY, H]); return /duplicate key/.test((await dstc.query(ins, [PAY, H]).then(() => "", (e) => e.message))); })());
+ok("restaurado: aceita novo lançamento (idempotência e índice únicos restaurados)", await (async () => { const ins = "insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,mode,stripe_object_id,stripe_object_type,movement_type) values ($1,$2,'estorno',-1,'test','re_bk','refund','refund')"; await dstc.query(ins, [PAY, H]); return /duplicate key/.test((await dstc.query(ins, [PAY, H]).then(() => "", (e) => e.message))); })());
 await dstc.end();
 
 // ---- Edge Functions e configuração: o "backup" é o código versionado + manifesto de hashes (a publicação é reproduzível pelo workflow)

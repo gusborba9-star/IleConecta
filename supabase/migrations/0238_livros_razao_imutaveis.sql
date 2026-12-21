@@ -1,6 +1,14 @@
 -- 0238 — Livros-razão imutáveis (ledger_entries e platform_ledger_entries).
 -- Regra: lançamento financeiro só nasce (INSERT); correção é novo lançamento compensatório. Nenhuma linha existente é reescrita.
--- Não faz UPDATE/DELETE em dados: as colunas novas são nulas e as 57 linhas históricas leem mode='test' pelo DEFAULT de metadado (sem reescrever a tabela).
+-- Não faz UPDATE/DELETE em dados: as colunas novas são nulas e as linhas históricas leem mode='desconhecido' pelo DEFAULT de metadado (sem reescrever a tabela e SEM presumir TEST: o modo delas não é comprovável).
+
+-- Reaplicação depois de uma reversão: devolve o histórico arquivado pela reversão (divergências registradas); a reversão renomeia, nunca apaga.
+do $$ begin
+  if to_regclass('public.ledger_divergencias_arquivo_0238') is not null and to_regclass('public.ledger_divergencias') is null then
+    alter table public.ledger_divergencias_arquivo_0238 rename to ledger_divergencias;
+  end if;
+end $$;
+
 
 -- 1) bloqueio em gatilho (linha e TRUNCATE) nos dois livros
 create or replace function public.ledger_imutavel() returns trigger
@@ -31,26 +39,31 @@ grant select, insert on public.platform_ledger_entries to service_role;
 
 -- 3) referência ao movimento real do provedor (todas nulas nas linhas existentes)
 alter table public.ledger_entries
-  add column if not exists mode text default 'test',   -- linhas históricas leem 'test' (metadado, sem reescrita)
+  add column if not exists mode text not null default 'desconhecido',   -- linhas históricas leem 'desconhecido' (metadado, sem reescrita)
   add column if not exists stripe_object_type text,
   add column if not exists stripe_object_id text,
   add column if not exists balance_transaction_id text,
   add column if not exists movement_type text,
   add column if not exists corrects_entry_id uuid references public.ledger_entries(id) on delete restrict;
-alter table public.ledger_entries alter column mode drop default; -- novas linhas devem declarar o modo; as antigas mantêm o valor lido
 alter table public.platform_ledger_entries
-  add column if not exists mode text default 'test',
+  add column if not exists mode text not null default 'desconhecido',
   add column if not exists stripe_object_type text,
   add column if not exists stripe_object_id text,
   add column if not exists balance_transaction_id text,
   add column if not exists movement_type text,
   add column if not exists corrects_entry_id uuid references public.platform_ledger_entries(id) on delete restrict;
-alter table public.platform_ledger_entries alter column mode drop default;
 
 alter table public.ledger_entries drop constraint if exists ledger_mode_ck;
-alter table public.ledger_entries add constraint ledger_mode_ck check (mode is null or mode in ('test','live')) not valid;
+alter table public.ledger_entries add constraint ledger_mode_ck check (mode in ('test','live','desconhecido')) not valid;
 alter table public.platform_ledger_entries drop constraint if exists pledger_mode_ck;
-alter table public.platform_ledger_entries add constraint pledger_mode_ck check (mode is null or mode in ('test','live')) not valid;
+alter table public.platform_ledger_entries add constraint pledger_mode_ck check (mode in ('test','live','desconhecido')) not valid;
+
+-- Movimento ligado ao Stripe: modo válido (test/live, nunca 'desconhecido'), tipo de objeto e tipo de movimento obrigatórios.
+-- Vale só para linhas novas (NOT VALID); nenhum campo NULL escapa da idempotência (índice abaixo).
+alter table public.ledger_entries drop constraint if exists ledger_stripe_ck;
+alter table public.ledger_entries add constraint ledger_stripe_ck check (stripe_object_id is null or (length(stripe_object_id) > 0 and mode in ('test','live') and movement_type is not null and length(movement_type) > 0 and stripe_object_type is not null)) not valid;
+alter table public.platform_ledger_entries drop constraint if exists pledger_stripe_ck;
+alter table public.platform_ledger_entries add constraint pledger_stripe_ck check (stripe_object_id is null or (length(stripe_object_id) > 0 and mode in ('test','live') and movement_type is not null and length(movement_type) > 0 and stripe_object_type is not null)) not valid;
 
 -- 4) idempotência de lançamentos novos: um movimento real do provedor gera no máximo um lançamento de cada tipo
 create unique index if not exists ledger_mov_unico on public.ledger_entries (mode, stripe_object_id, movement_type, entry_type)
