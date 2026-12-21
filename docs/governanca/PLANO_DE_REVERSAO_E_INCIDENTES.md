@@ -90,3 +90,16 @@ O proprietário pode ligar o interruptor sozinho, a qualquer hora, pelo celular.
 - MFA na conta do proprietário e nos painéis.
 - Domínio próprio (`ileconecta.com.br`) ainda não configurado: reversão de DNS fica documentada quando houver.
 - Simulação de reversão de ponta a ponta em produção real só no pré-lançamento (não faz parte desta fase).
+
+
+## Backup e restauração — prova em banco descartável (20/12/2026)
+`node scripts/backup/backup_restore_local.mjs` (PostgreSQL local, dados sintéticos; nada toca o Supabase hospedado): `pg_dump -Fc` → restauração em banco novo → comparação. 19/19 verificações: estrutura completa idêntica (tabelas, funções, políticas, gatilhos, índices, CHECKs), contagem de linhas idêntica em todas as tabelas, livros-razão (57 e 49 linhas) com checksum idêntico e ainda imutáveis, Auth (usuários), buckets e políticas do Storage, rotinas (`cron.job`), manifesto de hashes das 10 funções de borda.
+Achados do ensaio (viram o roteiro de restauração):
+- **Ordem:** Auth antes do schema `public` (`profiles.id` aponta para `auth.users`).
+- **Permissões não voltam** só com o dump sem privilégios: salvar e reaplicar os GRANTs do schema (`pg_dump -s`, linhas GRANT/REVOKE/ALTER DEFAULT PRIVILEGES).
+- **Políticas do Storage** vivem no schema da plataforma: restaurar as entradas de política à parte (ou reaplicar das migrations).
+- **Extensões** (pg_cron, pg_net, vault) pertencem ao projeto de destino: fora da restauração.
+- **Segredos:** valores nunca vêm do backup; recriar pelos NOMES (`cron_edge_calls.secret_name`, `PLATFORM_STRIPE_*`, `STRIPE_*`).
+- **Edge Functions:** reproduzíveis do repositório (workflow cobre as 10); a prova compara manifesto de hashes, não a publicação hospedada.
+Medidas locais (referência, não promessa): backup 0,2 s, restauração 1 s (1,5 MiB).
+**Limites reais (não testáveis sem produção):** arquivos do Storage (objetos) não estão no dump do banco; backup/PITR do Supabase hospedado depende do plano Pro (o projeto é Free: sem backup diário garantido nem PITR); logo **RPO ≤ 1 h para dados financeiros NÃO é atingível hoje no hospedado** (precisa PITR). RTO ≤ 4 h é plausível pelo ensaio (restauração em segundos + recriação de segredos e funções por roteiro), mas só se confirma com um ensaio no hospedado.

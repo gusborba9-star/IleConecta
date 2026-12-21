@@ -27,7 +27,7 @@ function payWorld() {
       if (w.mode === "rede") throw new NetErr("rede");
       if (w.mode === "http500") { const e = new Error("stripe 500"); throw e; }
       await tick();
-      if (!w.keys.has(idempotencyKey)) { w.keys.set(idempotencyKey, { refundRef: "re_" + w.keys.size }); w.effective.set(ref, (w.effective.get(ref) ?? 0) + 1); }
+      if (!w.keys.has(idempotencyKey)) { w.keys.set(idempotencyKey, { refundRef: "re_" + w.keys.size, status: "succeeded" }); w.effective.set(ref, (w.effective.get(ref) ?? 0) + 1); }
       const r = w.keys.get(idempotencyKey);
       if (w.mode === "timeout_depois") throw new NetErr("timeout depois do efeito");
       return { ...r, reused: false };
