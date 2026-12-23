@@ -18,6 +18,7 @@ ok("fechamentos (complete_refund/complete_cancel_refund) NÃO foram alterados (j
 const r2 = await sv(mig); ok("0242 reaplica sem erro (idempotente)", !r2.err, r2.err);
 ok("reaplicar não reescreve de novo (definição estável)", (await sv("select md5(pg_get_functiondef('public.complete_refund(uuid)'::regprocedure)||pg_get_functiondef('public.complete_cancel_refund(uuid)'::regprocedure)) h")).rows[0].h === defAfter);
 ok("rotina diária cadastrada", (await sv("select count(*)::int n from cron_edge_calls where job='payments-reconcile' and body->>'action'='reconcile'")).rows[0].n === 1);
+ok("endereço da rotina é RELATIVO (o projeto vem do segredo edge_base_url do cofre; nada de produção gravado na migration)", (await sv("select count(*)::int n from cron_edge_calls where job='payments-reconcile' and url like '/%'")).rows[0].n === 1 && !/filsjhnfrpnqukedlkhf/.test(mig));
 
 // semente: casa, cliente, pedido de serviço e pagamentos confirmados (FKs relaxadas só na semente)
 const H = "e0242000-0000-0000-0000-00000000000a", OWN = "e0242000-0000-0000-0000-00000000000b", CL = "e0242000-0000-0000-0000-00000000000c";
@@ -161,5 +162,17 @@ ok("estado do cursor inacessível a anon/authenticated", !!(await as("authentica
 // ---- imutabilidade e histórico ----
 ok("livro continua imutável (update recusado até para o dono do banco)", !!(await sv("update ledger_entries set amount_cents=amount_cents")).err);
 ok("novas linhas Stripe têm modo, tipo de objeto e tipo de movimento", (await sv("select count(*)::int n from ledger_entries where stripe_object_id is not null and (mode not in ('test','live') or movement_type is null or stripe_object_type is null)")).rows[0].n === 0);
+// ---- dependência de ordem: 0242 só aplica depois da 0241 ----
+{
+  const g = await freshDb("vf0242g", { with64: true, supabaseDefaults: true, max: 240 });
+  const m0242 = readFileSync(new URL("../migrations/0242_connect_fechamento_financeiro.sql", import.meta.url), "utf8");
+  const r1 = await g.c.query(m0242).then(() => null, (e) => e.message);
+  ok("0242 aplicada SEM a 0241 é recusada com mensagem clara e nada fica pela metade", /exige a 0241/.test(r1 ?? "") && (await g.c.query("select to_regclass('public.payment_disputes') as t")).rows[0].t === null, r1);
+  const m0241 = readFileSync(new URL("../migrations/0241_rotinas_resultado_por_execucao.sql", import.meta.url), "utf8");
+  await g.c.query(m0241);
+  const r2 = await g.c.query(m0242).then(() => null, (e) => e.message);
+  ok("depois da 0241, a 0242 aplica", r2 === null, r2);
+  await g.c.end();
+}
 console.log(`\n${total - bad}/${total} verificações passaram`);
 await su.end(); process.exit(bad ? 1 : 0);

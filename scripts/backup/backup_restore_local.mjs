@@ -30,6 +30,7 @@ await su.query("insert into platform_charges(id,house_id,kind,item_key,amount_ce
 await su.query("insert into platform_ledger_entries(charge_id,house_id,entry_type,amount_cents) select 'b0000000-0000-0000-0000-0000000000d1',$1,(array['receita','taxa_provedor','estorno'])[1+(g%3)],(g*53)%700+50 from generate_series(1,49) g", [H]);
 await su.query("set session_replication_role = origin");
 await su.query("insert into storage.buckets(id,name,public) values ('fotos','fotos',true) on conflict do nothing");
+await su.query("insert into storage.objects(bucket_id,name,owner,metadata) select 'fotos','casa-bk/'||g||'.jpg',$1,jsonb_build_object('size',1000+g,'mimetype','image/jpeg') from generate_series(1,25) g", [OWN]);
 await su.query("insert into vault.secrets(name,secret) values ('cron_secret','valor-sintetico')");
 
 const digest = async (c) => {
@@ -40,6 +41,7 @@ const digest = async (c) => {
   const tables = Object.fromEntries((await q(`select relname, (xpath('/row/c/text()', query_to_xml('select count(*) as c from public.'||quote_ident(relname), false, true, '')))[1]::text::int n from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' order by 1`)).map((r) => [r.relname, r.n]));
   return { fp, ledger, pledger, tables,
     users: (await q("select count(*)::int n, md5(string_agg(id::text||coalesce(email,''),'|' order by id)) h from auth.users"))[0],
+    objects: (await q("select count(*)::int n, md5(coalesce(string_agg(bucket_id||name||coalesce(owner::text,'')||metadata::text,'|' order by bucket_id,name),'')) h from storage.objects"))[0],
     buckets: (await q("select md5(string_agg(id||coalesce(public::text,''),'|' order by id)) h from storage.buckets"))[0].h,
     cron: (await q("select md5(string_agg(coalesce(jobname,'')||schedule||command,'|' order by jobname)) h, count(*)::int n from cron.job"))[0],
     grants: (await q("select md5(string_agg(grantee||table_name||privilege_type,'|' order by grantee,table_name,privilege_type)) h from information_schema.role_table_grants where table_schema='public'"))[0].h,
@@ -88,6 +90,7 @@ ok("contagem de linhas idêntica em TODAS as tabelas", JSON.stringify(depois.tab
 ok("livro-razão da casa: 57 linhas e checksum idênticos (nenhuma linha reescrita)", depois.ledger.n === 57 && depois.ledger.h === antes.ledger.h);
 ok("livro-razão da plataforma: 49 linhas e checksum idênticos", depois.pledger.n === 49 && depois.pledger.h === antes.pledger.h);
 ok("Auth: usuários restaurados", depois.users.n === antes.users.n && depois.users.h === antes.users.h);
+ok("Storage: 25 objetos (linhas reais de storage.objects) restaurados com nome, dono e metadados idênticos", antes.objects.n === 25 && depois.objects.n === 25 && depois.objects.h === antes.objects.h);
 ok("Storage: buckets e políticas de armazenamento idênticos", depois.buckets === antes.buckets && depois.policies === antes.policies);
 ok("rotinas (pg_cron) restauradas com agenda e comando", depois.cron.n === antes.cron.n && depois.cron.h === antes.cron.h);
 ok("gatilhos idênticos", depois.triggers === antes.triggers);

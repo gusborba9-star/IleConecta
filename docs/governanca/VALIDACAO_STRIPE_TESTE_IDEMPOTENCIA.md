@@ -51,3 +51,9 @@ Alternativa local: `STRIPE_TEST_SECRET=sk_test_… node scripts/stripe/validar_c
 - Cenário F com o Stripe real pode devolver "chave em uso" (409) a uma das duas chamadas simultâneas: o código trata como resposta desconhecida e a rodada de fechamento conclui; o que se afirma é **1 PaymentIntent e 1 baixa**.
 - Efeito colateral limitado à conta de teste: sem dinheiro real, sem custo.
 - Este teste **não substitui** a cobrança real mínima antes de ativar `payments_enabled`.
+
+## 8. Quando executar (definido em 23/12/2026) — V1, não confundir com a homologação Connect (H2)
+- Este validador (**V1**) prova a cobrança automática da PLATAFORMA (cartão salvo da casa, `platform-billing`). Ele importa `platform-billing/core.js`, `stripeAdapter.js`, `provider.js` e `logic.js`, que **a #425 alterou**; como o workflow só roda a partir da `main`, **V1 só vale depois do merge da #425** (antes disso testaria o código antigo) e deve ficar **verde antes de aplicar 0234/0235 e de publicar `platform-billing`**.
+- A homologação dos webhooks Connect (estorno, comissão, contestação, conciliação) é **H2**, outro conjunto, **somente depois da 0242 e de `payments` publicada** (`HOMOLOGACAO_API_REAL_LOCAL.md`).
+- Estado: **V1 não executado**. Autoteste local (sem rede) do código integrado: 20/20.
+- **Sequência canônica (igual nos 4 documentos):** P0 merge #424 → P1 merge #425 → P2 preparação (export, fontes salvas, segredo `edge_base_url`) → P3 validador Stripe TEST da cobrança automática (V1) → P4 migrations 0231+0232 → P5 migrations 0238+0239+0240 → P6 migrations 0234+0235 → P7 funções `purge-files`, `account-recovery`, `support-admin`, `video`, `platform-billing` → P8 JANELA ÚNICA sem espera de rotina: migration 0241 → publicar `payments` → migration 0242 → P9 homologação Stripe TEST Connect (H2) → P10 segundo fator (MFA) → P11 migrations 0236+0237.

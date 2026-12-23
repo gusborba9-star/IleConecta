@@ -9,4 +9,7 @@ drop trigger if exists trg_ledger_imutavel_linha on public.ledger_entries;
 drop trigger if exists trg_ledger_imutavel_truncate on public.ledger_entries;
 drop trigger if exists trg_platform_ledger_imutavel_truncate on public.platform_ledger_entries;
 drop function if exists public.ledger_imutavel();
--- colunas de referência ficam (aditivas e nulas); grants anteriores: anon select, authenticated all (ledger_entries) — restaurar só se necessário.
+-- colunas de referência ficam (aditivas, com o modo 'desconhecido' no histórico; nenhuma linha é tocada).
+-- Permissões: devolve as de ANTES da 0238 (o schema volta idêntico ao anterior; a imutabilidade só existe com a 0238 aplicada).
+grant select on public.ledger_entries to anon;
+grant insert, update, delete on public.ledger_entries to authenticated;
