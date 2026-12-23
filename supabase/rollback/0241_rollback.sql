@@ -1,6 +1,14 @@
 -- Reverte a 0241: devolve cron_edge_reconcile/cron_call_edge/admin_cron_edge_status (0234), admin_run_routine (0157) e health_cron (0233) às definições anteriores.
 -- O histórico de execuções (cron_edge_runs) NÃO é apagado: a tabela é arquivada (renomeada) e a reaplicação a devolve. Não toca em dados de produto.
 
+-- Ordem de reversão: a rotina diária da 0242 usa endereço RELATIVO, que só a cron_call_edge da 0241 resolve. Com a 0242 ainda ativa, reverter a 0241 quebraria essa rotina:
+-- recusa antes de alterar qualquer coisa (reverta a 0242 primeiro).
+do $$ begin
+  if exists (select 1 from public.cron_edge_calls where enabled and url like '/%') then
+    raise exception 'reverta a 0242 antes da 0241: há rotina ativa com endereço relativo (resolvido só pela 0241)';
+  end if;
+end $$;
+
 create or replace function public.cron_edge_reconcile() returns int
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare

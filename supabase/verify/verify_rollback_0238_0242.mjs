@@ -45,6 +45,7 @@ const fnDefs = async () => (await q("select md5(string_agg(pg_get_functiondef(p.
 const defsNew = await fnDefs();
 
 // ---- reversão (ordem inversa) ----
+{ const early = await q(rd("rollback/0241_rollback.sql")); ok("reverter a 0241 com a 0242 ainda ativa é RECUSADO (nada alterado)", /reverta a 0242 antes/.test(early.err ?? "") && (await fnDefs()) === defsNew, early.err); }
 for (const m of ["0242", "0241", "0240", "0239", "0238"]) { const r = await q(rd(`rollback/${m}_rollback.sql`)); ok(`rollback ${m} aplica sem erro`, !r.err, r.err); }
 ok("reversão devolve as funções administrativas/rotinas às definições anteriores", (await fnDefs()) !== defsNew);
 const ARQ = { divergencias: "ledger_divergencias_arquivo_0238", recuperacao: "mfa_recovery_requests_arquivo_0240", chave: "mfa_enforcement_arquivo_0240", execucoes: "cron_edge_runs_arquivo_0241", disputas: "payment_disputes_arquivo_0242", cursor: "payment_reconcile_state_arquivo_0242" };

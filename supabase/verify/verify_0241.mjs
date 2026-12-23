@@ -138,6 +138,7 @@ ok("endereço RELATIVO (0242) é montado sobre a base do projeto da homologaçã
 await freeIso(); nIso = await reqsIso(); await su.query("update vault.secrets set secret='http://localhost:54321' where name='edge_base_url'"); await su.query("select cron_call_edge('rel-test')");
 ok("base fora do formato https://<projeto>.supabase.co é recusada", (await reqsIso()) === nIso && (await lastRunIso()).outcome === "erro_envio");
 await su.query("delete from vault.secrets where name='edge_base_url'"); await su.query("insert into vault.secrets(name,secret) values ('edge_base_url','https://filsjhnfrpnqukedlkhf.supabase.co')");
+await su.query("update cron_edge_calls set enabled=false where job='rel-test'"); // a reversão exige que nenhuma rotina de endereço relativo esteja ativa (ordem: 0242 antes da 0241)
 const e3 = await err(su.query(ROLL)); const e4 = await err(su.query(ROLL));
 ok("reversão aplica e repete sem erro", e3 === null && e4 === null, e3 ?? e4);
 ok("após reverter: tabela some e cron_call_edge volta ao comportamento da 0234", (await q("select to_regclass('public.cron_edge_runs') t"))[0].t === null && (await q("select count(*)::int n from pg_proc where proname='cron_run_finish'"))[0].n === 0 && !/cron_edge_runs/.test((await q("select prosrc from pg_proc where proname='cron_call_edge'"))[0].prosrc));
