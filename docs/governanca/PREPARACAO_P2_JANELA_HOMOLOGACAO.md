@@ -19,13 +19,21 @@
 2. Plano §6.3 listava P0/P1 como pendentes → marcado como concluído, sem tocar o texto da sequência canônica (o teste `plano-promocao-sequencia` continua exigindo as 5 cópias idênticas).
 3. Roadmap parava na linha 174 como "branch" → linha 175 registra a integração e esta preparação.
 4. A descrição "181 previews antigos" não bate com a API de hoje (ver §4): o número foi substituído pelo inventário versionado.
-5. **Achado novo (introduzido pela #425, já na `main`):** as dependências do backup (`scripts/backup`) têm 26 vulnerabilidades, 18 críticas (§2.2). Correção recomendada abaixo; o workflow do backup está **desligado** (`vars.BACKUP_ATIVO`), então não houve exposição.
+5. **Inventário Vercel corrigido nesta revisão:** a primeira versão usou uma leitura da API cujo texto veio truncado pela ferramenta (campos `id`/`target` cortados) e subcontou. Refeito com páginas menores, sem truncamento: **188 deployments, 129 previews, 104 anteriores à #413** (antes: 178/122/98). O CSV passou a ter a coluna explícita `proposta_exclusao` (§4).
+6. **Achado novo (introduzido pela #425, já na `main`):** as dependências do backup (`scripts/backup`) têm 26 vulnerabilidades, 18 críticas (§2.2). Correção recomendada abaixo; o workflow do backup está **desligado** (`vars.BACKUP_ATIVO`), então não houve exposição.
 
 ## 2. Auditoria de dependências (somente leitura; lockfiles e dependências **não** foram alterados)
 Método: `npm audit` em `main`; correções **experimentadas em cópias descartáveis** (`/tmp`) com lint, `tsc`, build de produção e a suíte completa.
 
-### 2.1 App web (raiz) — 12 achados (2 críticos, 10 moderados), **todos em ferramentas de desenvolvimento**
-`npm audit --omit=dev` = **0 vulnerabilidades**: nada do que roda no navegador do usuário ou na produção está afetado. O `npm ci` da Vercel instala as dependências de desenvolvimento, por isso o aviso aparece no build.
+### 2.0 Como ler o risco (três camadas distintas; "0 em `--omit=dev`" **não** significa ausência de risco)
+| Camada | O que cobre | Situação em 23/12 |
+|---|---|---|
+| **Desenvolvimento** (máquina de quem programa) | `npm run dev`, eslint, editor | Vite 5.4.21 crítico (servidor de desenvolvimento exposto, agravado por `server.host: "::"`); cross-spawn só no Windows. Risco **real para quem roda `dev` em rede aberta** |
+| **CI/build** (GitHub Actions e build da Vercel; `npm ci` instala as dependências de desenvolvimento) | `vite build`, eslint, tsc, postcss/tailwind rodam **com** as variáveis do build; um pacote malicioso ou comprometido executaria ali | Os 12 achados são vulnerabilidades **conhecidas** que exigem entrada controlada pelo atacante (ex.: CSS do próprio projeto) — **exploração improvável** aqui; mas o risco **de cadeia de suprimentos** (pacote comprometido) existe para qualquer dependência de build e não aparece em `npm audit`. Mitigações já presentes: `npm ci` com lockfile, `--ignore-scripts` no backup, `permissions: contents: read` |
+| **Runtime** (navegador do usuário; funções Edge) | dependências de produção do app; imports `npm:`/`https:` das funções | `npm audit --omit=dev` = 0 **advisories conhecidos hoje**. É uma afirmação sobre a base de advisories do npm, **não** garantia: não cobre as funções Edge (resolvidas na publicação), serviços de terceiros (Supabase, Vercel, Stripe, LiveKit) nem vulnerabilidades ainda não publicadas |
+Além disso: existe um **`bun.lock` obsoleto** (set/2026; vite 5.4.19, cross-spawn 7.0.6) ao lado do `package-lock.json`. A Vercel usa `installCommand: "npm ci"`, então ele **não** entra no build, mas é um segundo inventário desatualizado que ferramentas e quem usa bun leriam. Recomendação (na PR de dependências): remover o `bun.lock` ou mantê-lo sincronizado — decisão sua.
+
+### 2.1 App web (raiz) — 12 achados (2 críticos, 10 moderados), todos em ferramentas de desenvolvimento/build (ver 2.0)
 
 | Pacote (instalado) | Direta? | Severidade | Advisory | Exploração real no projeto | Correção |
 |---|---|---|---|---|---|
@@ -41,15 +49,16 @@ Método: `npm audit` em `main`; correções **experimentadas em cópias descart�
 
 **Não recomendado agora:** `npm audit fix --force` (levaria ao vite 8, salto de 3 majors, e rebaixa o `@tailwindcss/typography`). Vite 6.4.6 é a menor mudança que zera os achados.
 
-**Risco de breaking change (vite 5 → 6):** baixo a moderado — vite 6 muda o Node mínimo (≥18; o projeto usa 22), a API de ambiente e o `resolve.conditions`; o projeto tem `vite.config.ts` com plugins próprios e a guarda de ambiente (`envGuardCore`/branqueamento de `VITE_SUPABASE_*`). **Validação obrigatória na PR de atualização:** (a) os três builds `VERCEL_ENV=preview|production|development` com a contagem de ocorrências da URL/chave (esperado 0/0, 1/1, 0/0); (b) `npm test`, `tsc`, `eslint`; (c) os 4 grupos de testes de interface do GitHub; (d) `vite preview` abrindo o app; (e) conferir o deployment de preview da própria PR. Sugestão de lote: **uma PR só** de dependências, separada de qualquer migration, **antes** do P7 para não misturar causas.
+**Risco de breaking change (vite 5 → 6):** baixo a moderado — vite 6 muda o Node mínimo (≥18; o projeto usa 22), a API de ambiente e o `resolve.conditions`; o projeto tem `vite.config.ts` com plugins próprios e a guarda de ambiente (`envGuardCore`/branqueamento de `VITE_SUPABASE_*`). **Validação obrigatória na PR de atualização:** (a) os três builds `VERCEL_ENV=preview|production|development` com a contagem de ocorrências da URL/chave (esperado 0/0, 1/1, 0/0); (b) `npm test`, `tsc`, `eslint`; (c) os 4 grupos de testes de interface do GitHub; (d) `vite preview` abrindo o app; (e) conferir o deployment de preview da própria PR. Sugestão de lote: **uma PR só** de dependências (app **e** backup, incluindo `bun.lock` e o teste do selector parser), separada de qualquer migration, **antes** do P7 para não misturar causas.
 **Medida imediata sem mexer em dependências:** não rodar `npm run dev` em rede aberta (ou trocar `server.host` para `localhost`), já que a crítica do vite só vale com o servidor de desenvolvimento ligado.
 
 ### 2.2 Dependências do backup (`scripts/backup`, introduzidas pela #425) — 26 achados (18 críticos, 3 altos)
 | Origem | Detalhe | Caminho de produção? | Correção |
 |---|---|---|---|
-| `@aws-sdk/client-s3 3.700.0` + 16 pacotes `@aws-sdk/*` | 17 críticos (cadeia do SDK) e `fast-xml-parser` crítico (≤5.12.0) usado para ler respostas XML do S3 | **sim** — é o cliente que o backup usa (dentro do workflow desligado) | **`@aws-sdk/client-s3@latest` (3.1197.0)**: zera todos os críticos do caminho de execução |
+| `@aws-sdk/client-s3 3.700.0` + 16 pacotes `@aws-sdk/*` | 17 críticos (cadeia do SDK) e `fast-xml-parser` crítico (≤5.12.0) usado para ler respostas XML do S3 | **sim** — é o cliente que o backup usa (dentro do workflow desligado) | **`@aws-sdk/client-s3` **fixado em `3.1197.0` (versão exata, sem `^`, sem `latest`)**: zera todos os críticos do caminho de execução |
 | `s3rver 3.7.1` (+ busboy, dicer, koa, fast-xml-parser 3.x) | 3 altas, 1 baixa, 1 moderada | **não** — emulador S3 **só dos testes locais** (escuta em `127.0.0.1`, portas 47801–47803) | manter como devDependency; **`npm ci --omit=dev` no workflow** para nunca instalá-lo no job que tem os segredos; o npm sugere "rebaixar" para 2.2.9, o que não deve ser feito |
-**Experimento:** com o SDK 3.1197.0, `npm audit` cai para 5 achados, **todos no s3rver (test-only)**, e `verify_storage_bytes` segue **24/24**. **Ajuste necessário no workflow:** `npm ci --prefix scripts/backup --omit=dev --ignore-scripts` (e o teste `backup-horario` que hoje exige a linha sem `--omit=dev`).
+**Versão recomendada, exata:** `"@aws-sdk/client-s3": "3.1197.0"` em `scripts/backup/package.json`, com o `package-lock.json` regenerado (integridade `sha512-xnWa0OaopKKAb…` registrada na cópia de teste) e o `npm ci` do workflow garantindo a mesma árvore. Referência móvel (`latest`, `^`) **não** deve ser usada: o `latest` mudou hoje (versão publicada em 23/12) e uma atualização silenciosa alteraria o caminho que toca nos segredos do backup.
+**Compatibilidade e validação (cópia descartável, repositório intacto):** engine do pacote `node >=20` (workflow usa Node 22); `verify_storage_bytes` **24/24** (cópia, incremental, append-only, versões, corrupção, restauração, metadados × bytes, CLI de ponta a ponta); autoteste do `backup_horario` **9/9**; `npm audit --omit=dev` em `scripts/backup` = **0**; completo = 5 achados, todos do `s3rver` (emulador só dos testes, `127.0.0.1`). **Nunca** aplicar o "fix" sugerido pelo npm para o s3rver (rebaixar para 2.2.9). **Ajuste necessário no workflow** (na PR de dependências): `npm ci --prefix scripts/backup --omit=dev --ignore-scripts`, e o teste `backup-horario` que hoje exige a linha sem `--omit=dev`. **Não validado:** o SDK novo contra o Supabase Storage/destino reais (continua dependendo das credenciais).
 
 ### 2.3 Funções Edge
 Importam de `npm:`/`https://`/`jsr:` com versões resolvidas na publicação; **não entram no `npm audit`**. Item de verificação do P7: conferir, no log de cada publicação, as versões resolvidas (`@supabase/supabase-js`, `stripe`) contra o último advisory publicado. Não há evidência de vulnerabilidade aberta; é um ponto de leitura, não um achado.
@@ -57,12 +66,12 @@ Importam de `npm:`/`https://`/`jsr:` com versões resolvidas na publicação; **
 ## 3. Preparação operacional P2
 
 ### 3.1 Inventário do hospedado (linha de base da janela)
-Supabase `filsjhnfrpnqukedlkhf` (Free, PG17, us-east-1): 77 migrations (última 0230); 38 rotinas ativas; ledger 57 / ledger da plataforma 49 linhas; 9 pagamentos confirmados/estornados; 22 `stripe_events` (28/10–15/11), 0 pendentes; segredo `edge_base_url` **ausente**; funções conforme §1. Pendentes: **0231, 0232, 0233 (decisão), 0234, 0235, 0236, 0237, 0238, 0239, 0240, 0241, 0242**. Os pré/pós-checks do P8 (`supabase/ops/p8_precheck.sql`, `p8_poscheck.sql`) e a conferência H2 (`h2_conferencia.sql`) só leem.
+Supabase `filsjhnfrpnqukedlkhf` (Free, PG17, us-east-1): 77 migrations (última 0230); 38 rotinas ativas; ledger 57 / ledger da plataforma 49 linhas; 9 pagamentos confirmados/estornados; 22 `stripe_events` (28/10–15/11), 0 pendentes; segredo `edge_base_url` **ausente**; funções conforme §1. Pendentes para aplicar: **0231, 0232, 0234, 0235, 0236, 0237, 0238, 0239, 0240, 0241, 0242**. **0233: não aplicar (substituída pela 0241; ver §3.2a).** Os pré/pós-checks do P8 (`supabase/ops/p8_precheck.sql`, `p8_poscheck.sql`) e a conferência H2 (`h2_conferencia.sql`) só leem.
 
 ### 3.2 Dependências entre migrations, funções e webhooks
 | Item | Depende de | Observação |
 |---|---|---|
-| 0231, 0232, 0233, 0235(*), 0236, 0237, 0238, 0239, 0240 | independentes entre si | (*) 0235 reescreve rotinas que a 0234 criou: **0234 antes da 0235** |
+| 0231, 0232, 0235(*), 0236, 0237, 0238, 0239, 0240 | independentes entre si | (*) 0235 reescreve rotinas que a 0234 criou: **0234 antes da 0235** |
 | 0241 | 0234 | cria o isolamento de endereço; exige o segredo `edge_base_url` (formato `^https://[a-z0-9]{10,40}\.supabase\.co$`) **antes de qualquer rotina por URL relativa** |
 | 0242 | 0234, 0238, 0241 | recusa aplicar sem a 0241; grava só URL relativa `/functions/v1/payments` |
 | `platform-billing` (publicar) | 0234+0235 aplicadas e V1 verde | V1 importa os mesmos módulos que serão publicados |
@@ -71,6 +80,16 @@ Supabase `filsjhnfrpnqukedlkhf` (Free, PG17, us-east-1): 77 migrations (última 
 | Endpoints de webhook Stripe | `payments` novo publicado | só então ampliar os eventos e pôr os segredos na lista; nunca antes |
 | MFA ligar (`mfa_enforcement`) | 0240 + primeiro TOTP real | ligar antes disso tranca o dono fora das ações de dinheiro/administração |
 
+### 3.2a Destino da migration 0233: **SUBSTITUÍDA pela 0241 — não aplicar**
+- **O que a 0233 faz:** só redefine `health_cron()` (lê o histórico do `pg_cron` uma vez, só as últimas 24 h) — 34 linhas, nenhum outro objeto, nada apagado.
+- **Por que não aplicar:** a **0241 redefine a mesma função** com o mesmo desenho (uma varredura de 24 h, histórico completo só para rotinas sem execução recente) **e** soma o resultado real das rotinas de borda. Aplicar a 0233 antes da 0241 não tem efeito duradouro; **aplicá-la depois da 0241 seria uma regressão** (sobrescreveria a função com a versão sem os resultados de borda).
+- **Prova local (23/12):** banco com 0001–0232, **sem** a 0233, aplicando 0234, 0235, 0238–0242: **todas aplicam sem erro**; `health_cron()` executa e passa a ler só 24 h numa varredura. Nenhuma migration posterior referencia a 0233; a 0234 e a 0242 não dependem dela.
+- **Efeito de adiar:** entre o P4 e o P8 a Saúde continua com o custo de hoje (~1,8 s por chamada, a cada 10 min), sem dano; o ganho chega com a 0241.
+- **Ligação com a retenção do histórico do cron: não existe.** A 0233 não apaga nada; a retenção é a proposta separada `PROPOSTA_RETENCAO_HISTORICO_CRON.md` (ADIADA). **Sua decisão sobre retenção não bloqueia mais nada do P2–P11.**
+- **Consequências a registrar:** (a) a lista de migrations do hospedado terá uma lacuna (0233) — intencional; (b) `0241_rollback.sql` devolve `health_cron()` à definição da 0233 (mais leve que a original, funcional mesmo sem a 0233 aplicada); (c) **nunca** rodar `0233_rollback.sql` com a 0241 ativa (voltaria à versão da 0157 e perderia os sinais de borda); (d) o arquivo 0233 permanece no repositório por histórico e pelos testes de cadeia.
+- **Alternativa (não recomendada):** aplicar a 0233 isoladamente já no P4 só para antecipar o ganho de desempenho — viável e reversível, mas exige a atenção do item (c) e não traz benefício além do intervalo P4→P8.
+- Documentos que ainda diziam "0233 depende da retenção" foram corrigidos (plano §6.3 P6, G3, tabela; painel).
+
 ### 3.3 Sequência exata e critérios (resumo operacional; o detalhe por linha está no plano §6.3)
 | Etapa | Ação (somente com autorização) | Aprova se (objetivo) | Interrompe se |
 |---|---|---|---|
@@ -78,7 +97,7 @@ Supabase `filsjhnfrpnqukedlkhf` (Free, PG17, us-east-1): 77 migrations (última 
 | **P3** (V1) | rodar o validador Stripe TEST da cobrança automática, a partir da `main` | 20/20 e "conta em modo TESTE confirmada" | qualquer FAIL ou conta que não seja TESTE |
 | **P4** | 0231 → 0232 | impressão digital do banco = repositório até 0232 | diferença além das 2 funções |
 | **P5** | 0238 → 0239 → 0240 (uma por vez) | 57/49 linhas dos livros com checksum idêntico e `mode='desconhecido'`; UPDATE/DELETE/TRUNCATE nos livros recusados; `mfa_enforcement` desligada | contagem ou checksum mudou |
-| **P6** | 0234 → 0235 | `comparar_cron` das 38 rotinas igual; `admin_cron_edge_status()` com 6 rotinas | nome/agenda diferente |
+| **P6** | 0234 → 0235 (a 0233 **não** entra) | `comparar_cron` das 38 rotinas igual; `admin_cron_edge_status()` com 6 rotinas | nome/agenda diferente |
 | **P7** | publicar `purge-files` → `account-recovery` → `support-admin` → `video` → `platform-billing` | `comparar.mjs` igual ao repositório; 401/403 sem segredo; 0 anomalia nova em 1 rodada | 5xx novo ou anomalia |
 | **P8** (janela única) | pré-check → 0241 → 0242 → publicar `payments` → pós-check | todas as linhas do pós-check `ok = true`; nenhum `erro_envio` | qualquer linha falha: reverter na ordem inversa |
 | **P9** (H2) | ver §5 | tabela de cenários completa + `h2_conferencia.sql` todo `ok` | lançamento sem `txn_`, duplicado ou de outro modo |
@@ -107,6 +126,23 @@ Entre P4 e P8: pelo menos 1 h de rotinas sem anomalia (`cron_edge_anomalies` sem
 ### 3.6 Critérios de interrupção imediata e recuperação
 Interromper e **não avançar** ao primeiro de: `cron_edge_anomalies` com linha nova; `ledger_divergencias` nova não prevista; 5xx novo em função recém-publicada; `erro_envio` em rotina; contagem/checksum dos livros diferente da linha de base; `stripe_events` com `processed_at` nulo por mais de uma rodada; qualquer evento `livemode=true` aparecendo; login/painel do site com erro novo no console. **Recuperação:** reverter só a etapa corrente (§3.5), reconferir a linha de base (`p8_precheck`), registrar o motivo antes de tentar de novo, e só repetir com condição alterada.
 
+### 3.6a Conferência de consistência da sequência P2–P11 (sem dependência contraditória)
+| Verificação | Resultado |
+|---|---|
+| 0234 antes da 0235 (0235 reescreve rotinas criadas pela 0234) | P6 aplica 0234 → 0235 na mesma janela; reversão inversa (0235 → 0234) |
+| 0241 exige 0234 | 0234 é P6, 0241 é P8 ✓ |
+| 0242 exige 0234, 0238 e 0241 (recusa sem a 0241; `verify_0242`) | 0238 é P5, 0234 é P6, 0241 vem imediatamente antes da 0242 no P8 ✓ |
+| `payments` novo exige 0242 (senão 500 em aviso de estorno) | publicação **depois** da 0242 no P8 ✓; `payments` v37 hospedado com 0241+0242 é compatível (10/10) ✓ |
+| Funções novas × banco antigo (P7 antes do P8) | `cron_run_finish` só roda com `run_id` (existe só após a 0241): sem a 0241 não é chamada ✓; `mfa_enforced` (0240, P5) e `ledger_divergence_record` (0239, P5) já existem quando as funções que as usam sobem ✓; nenhuma migration exige função nova ✓ |
+| `account-recovery` e `platform-billing` abaixo do desenho sem a 0235 | sobem no P7, depois da 0235 (P6) ✓ |
+| V1 antes de 0234/0235 e de publicar `platform-billing` | P3 ✓ (V1 importa o código da `main`, que é o que será publicado) |
+| 0241 com função antiga | só marca execuções como `sem_conclusao` (sem dano) ✓ — e as funções já são as novas (P7) |
+| `edge_base_url` | criado no P2, antes de qualquer rotina por URL relativa (0242, P8); as rotinas da 0234 usam URL por extenso e não dependem dele ✓ |
+| MFA (P10) | só depois da 0240 (P5) e do 1º TOTP ✓ |
+| 0236/0237 (P11) | independentes; ~30 dias de tráfego ✓ |
+| 0233 | removida da sequência (§3.2a) — nenhuma etapa a exige ✓ |
+**Resultado:** sem dependência circular nem contraditória; as únicas ordens estritas são 0234→0235, 0234→0241→0242, 0238→0242 e 0242→publicar `payments`. O teste `plano-promocao-sequencia` continua exigindo a mesma sequência nos 5 documentos.
+
 ### 3.7 O que o proprietário precisa fornecer ou conferir (nomes apenas; nunca valores no chat)
 | Onde | Nome | Para quê |
 |---|---|---|
@@ -119,21 +155,23 @@ Interromper e **não avançar** ao primeiro de: `cron_edge_anomalies` com linha 
 | GitHub, ambiente `backup` | variável `BACKUP_ATIVO`; secrets `BACKUP_DB_URL`, `BACKUP_AGE_RECIPIENT`, `BACKUP_S3_ENDPOINT/ACCESS_KEY_ID/SECRET_ACCESS_KEY/REGION`, `BACKUP_DEST_ENDPOINT/ACCESS_KEY_ID/SECRET_ACCESS_KEY/REGION`, `BACKUP_RCLONE_REMOTE` (e `BACKUP_DEST_TYPE/PROVIDER` se usar o rclone) | backup horário (desligado) |
 | Stripe (Dashboard) | ampliar os eventos dos endpoints (listas exatas no plano §6.4); remover/manter o endpoint sandbox duplicado | P9 |
 | Vercel | token com escopo do projeto (`VERCEL_TOKEN`) e as ações do §4 | isolamento |
-| Decisões suas | retenção do histórico do cron (0233); Termos/parecer; preços; cobrança real mínima antes de `payments_enabled`; plano Pro/PITR | lançamento |
+| Decisões suas | retenção do histórico do cron (**proposta separada e adiada; não bloqueia o P2–P11**); Termos/parecer; preços; cobrança real mínima antes de `payments_enabled`; plano Pro/PITR | lançamento |
 
 ## 4. Vercel e previews — inventário de 23/12/2026
 Arquivo: `inventario_deployments_2026-12-23.csv` (id, alvo, data, estado, SHA, anterior à #413, aliases; sem valores secretos).
 | Classe | Quantidade | Observação |
 |---|---|---|
-| Deployments listados (únicos) | **178** | a API lista de 28/10 a hoje |
-| Produção (alvo production) | 56 | **1 atual** (`dpl_ErPV…`, 4 aliases: os 2 domínios próprios, `ile-conecta.vercel.app` e o alias do time); 55 anteriores sem alias de domínio |
-| Previews | **122** | 98 criados **antes** da #413 (18/12 12:38 UTC; podem conter URL e chave de produção no pacote), 24 depois (build com a guarda) |
-| Previews antigos com alias ativo | 52 | aliases `…-git-<branch>-…vercel.app` |
-| Aliases no projeto | **424** | 69 apontam a deployments da lista; **355 apontam a deployments que a API não lista mais** (órfãos: respondem erro; sem uso) |
+| Deployments listados (únicos) | **188** | a API lista de 28/10 a hoje (leitura em páginas de 40, sem truncamento) |
+| Produção (alvo production) | 59 | **1 atual** (`dpl_ErPV…`, 4 aliases: os 2 domínios próprios, `ile-conecta.vercel.app` e o alias do time); 58 anteriores (46 deles também criados antes da #413 — **por isso a coluna `anterior_a_413` sozinha NÃO serve de filtro de exclusão**) |
+| Previews | **129** | **104** criados **antes** da #413 (18/12 12:38 UTC; podem conter URL e chave de produção no pacote), 25 depois (build com a guarda) |
+| Previews antigos com alias ativo | 55 de 104 | aliases `…-git-<branch>-…vercel.app` |
+| Aliases no projeto | **424** | 72 apontam a deployments da lista; **352 apontam a deployments que a API não lista mais** (órfãos: respondem erro; sem uso) |
 | Alias com *protection bypass* | 1 | existe um segredo de bypass de proteção em um alias antigo (valor não lido); deve ser revogado antes de ativar a proteção, pois contorna-a |
-**Sobre os "181":** a contagem de hoje é 122 previews (+56 de produção). Não consigo reconciliar o 181 anterior (o CSV original não foi versionado); pode ter incluído deployments já removidos pela retenção da Vercel ou os de produção antigos. O inventário acima passa a ser a referência.
+**Sobre os "181":** a contagem de hoje é 129 previews (+59 de produção = 188). Não consigo reconciliar o 181 anterior (o CSV original não foi versionado); pode ter incluído deployments já removidos pela retenção da Vercel ou os de produção antigos. O inventário acima passa a ser a referência.
 
-**Sequência segura (nada executado; cada passo com autorização):** (0) `isolamento.mjs verificar` (leitura) · (1) revogar o bypass do alias antigo · (2) restringir `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` ao alvo production (`aplicar --passo=1`, com snapshot) · (3) ativar Vercel Authentication *Standard Protection* (`aplicar --passo=2`) e **provar em UM preview antigo** que pede login (se alcançar os antigos, parar aqui) · (4) só se não alcançar: excluir em lotes de 20 os **98 anteriores à #413** (nunca `dpl_ErPV…`, nunca deployments com alias de domínio, nunca os 24 recentes) conferindo produção READY a cada lote · (5) limpar aliases órfãos. Riscos, reversão e o que não tem volta: `ISOLAMENTO_VERCEL_E_PREVIEWS.md`.
+**Garantias da lista de exclusão (verificadas ao gerar o CSV, com falha automática se violadas):** `proposta_exclusao = 1` exige `alvo = preview` **e** criado antes da #413 **e** sem alias de domínio **e** diferente do deployment atual; resultado: **104 linhas, 0 de produção, 0 com alias de domínio, 0 atual**; os 59 deployments de produção (incl. o atual `dpl_ErPV…`) e os 25 previews recentes têm `proposta_exclusao = 0`. Antes de qualquer exclusão real o script/procedimento deve **reler a API** e recusar um id que, no momento, seja produção ou tenha alias de domínio (a lista pode envelhecer).
+
+**Sequência segura (nada executado; cada passo com autorização):** (0) `isolamento.mjs verificar` (leitura) · (1) revogar o bypass do alias antigo · (2) restringir `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` ao alvo production (`aplicar --passo=1`, com snapshot) · (3) ativar Vercel Authentication *Standard Protection* (`aplicar --passo=2`) e **provar em UM preview antigo** que pede login (se alcançar os antigos, parar aqui) · (4) só se não alcançar: excluir em lotes de 20 **somente as linhas com `proposta_exclusao = 1`** (os **104 previews anteriores à #413, identificados um a um no CSV**) conferindo produção READY a cada lote · (5) limpar aliases órfãos. Riscos, reversão e o que não tem volta: `ISOLAMENTO_VERCEL_E_PREVIEWS.md`.
 
 ## 5. Homologação e pagamentos — V1 × H2 (distintas; **nenhuma executada**)
 | | **V1** — cobrança automática da PLATAFORMA (`platform-billing`, conta da plataforma) | **H2** — Connect (`payments`, conta conectada) |
