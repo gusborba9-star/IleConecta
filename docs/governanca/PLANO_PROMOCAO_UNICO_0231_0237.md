@@ -114,6 +114,8 @@ Aplicar/publicar; planos pagos (backup gerenciado, fim da pausa); pagamentos rea
 | Se falhar | **não aplicar 0234/0235 nem publicar `platform-billing`**; me avisar (o log não tem o segredo) | desativar `payments-reconcile`, não ligar cobrança, reverter a 0242 se houver lançamento errado |
 Nenhum dos dois substitui a **cobrança real mínima** exigida antes de ligar `payments_enabled`.
 
+**Andamento (23/12/2026, 21:36 UTC): P0 e P1 CONCLUÍDOS** (merges da #424 e da #425; `main` = `66dba2d`, produção no mesmo SHA). Próximo: P2. Preparação consolidada, auditoria de dependências e inventário Vercel: `PREPARACAO_P2_JANELA_HOMOLOGACAO.md`.
+
 ### 6.3 Sequência exata (cada linha: pronto antes → confirmação → PARE/reverta se)
 | # | Etapa | Antes (preparado) | Confirmação objetiva | PARE e reverta se |
 |---|---|---|---|---|

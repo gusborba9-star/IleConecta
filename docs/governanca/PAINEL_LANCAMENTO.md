@@ -60,6 +60,18 @@ Estados: **DC** desenvolvimento concluído · **TL** testes locais aprovados · 
 **Impedimentos reais para o lançamento (todos dependem do proprietário, de serviço externo ou de autorização):** (1) planos pagos; (2) pagamentos reais; (3) teste de vídeo em 3 dispositivos e parecer jurídico; (4) teto de gasto de IA no provedor; (5) autorização das migrations 0231–0237 e das funções, **com export de segurança do proprietário antes**; (6) decisão de retenção do histórico do cron (0233); (7) executar o validador Stripe TESTE com o secret do proprietário; (8) homologação de API/Auth reais fora deste ambiente.
 **Nenhum item acima é trabalho técnico que eu possa concluir sozinho sem alterar o hospedado.**
 
+## Estado de GitHub × Vercel × Supabase — conferido em 23/12/2026 (após a integração das #424 e #425)
+| Camada | Estado | Evidência |
+|---|---|---|
+| GitHub | `main` = `66dba2d` (merge da #425; #424 em `712f3ea`); árvore idêntica à do SHA validado `9339550`, 8 checks verdes; #426 aberta (rascunho, só validação, nunca integrar) | `git`/API de PRs |
+| Vercel | produção `dpl_ErPVFvfikgBiEBNTkqUkuKtUTqrE` READY no SHA `66dba2d`; `ileconecta.com.br/version.json` = `66dba2d…`; 4 aliases de domínio no mesmo deployment | `list_deployments`, leitura do `version.json` |
+| Supabase principal | **intacto**: 77 migrations (última 0230), 12 funções nas versões de 23–25/11; nada de 0231–0242 aplicado | `list_migrations`, `list_edge_functions` (somente leitura) |
+| Sequência | **P0 e P1 concluídos**; próximo: P2. Preparação completa em `PREPARACAO_P2_JANELA_HOMOLOGACAO.md` | — |
+| Dependências | app: 12 achados (2 críticos), **todos de desenvolvimento** (`--omit=dev` = 0); backup: 26 (18 críticos) no SDK da AWS, corrigíveis com `@aws-sdk/client-s3@latest`; **nada alterado** | `PREPARACAO_P2_…` §2 |
+| Vercel (inventário) | 178 deployments: 56 produção (1 atual), 122 previews (98 anteriores à #413); 424 aliases (355 órfãos) | `inventario_deployments_2026-12-23.csv` |
+
+(Seção histórica de 19–20/12, mantida para registro; o estado vigente é o acima.)
+
 ## Situação de GitHub × Vercel × Supabase principal (conferida em 19–20/12/2026, 22:xx)
 Vocabulário: **integrado** = na `main` com CI verde · **deploy** = Vercel READY em produção · **simulado** = teste local ou com fornecedor de mentira · **externo real** = executado contra o serviço de verdade (Stripe TESTE etc.) · **preparado** = versionado, testado e com pacote, não aplicado · **homologado** = executado e conferido em produção.
 | Camada | Estado | Evidência |
