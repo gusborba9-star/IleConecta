@@ -2,7 +2,7 @@
 
 Estado: **preparado, NÃO aplicado**. Aplicação no Supabase hospedado exige autorização específica do proprietário (ordem de 17/12/2026, item 10). Modelo: `PACOTE_PROMOCAO_MODELO.md`.
 
-> **Atualização 19/12/2026 (auditoria de idempotência, ordem do proprietário):** a 0234 só deve ir **junto da 0235** (`supabase/migrations/0235_rotinas_sem_efeito_duplicado.sql`, sha256 `225dc2a608d077d2…` — hash completo conferido na hora da aplicação; reversão `supabase/rollback/0235_rollback.sql`). A auditoria das 6 rotinas achou 2 brechas reais e 1 risco de cobrança em dobro, corrigidos localmente (`AUDITORIA_IDEMPOTENCIA_ROTINAS.md`). Funções a publicar junto (com autorização): `account-recovery`, `platform-billing`, `purge-files`. Prova: `tests/idempotencia-rotinas.test.mjs` 37/37 e `verify_idempotencia_rotinas.mjs` 52/52.
+> **Atualização 19/12/2026 (auditoria de idempotência, ordem do proprietário):** a 0234 só deve ir **junto da 0235** (`supabase/migrations/0235_rotinas_sem_efeito_duplicado.sql`, sha256 `1e9ee41d2d66b95e…` (corrigido em 20/12/2026; os hashes vigentes ficam em `PLANO_PROMOCAO_UNICO_0231_0237.md` §1, conferidos por teste) — hash completo conferido na hora da aplicação; reversão `supabase/rollback/0235_rollback.sql`). A auditoria das 6 rotinas achou 2 brechas reais e 1 risco de cobrança em dobro, corrigidos localmente (`AUDITORIA_IDEMPOTENCIA_ROTINAS.md`). Funções a publicar junto (com autorização): `account-recovery`, `platform-billing`, `purge-files`. Prova: `tests/idempotencia-rotinas.test.mjs` 37/37 e `verify_idempotencia_rotinas.mjs` 52/52.
 
 ## 1. Origem
 - Branch/PR: `fase6-conclusao` (SHA final registrado no PR). Linha do Roadmap: 167.
