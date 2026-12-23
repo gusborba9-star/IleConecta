@@ -3,6 +3,8 @@
 // Uso: node supabase/verify/verify_edge_x_banco.mjs   (PG em 127.0.0.1:5544)
 import { freshDb, connect } from "./pgbase.mjs";
 import { createStore } from "../functions/payments/store.js";
+import { createHmac } from "node:crypto";
+import { createStripeAdapter } from "../functions/payments/stripeAdapter.js";
 import { processWebhook, reconcileCharge, reconcileDispute, reconcileRecent } from "../functions/payments/core.js";
 import { classifyEvent } from "../functions/payments/logic.js";
 let bad = 0, total = 0; const ok = (n, c, d = "") => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}${d ? " — " + String(d).slice(0, 240) : ""}`); if (!c) bad++; };
@@ -150,6 +152,25 @@ const dres = await reconcileDispute({ store, adapter, disputeId: "dp_e70001", ac
 ok("disputa nova de cobrança antiga (recuperada pela conciliação, sem aviso): ciclo e movimento gravados uma vez, modo test", dres?.outcome === "registrada" && (await sv("select count(*)::int n from ledger_entries where stripe_object_id='txn_d70001' and mode='test'"))[0].n === 1);
 const dres2 = await reconcileDispute({ store, adapter, disputeId: "dp_e70001", account: "acct_1", log: silent });
 ok("repetir a conciliação da mesma disputa não duplica", (await sv("select count(*)::int n from ledger_entries where stripe_object_id='txn_d70001'"))[0].n === 1 && dres2?.outcome === "registrada");
+
+// ---- 7c) VÁRIOS segredos de webhook (um por endpoint): a assinatura só autentica o remetente; modo, conta e identidade do evento continuam sendo conferidos ----
+await sv("set session_replication_role = replica");
+const P8 = await seedPay("ch_e8"); mkCharge("ch_e8", P8, { amountRefunded: 4000, fee: { id: "fee_e8", amount: 1500, amountRefunded: 600, livemode: false } });
+await sv("set session_replication_role = origin");
+S.refunds.ch_e8 = [RF("re_e80001", "ch_e8", 4000)]; S.fees.fee_e8 = [{ id: "fre_e80001", amount: 600, balance_transaction: "txn_fre_e80001" }];
+const realMulti = createStripeAdapter({ secret: "sk_test_x", webhookSecret: "whsec_principal, whsec_sandbox", log: silent });
+const adMulti = { ...adapter, verifyWebhook: realMulti.verifyWebhook };
+const regMulti = { byId: () => adMulti, forPayment: () => adMulti };
+const assina = (corpo, secret, t = Math.floor(Date.now() / 1000)) => `t=${t},v1=${createHmac("sha256", secret).update(`${t}.${corpo}`).digest("hex")}`;
+const hookSig = (e, secret, t) => { const raw = JSON.stringify(e); return processWebhook({ registry: regMulti, store, providerId: "stripe", rawBody: raw, headers: { "stripe-signature": assina(raw, secret, t) }, log: silent }); };
+const ev8 = (id, o = {}) => ({ id, type: "charge.refunded", livemode: false, account: "acct_1", data: { object: { id: "ch_e8", amount: 10000, metadata: { payment_id: P8 } } }, ...o });
+w = await hookSig(ev8("evt_m_0"), "whsec_desconhecido"); ok("assinatura de segredo FORA da lista: 400 e nada lançado", w.status === 400 && (await nLed(P8)) === 0, JSON.stringify(w).slice(0, 80));
+w = await hookSig(ev8("evt_m_0"), "whsec_sandbox", Math.floor(Date.now() / 1000) - 3600); ok("assinatura correta mas antiga (1 h): 400 (proteção contra replay)", w.status === 400 && (await nLed(P8)) === 0);
+w = await hookSig(ev8("evt_m_1", { livemode: true }), "whsec_sandbox"); ok("segredo válido mas evento LIVE na chave de TESTE: rejeitado por modo, nada lançado", (await nLed(P8)) === 0 && (await divs("modo_incompativel")) >= 2, JSON.stringify(w).slice(0, 80));
+w = await hookSig(ev8("evt_m_2", { account: "acct_outra" }), "whsec_principal"); ok("segredo válido mas conta conectada DIFERENTE da do pagamento: rejeitado com motivo registrado, nada lançado", (await nLed(P8)) === 0 && w.status === 200 && w.body?.rejected === true && (await sv("select error is not null as e from stripe_events where id='evt_m_2'"))[0]?.e === true, JSON.stringify(w).slice(0, 80));
+w = await hookSig(ev8("evt_m_3"), "whsec_sandbox"); ok("segredo do SEGUNDO endpoint (sandbox) com evento íntegro: aceito e lançado uma vez", w.status === 200 && (await nLed(P8)) === 4, JSON.stringify(w).slice(0, 80));
+w = await hookSig(ev8("evt_m_3"), "whsec_principal"); ok("mesmo evento reenviado pelo OUTRO endpoint (outro segredo): duplicado, nada em dobro", w.status === 200 && w.body?.duplicate === true && (await nLed(P8)) === 4);
+w = await hookSig(ev8("evt_m_4"), "whsec_principal"); ok("outro aviso do mesmo estorno, pelo endpoint principal: sem duplicar", (await nLed(P8)) === 4);
 
 // ---- 8) imutabilidade e permissões, vistas pelo papel que o Edge usa ----
 const svc = pool[0];

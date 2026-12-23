@@ -57,7 +57,7 @@ async function executar(env) {
   if (falta.length) { console.log(`::warning::Backup horário NÃO configurado. Falta: ${falta.join(", ")}.`); console.log("NAO_CONFIGURADO"); return 0; }
   const agora = new Date(); const dir = mkdtempSync(join(tmpdir(), "bk-")); const remote = env.BACKUP_RCLONE_REMOTE.replace(/\/+$/, "");
   const rc = (...a) => run("rclone", a, { env });
-  let atrasado = null;
+  let atrasado = null, bytesFalhou = false;
   try {
     // 0) vigia: a cópia anterior está em dia? (o próprio agendamento do GitHub pode atrasar/pular)
     try { const l = JSON.parse(rc("lsjson", "-R", "--files-only", `${remote}/db`) || "[]"); const m = idadeDoMaisNovoMin(l, agora); if (m === null) console.log("primeira execução: nenhuma cópia anterior"); else if (m > ATRASO_MAX_MIN) atrasado = m; }
@@ -70,17 +70,16 @@ async function executar(env) {
     const man = { quando: agora.toISOString(), dump_sha256: sha(dump), dump_bytes: statSync(dump).size, schema_sha256: sha(esq), versao_pg_dump: run("pg_dump", ["--version"]).trim() };
     for (const [arq, pref, ext] of [[dump, "db", "dump.age"], [esq, "schema", "sql.age"]]) { const enc = join(dir, `${pref}.enc`); cifrar(arq, enc, env.BACKUP_AGE_RECIPIENT); rc("copyto", enc, `${remote}/${nomeDoObjeto(pref, agora, ext)}`); }
     writeFileSync(join(dir, "manifest.json"), JSON.stringify(man)); rc("copyto", join(dir, "manifest.json"), `${remote}/${nomeDoObjeto("manifest", agora, "json")}`);
-    // 3) bytes dos arquivos do Storage: copy (só acrescenta/atualiza; nunca apaga no destino)
+    // 3) bytes dos arquivos do Storage (cópia append-only com manifesto e verificação: scripts/backup/storage_bytes.mjs); falha aqui reprova a execução, mas depois do dump
     if (storageConfigurado(env)) {
-      const e = { ...env, RCLONE_CONFIG_SUPA_TYPE: "s3", RCLONE_CONFIG_SUPA_PROVIDER: "Other", RCLONE_CONFIG_SUPA_ENDPOINT: env.BACKUP_S3_ENDPOINT, RCLONE_CONFIG_SUPA_ACCESS_KEY_ID: env.BACKUP_S3_ACCESS_KEY_ID, RCLONE_CONFIG_SUPA_SECRET_ACCESS_KEY: env.BACKUP_S3_SECRET_ACCESS_KEY, RCLONE_CONFIG_SUPA_REGION: env.BACKUP_S3_REGION || "us-east-1" };
-      const buckets = JSON.parse(run("rclone", ["lsjson", "--dirs-only", "SUPA:"], { env: e }) || "[]").map((b) => b.Name);
-      for (const b of buckets) run("rclone", ["copy", `SUPA:${b}`, `${remote}/storage/${b}`, "--transfers", "4", "--checkers", "8"], { env: e });
-      console.log(`bytes do Storage: ${buckets.length} bucket(s) copiado(s) (só acrescenta)`);
+      const r = spawnSync("node", [new URL("./storage_bytes.mjs", import.meta.url).pathname, "backup"], { env, encoding: "utf8", maxBuffer: 1 << 26 });
+      console.log(String(r.stdout ?? "").trim().split("\n").slice(-25).join("\n")); if (r.status !== 0) { console.log(`::error::Cópia dos bytes do Storage falhou (código ${r.status}): ${String(r.stderr ?? "").replace(/postgres(ql)?:\/\/[^\s]+/g, "postgres://***").slice(0, 200)}`); bytesFalhou = true; }
     } else console.log("::warning::Bytes do Storage NÃO copiados: faltam BACKUP_S3_ENDPOINT / BACKUP_S3_ACCESS_KEY_ID / BACKUP_S3_SECRET_ACCESS_KEY (os metadados vão no dump; os arquivos não).");
     // retenção
     for (const pref of ["db", "schema", "manifest"]) { try { for (const p of paraApagar(JSON.parse(rc("lsjson", "-R", "--files-only", `${remote}/${pref}`) || "[]"), agora)) rc("deletefile", `${remote}/${pref}/${p}`); } catch { /* retenção é melhor esforço */ } }
     console.log(`backup concluído ${man.quando}: dump ${man.dump_bytes} bytes, sha256 ${man.dump_sha256.slice(0, 12)}…`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+  if (bytesFalhou) return 1;
   if (atrasado !== null) { console.log(`::error::A cópia anterior tinha ${atrasado} min (limite ${ATRASO_MAX_MIN}): o RPO de 1 h foi violado. Esta execução já refez a cópia.`); return 1; }
   return 0;
 }

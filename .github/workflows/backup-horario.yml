@@ -30,6 +30,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-client-17 age rclone
           echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Dependências da cópia dos bytes do Storage (isoladas do app, versões fixas)
+        run: npm ci --prefix scripts/backup --ignore-scripts
       - name: Autoteste (sem rede e sem segredos)
         run: node scripts/backup/backup_horario.mjs --selftest
       - name: Executar o backup
@@ -40,6 +42,10 @@ jobs:
           RCLONE_CONFIG_DEST_TYPE: ${{ secrets.BACKUP_DEST_TYPE }}
           RCLONE_CONFIG_DEST_PROVIDER: ${{ secrets.BACKUP_DEST_PROVIDER }}
           RCLONE_CONFIG_DEST_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
+          BACKUP_DEST_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
+          BACKUP_DEST_ACCESS_KEY_ID: ${{ secrets.BACKUP_DEST_ACCESS_KEY_ID }}
+          BACKUP_DEST_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_DEST_SECRET_ACCESS_KEY }}
+          BACKUP_DEST_REGION: ${{ secrets.BACKUP_DEST_REGION }}
           RCLONE_CONFIG_DEST_ACCESS_KEY_ID: ${{ secrets.BACKUP_DEST_ACCESS_KEY_ID }}
           RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_DEST_SECRET_ACCESS_KEY }}
           BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}

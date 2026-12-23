@@ -41,3 +41,5 @@ Verificação após cada passo: listar variáveis por target (só nomes e host) 
 
 ## Leitura somente-leitura em 23/12/2026 (Vercel, nenhuma alteração)
 `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (chave publicável, não secreta) continuam com os alvos **production, preview e development** — o passo 1 da contenção NÃO foi aplicado. Os Previews NOVOS continuam protegidos pela guarda de build (#413, `envGuardCore`); os antigos seguem sem proteção. Plano do time: Hobby. A contenção continua dependendo de autorização (passos 1–4 acima); nada além do que não altera configuração hospedada pode ser feito.
+
+**Procedimento técnico completo, evidências de 23/12 e contenção dos 181 previews: `ISOLAMENTO_VERCEL_E_PREVIEWS.md` (script `scripts/vercel/isolamento.mjs`, testado, nada aplicado).**
