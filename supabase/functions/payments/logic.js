@@ -60,11 +60,17 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 /** Confere a assinatura do aviso (HMAC-SHA256) e a janela de 5 minutos. */
 export async function verifyStripeSignature(rawBody, header, secret, nowMs = Date.now(), toleranceSec = 300) {
   const { t, v1 } = parseSignature(header);
-  if (!secret || !t || v1.length === 0) return false;
+  // Vários endpoints (ex.: conta de teste e sandbox) ou uma troca de segredo em curso: STRIPE_WEBHOOK_SECRET aceita uma lista separada por vírgula/espaço.
+  const secrets = String(secret ?? "").split(/[\s,]+/).filter(Boolean).slice(0, 5);
+  if (secrets.length === 0 || !t || v1.length === 0) return false;
   if (Math.abs(nowMs / 1000 - t) > toleranceSec) return false;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const mac = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${rawBody}`)));
-  return v1.some((sig) => sig.length === mac.length && timingSafeEqual(sig, mac));
+  let valid = false;
+  for (const sec of secrets) {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(sec), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const mac = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${rawBody}`)));
+    if (v1.some((sig) => sig.length === mac.length && timingSafeEqual(sig, mac))) valid = true;
+  }
+  return valid;
 }
 
 function timingSafeEqual(a, b) {

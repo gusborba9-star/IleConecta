@@ -17,7 +17,7 @@ test("ordem das dependências reais na sequência", () => {
   assert.ok(at("P3 validador") < at("P6 migrations 0234+0235"), "V1 antes de 0234/0235");
   assert.ok(at("P6 migrations 0234+0235") < at("P8"), "0234 antes da janela");
   assert.ok(at("P5 migrations 0238") < at("P8"), "0238 antes da janela");
-  assert.ok(at("migration 0241") < at("publicar `payments`") && at("publicar `payments`") < at("migration 0242"), "0241 → payments → 0242 consecutivos");
+  assert.ok(at("migration 0241") < at("migration 0242") && at("migration 0242") < at("publicar `payments`"), "0241 → 0242 → payments (código antigo é compatível com o banco novo; o novo exige a 0242)");
   assert.ok(at("P8") < at("P9 homologação Stripe TEST Connect"), "H2 só depois da janela");
 });
 test("0242 recusa aplicar sem a 0241 (dependência declarada no código)", () => {

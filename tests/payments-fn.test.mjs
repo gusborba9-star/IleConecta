@@ -44,6 +44,11 @@ test("assinatura do aviso: válida, adulterada, antiga e sem segredo", async () 
   assert.equal(await verifyStripeSignature(body, `t=${t},v1=${sig}`, secret, now), true);
   assert.equal(await verifyStripeSignature(body + " ", `t=${t},v1=${sig}`, secret, now), false);
   assert.equal(await verifyStripeSignature(body, `t=${t},v1=${sig}`, secret, now + 400_000), false);
+  // vários segredos (um por endpoint) e troca de segredo: qualquer um da lista vale; lista vazia ou segredo errado não
+  assert.equal(await verifyStripeSignature(body, `t=${t},v1=${sig}`, `whsec_outro, ${secret}`, now), true);
+  assert.equal(await verifyStripeSignature(body, `t=${t},v1=${sig}`, "whsec_a,whsec_b", now), false);
+  assert.equal(await verifyStripeSignature(body, `t=${t},v1=${sig}`, " , ", now), false);
+  assert.equal(await verifyStripeSignature(body, `t=${t},v1=${sig}`, "", now), false);
   assert.equal(await verifyStripeSignature(body, `t=${t},v1=${sig}`, "", now), false);
   assert.equal(await verifyStripeSignature(body, "lixo", secret, now), false);
 });

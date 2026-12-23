@@ -1,0 +1,14 @@
+-- P8 — PÓS-CHECK (SOMENTE LEITURA). Rodar até 15 min depois da janela (0241 → 0242 → publicar payments) e de novo 30 min depois.
+-- Todas as linhas precisam de ok = true. Qualquer false = parar e seguir o rollback do PLANO_PROMOCAO §6.3 (P8).
+select 'cron_call_edge resolve o endereço pelo segredo edge_base_url (0241)' as verificacao, position('edge_base_url' in pg_get_functiondef('public.cron_call_edge(text)'::regprocedure)) > 0 as ok, null::text as detalhe
+union all select 'cron_edge_runs existe (0241)', to_regclass('public.cron_edge_runs') is not null, null
+union all select 'payment_disputes e cursor da conciliação existem (0242)', to_regclass('public.payment_disputes') is not null and to_regclass('public.payment_reconcile_state') is not null, null
+union all select 'payments-reconcile ativa e com endereço RELATIVO', exists (select 1 from public.cron_edge_calls where job = 'payments-reconcile' and enabled and url like '/%'), null
+union all select 'payments-reconcile agendada no pg_cron (50 */2 * * *)', exists (select 1 from cron.job where jobname = 'payments-reconcile' and schedule = '50 */2 * * *' and active), null
+union all select 'nenhuma rotina com erro_envio nos últimos 30 min', not exists (select 1 from public.cron_edge_runs where outcome = 'erro_envio' and started_at > now() - interval '30 minutes'), (select count(*)::text from public.cron_edge_runs where outcome = 'erro_envio' and started_at > now() - interval '30 minutes')
+union all select 'nenhuma rotina sem_conclusao nos últimos 30 min, exceto payments em minutos entre 0241 e a publicação (esperado)', not exists (select 1 from public.cron_edge_runs where outcome = 'sem_conclusao' and job not like 'payments%' and started_at > now() - interval '30 minutes'), (select string_agg(distinct job, ',') from public.cron_edge_runs where outcome = 'sem_conclusao' and started_at > now() - interval '30 minutes')
+union all select 'eventos Stripe sem processar = 0', (select count(*) from public.stripe_events where processed_at is null) = 0, (select count(*)::text from public.stripe_events where processed_at is null)
+union all select 'nenhuma divergência financeira nova nos últimos 30 min', not exists (select 1 from public.ledger_divergencias where detected_at > now() - interval '30 minutes'), (select count(*)::text from public.ledger_divergencias where detected_at > now() - interval '30 minutes')
+union all select 'livros-razão: contagem (no hospedado esperado: pelo menos 57 e 49; conferir o detalhe)', true, (select count(*)::text from public.ledger_entries) || ' / ' || (select count(*)::text from public.platform_ledger_entries)
+union all select 'rotinas ativas do pg_cron (baseline 38 + payments-reconcile = 39 se a 0234 não removeu nenhuma)', true, (select count(*)::text from cron.job where active)
+order by 1;

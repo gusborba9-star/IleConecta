@@ -38,3 +38,6 @@ Situação medida em 20/12/2026: 301 deployments (105 production, 196 preview �
 3. Se a proteção não alcançar os antigos: remover os 181 previews pré-#413 (inventário em `inventario_deployments.csv`, entregue ao proprietário) — nunca o deployment de produção `dpl_GFhAcQMMc8V2UTU2CEEHpkeNi4wg` nem os 4 aliases de produção.
 4. Limpar os 304 aliases órfãos (apontam para deployments que respondem 404).
 Verificação após cada passo: listar variáveis por target (só nomes e host) e abrir um preview antigo sem login.
+
+## Leitura somente-leitura em 23/12/2026 (Vercel, nenhuma alteração)
+`VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (chave publicável, não secreta) continuam com os alvos **production, preview e development** — o passo 1 da contenção NÃO foi aplicado. Os Previews NOVOS continuam protegidos pela guarda de build (#413, `envGuardCore`); os antigos seguem sem proteção. Plano do time: Hobby. A contenção continua dependendo de autorização (passos 1–4 acima); nada além do que não altera configuração hospedada pode ser feito.
