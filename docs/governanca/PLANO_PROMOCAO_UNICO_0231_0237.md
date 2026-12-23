@@ -88,3 +88,13 @@ Sem migration. Pré-requisito: autorização e instantâneo das fontes. Validaç
 
 ## 5. O que o plano NÃO cobre (bloqueio real; nada simulado como homologado)
 Aplicar/publicar; planos pagos (backup gerenciado, fim da pausa); pagamentos reais; teste de vídeo em 3 dispositivos; parecer jurídico; teto de IA no OpenRouter; homologação com PostgREST/GoTrue reais.
+
+## 6. Pacote 0238–0242 (PR #425): publicação controlada e nivelamento
+**Estado:** implementado e provado em banco descartável e com o código Edge real contra o banco real (`verify_cadeia_0231_0242`, `verify_edge_x_banco`, `verify_0238`…`verify_0242`, `verify_rollback_0238_0242`, backup/restauração). **Não aplicado, não publicado.** Cada passo abaixo exige autorização específica do proprietário; entre passos, conferir e esperar uma janela de rotinas (≈ 1 h) sem anomalia.
+1. **Antes de tudo:** merge das PRs (publica o front na Vercel de produção) na ordem #424 → #425; export de segurança do schema `public`; salvar a fonte hospedada das funções (`get_edge_function`).
+2. **Funções ANTES das migrations 0241/0242:** `platform-billing`, `payments`, `support-admin`, `account-recovery`, `purge-files` (workflow `deploy-functions`, uma por vez; `payments` antes da rotina da 0242). Funções novas toleram banco antigo.
+3. **Migrations em ordem:** 0238 → 0239 → 0240 → 0241 → 0242 (uma transação por arquivo). Cada uma tem reversão que ARQUIVA o histórico.
+4. **Secrets/cron/webhook (operacional):** conferir `cron_secret`; a 0242 agenda `payments-reconcile` (de 2 em 2 h só continua ciclo aberto) — a URL do projeto está fixa em `cron_edge_calls`; registrar o endpoint de webhook Stripe TEST (Connect) com os eventos da seção de homologação Stripe TEST.
+5. **MFA:** cadastrar o 1º segundo fator (TOTP) real e só então ligar a chave `mfa_enforcement` (nasce DESLIGADA).
+6. **Homologação Stripe TEST** (tabela em `HOMOLOGACAO_API_REAL_LOCAL.md`) antes de qualquer cobrança LIVE.
+7. **Previews antigos (181):** contenção preparada, só com autorização.

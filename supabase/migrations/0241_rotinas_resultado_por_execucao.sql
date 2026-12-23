@@ -8,6 +8,15 @@
 do $$ begin
   if to_regclass('public.cron_edge_runs_arquivo_0241') is not null and to_regclass('public.cron_edge_runs') is null then
     alter table public.cron_edge_runs_arquivo_0241 rename to cron_edge_runs;
+    -- a reversão soltou o vínculo com cron_edge_calls (para a 0234 poder ser revertida em seguida): refaz, validando só se todas as rotinas ainda existirem
+    if not exists (select 1 from pg_constraint where conrelid = 'public.cron_edge_runs'::regclass and contype = 'f') then
+      alter table public.cron_edge_runs add constraint cron_edge_runs_job_fkey foreign key (job) references public.cron_edge_calls(job) on delete cascade not valid;
+      begin
+        alter table public.cron_edge_runs validate constraint cron_edge_runs_job_fkey;
+      exception when foreign_key_violation then
+        raise warning 'cron_edge_runs: linhas de rotinas que não existem mais; vínculo mantido sem validar o histórico';
+      end;
+    end if;
   end if;
 end $$;
 

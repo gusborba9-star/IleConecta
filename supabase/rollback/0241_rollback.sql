@@ -132,6 +132,14 @@ drop function if exists public.cron_run_finish(uuid, text, int, int, int, jsonb)
 drop function if exists public.cron_run_close(uuid, text, int, text);
 -- cron_edge_runs: ARQUIVADA (renomeada), nunca apagada. A reaplicação da migration devolve o nome original.
 alter table if exists public.cron_edge_runs rename to cron_edge_runs_arquivo_0241;
+-- A tabela arquivada deixa de depender de cron_edge_calls (a reversão encadeada da 0234 precisa poder apagá-la); os dados (inclusive o texto de `job`) ficam intactos.
+do $$ declare k text; begin
+  if to_regclass('public.cron_edge_runs_arquivo_0241') is not null then
+    for k in select conname from pg_constraint where conrelid = 'public.cron_edge_runs_arquivo_0241'::regclass and contype = 'f' loop
+      execute format('alter table public.cron_edge_runs_arquivo_0241 drop constraint %I', k);
+    end loop;
+  end if;
+end $$;
 revoke all on public.cron_edge_runs_arquivo_0241 from public, anon, authenticated;
 revoke all on function public.cron_edge_reconcile(), public.cron_call_edge(text), public.admin_cron_edge_status() from public, anon, authenticated, service_role;
 grant execute on function public.admin_cron_edge_status() to authenticated;
