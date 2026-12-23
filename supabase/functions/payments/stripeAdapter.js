@@ -1,6 +1,6 @@
 // Adaptador do Stripe Connect (cobrança direta na conta da casa, comissão por application_fee_amount).
 // É o ÚNICO lugar que fala com a API do Stripe. Sem Deno e sem acesso a segredos: tudo entra pela fábrica, então roda em Node nos testes.
-import { accountState, buildCheckoutParams, classifyEvent, formBody, verifyStripeSignature } from "./logic.js";
+import { modeOfKey, accountState, buildCheckoutParams, classifyEvent, formBody, verifyStripeSignature } from "./logic.js";
 import { ProviderError } from "./provider.js";
 
 const BASE = "https://api.stripe.com";
@@ -32,6 +32,20 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
     return data;
   }
 
+  /** Lista paginada (limit 100, starting_after) até o fim ou até o teto de páginas. `complete:false` = ficou página sem ler: o chamador NÃO pode declarar conciliado. */
+  async function pageAll(path, { account, maxPages = 10 } = {}) {
+    const items = []; let after = null;
+    for (let i = 0; i < maxPages; i++) {
+      const page = await call(`${path}${path.includes("?") ? "&" : "?"}limit=100${after ? `&starting_after=${encodeURIComponent(after)}` : ""}`, { account });
+      const data = Array.isArray(page?.data) ? page.data : [];
+      items.push(...data);
+      if (page?.has_more !== true) return { items, complete: true };
+      if (!data.length) return { items, complete: false };
+      after = data[data.length - 1].id;
+    }
+    return { items, complete: false };
+  }
+
   /** Liga o Pix nas configurações de formas de pagamento da conta da casa. */
   async function ensurePixOn(account) {
     try {
@@ -48,6 +62,7 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
 
   return {
     id: "stripe",
+    mode: modeOfKey(secret),
 
     // ---------- cobrança ----------
     async createCheckout({ payment, title, appUrl, clientEmail, account, expiresAt, idempotencyKey }) {
@@ -58,7 +73,7 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
 
     async getCheckout({ ref, account }) {
       const s = await call(`/v1/checkout/sessions/${ref}`, { account });
-      return { ref: String(s.id), status: s.status, url: s.url ?? null, paid: s.payment_status === "paid", paymentStatus: s.payment_status, paymentRef: s.payment_intent ?? null };
+      return { ref: String(s.id), livemode: s.livemode, status: s.status, url: s.url ?? null, paid: s.payment_status === "paid", paymentStatus: s.payment_status, paymentRef: s.payment_intent ?? null };
     },
 
     // ---------- reembolso ----------
@@ -76,6 +91,35 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
       const metadata = { provider: "stripe", ...Object.fromEntries(Object.entries(correlation).filter(([, v]) => v !== undefined && v !== null)) };
       const r = await call("/v1/refunds", { form: { payment_intent: s.payment_intent, refund_application_fee: true, metadata }, account, idem: idempotencyKey });
       return { refundRef: String(r.id), status: r.status, reused: false };
+    },
+
+    /** Cobrança direta relida na conta da casa: quanto foi devolvido e o que aconteceu com a comissão (application fee). */
+    async getCharge({ chargeId, account }) {
+      const c = await call(`/v1/charges/${encodeURIComponent(chargeId)}?expand[]=application_fee`, { account });
+      const fee = c.application_fee && typeof c.application_fee === "object" ? c.application_fee : null;
+      return { id: String(c.id), amount: Number(c.amount), amountRefunded: Number(c.amount_refunded ?? 0), paymentIntent: typeof c.payment_intent === "string" ? c.payment_intent : c.payment_intent?.id ?? null,
+        livemode: c.livemode, metadata: c.metadata ?? {}, fee: fee ? { id: String(fee.id), amount: Number(fee.amount), amountRefunded: Number(fee.amount_refunded ?? 0), livemode: fee.livemode } : null,
+        refunded: c.refunded === true };
+    },
+    async getRefund({ id, account }) {
+      return call(`/v1/refunds/${encodeURIComponent(id)}`, { account });
+    },
+    /** Todos os reembolsos de uma cobrança direta (relidos na conta da casa), PAGINADOS até o fim. `complete:false` = o teto de páginas foi atingido: o resultado é parcial. */
+    async refundsOfCharge({ chargeId, account, maxPages = 10 }) {
+      return pageAll(`/v1/refunds?charge=${encodeURIComponent(chargeId)}`, { account, maxPages });
+    },
+    /** Devoluções da comissão (application fee) de uma cobrança: objeto da PLATAFORMA (sem conta conectada), paginadas até o fim. `livemode` vem do objeto da comissão. */
+    async feeRefunds({ feeId, maxPages = 10 }) {
+      const fee = await call(`/v1/application_fees/${encodeURIComponent(feeId)}`);
+      const r = await pageAll(`/v1/application_fees/${encodeURIComponent(feeId)}/refunds`, { maxPages });
+      return { livemode: fee.livemode, items: r.items, complete: r.complete };
+    },
+    /** Janela independente de aviso: reembolsos ou contestações criados desde `sinceSec` na conta da casa (paginada, teto de páginas). */
+    async listSince({ kind, sinceSec, account, maxPages = 10 }) {
+      return pageAll(`/v1/${kind}?created[gte]=${Math.floor(sinceSec)}`, { account, maxPages });
+    },
+    async getDispute({ id, account }) {
+      return call(`/v1/disputes/${encodeURIComponent(id)}`, { account });
     },
 
     // ---------- conciliação de tarifas (separada da confirmação financeira) ----------
@@ -122,7 +166,7 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
     parseEvent(event) {
       const kind = classifyEvent(event?.type);
       const obj = event?.data?.object ?? {};
-      const base = { id: String(event?.id ?? ""), type: String(event?.type ?? ""), kind, account: event?.account ?? null };
+      const base = { id: String(event?.id ?? ""), type: String(event?.type ?? ""), kind, account: event?.account ?? null, livemode: event?.livemode };
       if (kind === "paid_candidate") {
         return { ...base, ref: String(obj.id ?? ""), paymentId: obj.metadata?.payment_id ?? obj.client_reference_id ?? null, paid: obj.payment_status === "paid" };
       }
@@ -132,7 +176,13 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
       if (kind === "refunded") {
         // Só devolução total conta; devolução parcial não fecha nada.
         const full = obj.refunded === true || (Number(obj.amount_refunded) > 0 && Number(obj.amount_refunded) >= Number(obj.amount));
-        return { ...base, ref: null, paymentId: obj.metadata?.payment_id ?? null, fullyRefunded: full };
+        return { ...base, ref: null, paymentId: obj.metadata?.payment_id ?? null, fullyRefunded: full, chargeId: String(obj.id ?? ""), amount: Number(obj.amount ?? 0), amountRefunded: Number(obj.amount_refunded ?? 0) };
+      }
+      if (kind === "refund_changed") {
+        return { ...base, ref: null, refundId: String(obj.id ?? ""), chargeId: typeof obj.charge === "string" ? obj.charge : obj.charge?.id ?? null };
+      }
+      if (kind === "dispute") {
+        return { ...base, ref: null, disputeId: String(obj.id ?? ""), chargeId: typeof obj.charge === "string" ? obj.charge : obj.charge?.id ?? null };
       }
       return base;
     },

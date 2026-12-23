@@ -32,3 +32,11 @@ test("servidor: só VERCEL_ENV=production lê o banco de produção", () => {
   assert.equal(serverBackendAllowed(STG, "preview"), true);
   assert.equal(serverBackendAllowed(undefined, "production"), false);
 });
+
+import { shouldBlockProdBackend } from "../src/lib/envGuardCore.js";
+test("construção: Preview/Development com a URL de produção são construídos sem backend; produção, CI local e homologação seguem", () => {
+  const prod = "https://filsjhnfrpnqukedlkhf.supabase.co", other = "https://abc.supabase.co";
+  assert.equal(shouldBlockProdBackend(prod, "preview"), true); assert.equal(shouldBlockProdBackend(prod, "development"), true);
+  assert.equal(shouldBlockProdBackend(prod, "production"), false); assert.equal(shouldBlockProdBackend(prod, undefined), false); assert.equal(shouldBlockProdBackend(prod, ""), false);
+  assert.equal(shouldBlockProdBackend(other, "preview"), false); assert.equal(shouldBlockProdBackend(undefined, "preview"), false);
+});

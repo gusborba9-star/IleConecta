@@ -89,7 +89,7 @@ const stA = (await as(A.O, (c) => q(c, "select public.my_tax_id_status() s"))).r
 ok("a casa vê só o final mascarado, nunca o número", stA.set === true && stA.kind === "cpf" && stA.masked === "***.***.***-25" && !JSON.stringify(stA).includes("5299822"), JSON.stringify(stA));
 r = await as(A.O, (c) => q(c, "select public.my_tax_id_set($1) r", [CNPJ]));
 ok("informar de novo é recusado (correção pelo Suporte)", !!r.err && /fale com o Suporte/.test(r.err), r.err);
-const row = (await sv("select kind, masked, encode(doc_enc, 'hex') hx, position($1 in convert_from(doc_enc, 'LATIN1')) pos from house_tax_ids where house_id=$2", [CPF, A.H])).rows[0];
+const row = (await sv("select kind, masked, encode(doc_enc, 'hex') hx, position(convert_to($1, 'LATIN1') in doc_enc) pos from house_tax_ids where house_id=$2", [CPF, A.H])).rows[0];
 ok("no banco o número está criptografado (não aparece em texto)", row.kind === "cpf" && row.pos === 0 && !row.hx.includes(Buffer.from(CPF).toString("hex")), JSON.stringify({ p: row.pos }));
 r = await as(A.O, (c) => q(c, "select * from house_tax_ids"));
 ok("nenhum usuário lê a tabela direto", !!r.err && /permission denied/.test(r.err), r.err);

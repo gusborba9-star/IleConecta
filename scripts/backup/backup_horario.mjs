@@ -1,0 +1,114 @@
+// Backup HORÁRIO do projeto Supabase para fora do provedor (meta de RPO 1 h no plano Free, melhor esforço). Roda no GitHub Actions (workflow backup-horario).
+// Camadas SEPARADAS: (1) dump lógico do PostgreSQL (schemas public + auth + storage = dados, Auth e METADADOS do Storage); (2) esquema com permissões (GRANT/RLS) em texto;
+// (3) BYTES dos arquivos do Storage (cópia só-acrescenta, via API S3 do Supabase). Tudo criptografado com `age` ANTES de sair do runner (chave pública; a privada fica só com o proprietário).
+// Segredos entram só por variável de ambiente e nunca são impressos. Sem configuração completa, NÃO faz nada e diz o que falta.
+// Uso: node scripts/backup/backup_horario.mjs            (executa)    |   node scripts/backup/backup_horario.mjs --selftest   (sem rede e sem segredos)
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+export const ATRASO_MAX_MIN = 90;
+const OBRIGATORIAS = ["BACKUP_DB_URL", "BACKUP_AGE_RECIPIENT", "BACKUP_RCLONE_REMOTE"];
+const STORAGE = ["BACKUP_S3_ENDPOINT", "BACKUP_S3_ACCESS_KEY_ID", "BACKUP_S3_SECRET_ACCESS_KEY"];
+
+/** O que falta para o backup rodar (nomes só, nunca valores). */
+export function faltando(env) {
+  const f = OBRIGATORIAS.filter((k) => !String(env[k] ?? "").trim());
+  if (env.BACKUP_AGE_RECIPIENT && !/^age1[0-9a-z]{50,}$/.test(String(env.BACKUP_AGE_RECIPIENT).trim())) f.push("BACKUP_AGE_RECIPIENT (formato age1… inválido: use a chave PÚBLICA)");
+  if (env.BACKUP_DB_URL && !/^postgres(ql)?:\/\//.test(String(env.BACKUP_DB_URL).trim())) f.push("BACKUP_DB_URL (formato inválido)");
+  return f;
+}
+export const storageConfigurado = (env) => STORAGE.every((k) => String(env[k] ?? "").trim());
+
+/** Nome do objeto horário: db/AAAA-MM-DD/HHMM.dump.age (UTC). */
+export function nomeDoObjeto(prefixo, agora, ext) {
+  const iso = agora.toISOString();
+  return `${prefixo}/${iso.slice(0, 10)}/${iso.slice(11, 13)}${iso.slice(14, 16)}.${ext}`;
+}
+/** Idade em minutos do objeto mais novo da lista [{Path, ModTime}]; null se não há nenhum. */
+export function idadeDoMaisNovoMin(lista, agora) {
+  const t = (lista ?? []).map((x) => Date.parse(x.ModTime)).filter(Number.isFinite);
+  return t.length ? Math.round((agora.getTime() - Math.max(...t)) / 60000) : null;
+}
+/** Retenção: horários por 48 h; depois só o das 00h UTC, por 30 dias; nada além disso. Devolve os caminhos a apagar. */
+export function paraApagar(lista, agora) {
+  const out = [];
+  for (const x of lista ?? []) {
+    const m = /(\d{4}-\d{2}-\d{2})\/(\d{2})(\d{2})\./.exec(x.Path ?? ""); if (!m) continue;
+    const idadeH = (agora.getTime() - Date.parse(x.ModTime)) / 3600000;
+    if (!Number.isFinite(idadeH)) continue;
+    if (idadeH > 24 * 30) out.push(x.Path);
+    else if (idadeH > 48 && m[2] !== "00") out.push(x.Path);
+  }
+  return out;
+}
+const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
+function run(cmd, args, { env = process.env, input } = {}) {
+  const r = spawnSync(cmd, args, { env, input, encoding: "utf8", maxBuffer: 1 << 28 });
+  if (r.status !== 0) throw new Error(`${cmd} falhou (${r.status}): ${String(r.stderr ?? "").replace(/postgres(ql)?:\/\/[^\s]+/g, "postgres://***").slice(0, 300)}`);
+  return r.stdout;
+}
+export function cifrar(arquivoIn, arquivoOut, recipient) { run("age", ["-r", recipient.trim(), "-o", arquivoOut, arquivoIn]); }
+
+async function executar(env) {
+  const falta = faltando(env);
+  if (falta.length) { console.log(`::warning::Backup horário NÃO configurado. Falta: ${falta.join(", ")}.`); console.log("NAO_CONFIGURADO"); return 0; }
+  const agora = new Date(); const dir = mkdtempSync(join(tmpdir(), "bk-")); const remote = env.BACKUP_RCLONE_REMOTE.replace(/\/+$/, "");
+  const rc = (...a) => run("rclone", a, { env });
+  let atrasado = null, bytesFalhou = false;
+  try {
+    // 0) vigia: a cópia anterior está em dia? (o próprio agendamento do GitHub pode atrasar/pular)
+    try { const l = JSON.parse(rc("lsjson", "-R", "--files-only", `${remote}/db`) || "[]"); const m = idadeDoMaisNovoMin(l, agora); if (m === null) console.log("primeira execução: nenhuma cópia anterior"); else if (m > ATRASO_MAX_MIN) atrasado = m; }
+    catch { console.log("sem cópia anterior legível (primeira execução ou destino vazio)"); }
+    // 1) dump lógico (dados + Auth + metadados do Storage) e 2) esquema com permissões
+    const dump = join(dir, "db.dump"), esq = join(dir, "schema.sql");
+    run("pg_dump", ["-Fc", "--no-owner", "--schema=public", "--schema=auth", "--schema=storage", "-f", dump, env.BACKUP_DB_URL]);
+    run("pg_dump", ["-s", "--schema=public", "--schema=storage", "-f", esq, env.BACKUP_DB_URL]);
+    if (statSync(dump).size < 10000) throw new Error("dump suspeitosamente pequeno: abortado");
+    const man = { quando: agora.toISOString(), dump_sha256: sha(dump), dump_bytes: statSync(dump).size, schema_sha256: sha(esq), versao_pg_dump: run("pg_dump", ["--version"]).trim() };
+    for (const [arq, pref, ext] of [[dump, "db", "dump.age"], [esq, "schema", "sql.age"]]) { const enc = join(dir, `${pref}.enc`); cifrar(arq, enc, env.BACKUP_AGE_RECIPIENT); rc("copyto", enc, `${remote}/${nomeDoObjeto(pref, agora, ext)}`); }
+    writeFileSync(join(dir, "manifest.json"), JSON.stringify(man)); rc("copyto", join(dir, "manifest.json"), `${remote}/${nomeDoObjeto("manifest", agora, "json")}`);
+    // 3) bytes dos arquivos do Storage (cópia append-only com manifesto e verificação: scripts/backup/storage_bytes.mjs); falha aqui reprova a execução, mas depois do dump
+    if (storageConfigurado(env)) {
+      const r = spawnSync("node", [new URL("./storage_bytes.mjs", import.meta.url).pathname, "backup"], { env, encoding: "utf8", maxBuffer: 1 << 26 });
+      console.log(String(r.stdout ?? "").trim().split("\n").slice(-25).join("\n")); if (r.status !== 0) { console.log(`::error::Cópia dos bytes do Storage falhou (código ${r.status}): ${String(r.stderr ?? "").replace(/postgres(ql)?:\/\/[^\s]+/g, "postgres://***").slice(0, 200)}`); bytesFalhou = true; }
+    } else console.log("::warning::Bytes do Storage NÃO copiados: faltam BACKUP_S3_ENDPOINT / BACKUP_S3_ACCESS_KEY_ID / BACKUP_S3_SECRET_ACCESS_KEY (os metadados vão no dump; os arquivos não).");
+    // retenção
+    for (const pref of ["db", "schema", "manifest"]) { try { for (const p of paraApagar(JSON.parse(rc("lsjson", "-R", "--files-only", `${remote}/${pref}`) || "[]"), agora)) rc("deletefile", `${remote}/${pref}/${p}`); } catch { /* retenção é melhor esforço */ } }
+    console.log(`backup concluído ${man.quando}: dump ${man.dump_bytes} bytes, sha256 ${man.dump_sha256.slice(0, 12)}…`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  if (bytesFalhou) return 1;
+  if (atrasado !== null) { console.log(`::error::A cópia anterior tinha ${atrasado} min (limite ${ATRASO_MAX_MIN}): o RPO de 1 h foi violado. Esta execução já refez a cópia.`); return 1; }
+  return 0;
+}
+
+function selftest() {
+  let bad = 0, total = 0; const ok = (n, c) => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}`); if (!c) bad++; };
+  const AGE = "age1" + "q".repeat(58);
+  ok("sem nada configurado: lista o que falta, só nomes", faltando({}).length === 3);
+  ok("chave PRIVADA no lugar da pública é recusada", faltando({ BACKUP_DB_URL: "postgres://x", BACKUP_AGE_RECIPIENT: "AGE-SECRET-KEY-1ABC", BACKUP_RCLONE_REMOTE: "d:b" }).some((x) => /inválido/.test(x)));
+  ok("configuração completa passa", faltando({ BACKUP_DB_URL: "postgresql://u:p@h/db", BACKUP_AGE_RECIPIENT: AGE, BACKUP_RCLONE_REMOTE: "d:b" }).length === 0);
+  ok("Storage só com as 3 variáveis", !storageConfigurado({ BACKUP_S3_ENDPOINT: "x" }) && storageConfigurado({ BACKUP_S3_ENDPOINT: "x", BACKUP_S3_ACCESS_KEY_ID: "a", BACKUP_S3_SECRET_ACCESS_KEY: "b" }));
+  const t0 = new Date("2026-12-23T15:07:00Z");
+  ok("nome do objeto em UTC", nomeDoObjeto("db", t0, "dump.age") === "db/2026-12-23/1507.dump.age");
+  ok("idade do mais novo", idadeDoMaisNovoMin([{ ModTime: "2026-12-23T14:00:00Z" }, { ModTime: "2026-12-23T13:00:00Z" }], t0) === 67 && idadeDoMaisNovoMin([], t0) === null);
+  const L = [["2026-12-23/1400", "2026-12-23T14:00:00Z"], ["2026-12-20/1400", "2026-12-20T14:00:00Z"], ["2026-12-20/0000", "2026-12-20T00:00:00Z"], ["2026-11-01/0000", "2026-11-01T00:00:00Z"]].map(([p, m]) => ({ Path: `${p.split("/")[0]}/${p.split("/")[1]}.dump.age`, ModTime: m }));
+  const ap = paraApagar(L, t0);
+  ok("retenção: apaga horário velho (48 h) e diário com mais de 30 dias; mantém o recente e o das 00h", ap.length === 2 && ap.some((x) => x.startsWith("2026-12-20/1400")) && ap.some((x) => x.startsWith("2026-11-01")));
+  const d = mkdtempSync(join(tmpdir(), "bkt-"));
+  try {
+    const k = spawnSync("age-keygen", [], { encoding: "utf8" }); if (k.status !== 0) { console.log("SKIP age não instalado (o workflow instala)"); }
+    else {
+      const pub = /public key: (age1\S+)/.exec(k.stdout + k.stderr)?.[1]; const priv = /(AGE-SECRET-KEY-\S+)/.exec(k.stdout)?.[1];
+      writeFileSync(join(d, "a.bin"), Buffer.from("dados-sensíveis-do-dump".repeat(50))); writeFileSync(join(d, "k.txt"), priv + "\n");
+      cifrar(join(d, "a.bin"), join(d, "a.enc"), pub);
+      ok("cifrado não contém o texto original", !readFileSync(join(d, "a.enc")).includes("dados-sensíveis"));
+      run("age", ["-d", "-i", join(d, "k.txt"), "-o", join(d, "a.out"), join(d, "a.enc")]);
+      ok("só a chave privada restaura (ida e volta idêntica)", sha(join(d, "a.bin")) === sha(join(d, "a.out")));
+    }
+  } finally { rmSync(d, { recursive: true, force: true }); }
+  console.log(`\n${total - bad}/${total} verificações passaram (autoteste, sem rede e sem segredos)`); return bad ? 1 : 0;
+}
+if (process.argv[1]?.endsWith("backup_horario.mjs")) process.exit(process.argv.includes("--selftest") ? selftest() : await executar(process.env).catch((e) => { console.log(`::error::Backup falhou: ${String(e.message ?? e).replace(/postgres(ql)?:\/\/[^\s]+/g, "postgres://***")}`); return 1; }));

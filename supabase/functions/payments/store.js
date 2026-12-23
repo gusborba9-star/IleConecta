@@ -13,6 +13,10 @@ function must({ data, error }, what) {
 
 export function createStore(admin) {
   return {
+    /** Divergência financeira (nunca vira lançamento sozinha). Idempotente por (origem, modo, objeto, tipo). */
+    async divergence({ source, mode, object, kind, expected, ledger, detail }) {
+      return must(await admin.rpc("ledger_divergence_record", { p_source: source, p_mode: mode, p_object_id: object, p_kind: kind, p_expected: expected ?? null, p_ledger: ledger ?? null, p_detail: detail ?? {} }), "divergence");
+    },
     // ----- eventos (trava atômica) -----
     /** { outcome: "acquired" | "done" | "busy", token } — o token identifica o dono da trava. */
     async acquireEvent({ id, type, account, payload }) {
@@ -28,6 +32,36 @@ export function createStore(admin) {
     // ----- transações -----
     async paymentById(id) {
       return must(await admin.from("payments").select(PAYMENT_COLS).eq("id", id).maybeSingle(), "payment_by_id");
+    },
+    async paymentByChargeRef(provider, chargeRef) {
+      return must(await admin.from("payments").select(PAYMENT_COLS).eq("provider", provider).eq("provider_charge_ref", chargeRef).maybeSingle(), "payment_by_charge");
+    },
+    /** Estorno parcial concluído + comissão devolvida, juntos e idempotentes (o banco confere o estado final). */
+    async recordRefunds({ paymentId, mode, refunds, feeRefunds }) {
+      return must(await admin.rpc("ledger_record_refunds", { p_payment: paymentId, p_mode: mode, p_refunds: refunds ?? [], p_fee_refunds: feeRefunds ?? [] }), "record_refunds");
+    },
+    async refundTotals(paymentId, mode) {
+      const rows = must(await admin.rpc("ledger_refund_totals", { p_payment: paymentId, p_mode: mode }), "refund_totals");
+      return Array.isArray(rows) ? rows[0] ?? null : rows;
+    },
+    async disputeUpsert({ mode, id, chargeId, paymentId, account, status, reason, amount, currency, evidenceDueBy, openedAt, detail }) {
+      return must(await admin.rpc("payment_dispute_upsert", { p_mode: mode, p_dispute_id: id, p_charge: chargeId, p_payment: paymentId, p_account: account, p_status: status, p_reason: reason,
+        p_amount: amount, p_currency: currency, p_evidence_due_by: evidenceDueBy, p_opened_at: openedAt, p_detail: detail ?? {} }), "dispute_upsert");
+    },
+    async disputeMovement({ paymentId, mode, disputeId, balanceTx, category, netCents }) {
+      return must(await admin.rpc("ledger_record_dispute_movement", { p_payment: paymentId, p_mode: mode, p_dispute_id: disputeId, p_balance_tx: balanceTx, p_category: category, p_net_cents: netCents }), "dispute_movement");
+    },
+    /** Contas de recebimento elegíveis, em ordem estável e paginadas por chave (depois do cursor): a conciliação diária percorre TODAS. */
+    async reconcileAccounts({ after, limit }) {
+      const rows = must(await admin.rpc("payments_reconcile_accounts", { p_after: after ?? null, p_limit: limit }), "reconcile_accounts") ?? [];
+      return rows.map((r) => (typeof r === "string" ? r : Object.values(r)[0]));
+    },
+    /** Reserva a rodada (cursor persistido, validade, intervalo mínimo entre ciclos). */
+    async reconcileClaim({ job = "payments-reconcile", leaseSeconds = 120, minHours = 20 } = {}) {
+      return must(await admin.rpc("payments_reconcile_claim", { p_job: job, p_lease_seconds: leaseSeconds, p_min_hours: minHours }), "reconcile_claim");
+    },
+    async reconcileAdvance({ job = "payments-reconcile", cursor, done, retry, finished, release }) {
+      return must(await admin.rpc("payments_reconcile_advance", { p_job: job, p_cursor: cursor ?? null, p_done: done ?? 0, p_retry: retry ?? [], p_finished: finished === true, p_release: release === true }), "reconcile_advance");
     },
     async paymentByRef(provider, ref) {
       return must(await admin.from("payments").select(PAYMENT_COLS).eq("provider", provider).eq("provider_ref", ref).maybeSingle(), "payment_by_ref");

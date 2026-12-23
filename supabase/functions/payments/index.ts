@@ -6,9 +6,11 @@
 //  - avisos do provedor (cabeçalho Stripe-Signature) e a rotina agendada (x-cron-secret).
 // Segredos (Supabase > Edge Functions > Secrets): STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, APP_URL (opcional).
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { reportRun, runIdOf } from "./cronReport.js";
 import { sessionExpiry } from "./logic.js";
 import { CheckoutStateError, DivergenceError, ProviderError, createRegistry } from "./provider.js";
 import { createStripeAdapter } from "./stripeAdapter.js";
+import { aalOfToken, mfaDecision } from "./aal.js";
 import { createStore, PAYMENT_COLS } from "./store.js";
 import * as core from "./core.js";
 import { maintenanceFor } from "./maintenance.js";
@@ -54,9 +56,17 @@ async function paymentsOn(owner: string) {
   return data === true;
 }
 
+// Dinheiro é só do DONO da plataforma. Administrador delegado (suporte, moderação…) NÃO decide reembolso nem vê a fila global.
 async function isAdminUser(userId: string) {
-  const { data } = await admin.from("admins").select("user_id").eq("user_id", userId).maybeSingle();
+  const { data } = await admin.from("admins").select("user_id").eq("user_id", userId).eq("is_owner", true).maybeSingle();
   return Boolean(data);
+}
+
+// Segundo fator (aal2) validado aqui, antes de qualquer chamada ao Stripe. Desligado até o dono ligar a chave no banco.
+async function mfaBlock(req: Request) {
+  const { data } = await admin.rpc("mfa_enforced");
+  const d = mfaDecision({ enforced: data === true, aal: aalOfToken((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "")) });
+  return d.ok ? null : json({ error: d.message, code: d.code }, 403);
 }
 
 // ---------- chamadas do app ----------
@@ -166,7 +176,7 @@ async function syncPayment(userId: string, paymentId: string) {
 }
 
 // ---------- reembolso integral de cancelamentos (antes do início) ----------
-async function mayRefundSource(userId: string, kind: "reserva" | "pedido", sourceId: string): Promise<{ ok: boolean; pending: boolean }> {
+async function mayRefundSource(userId: string, kind: "reserva" | "pedido", sourceId: string): Promise<{ ok: boolean; pending: boolean; privileged: boolean }> {
   let clientId: string | null = null, houseId: string | null = null, status: string | null = null;
   if (kind === "reserva") {
     const { data: r } = await admin.from("reservations").select("user_id, status, events(house_id)").eq("id", sourceId).maybeSingle();
@@ -175,27 +185,29 @@ async function mayRefundSource(userId: string, kind: "reserva" | "pedido", sourc
     const { data: o } = await admin.from("service_orders").select("client_id, house_id, status").eq("id", sourceId).maybeSingle();
     clientId = o?.client_id ?? null; status = o?.status ?? null; houseId = o?.house_id ?? null;
   }
-  if (!status) return { ok: false, pending: false };
-  let ok = clientId === userId;
+  if (!status) return { ok: false, pending: false, privileged: false };
+  let ok = clientId === userId, privileged = false; // o próprio cliente não precisa de segundo fator; casa e administração sim
   if (!ok && houseId) {
     const { data: h } = await admin.from("houses").select("owner_id").eq("id", houseId).maybeSingle();
-    ok = h?.owner_id === userId;
+    ok = h?.owner_id === userId; privileged = ok;
   }
-  if (!ok) ok = await isAdminUser(userId);
-  return { ok, pending: status === "reembolso_pendente" };
+  if (!ok) { ok = await isAdminUser(userId); privileged = ok; }
+  return { ok, pending: status === "reembolso_pendente", privileged };
 }
 
-async function refundCancelled(userId: string, kind: string, sourceId: string) {
+async function refundCancelled(req: Request, userId: string, kind: string, sourceId: string) {
   if (kind !== "reserva" && kind !== "pedido") return fail("Tipo inválido.");
-  const { ok, pending } = await mayRefundSource(userId, kind, sourceId);
+  const { ok, pending, privileged } = await mayRefundSource(userId, kind, sourceId);
   if (!ok) return fail("Não autorizado.", 403);
+  if (privileged) { const b = await mfaBlock(req); if (b) return b; }
   if (!pending) return json({ refunded: 0, failed: 0 });
   return json(await core.settleSource({ registry, store, kind, sourceId }));
 }
 
 /** Conclui os reembolsos pendentes da pessoa (ou de todos, para a administração). Roda ao abrir "Minha atividade" e a fila de reembolsos. */
-async function refundPending(userId: string) {
+async function refundPending(req: Request, userId: string) {
   const all = await isAdminUser(userId);
+  if (all) { const b = await mfaBlock(req); if (b) return b; }
   return json(await core.settlePending({ registry, store, scope: all ? null : userId }));
 }
 
@@ -203,13 +215,24 @@ async function refundPending(userId: string) {
 async function sweep(req: Request) {
   const { data: okSecret } = await admin.rpc("check_cron_secret", { p_secret: req.headers.get("x-cron-secret") ?? "" });
   if (okSecret !== true) return fail("Não autorizado.", 401);
-  return json(await core.sweep({ registry, store }));
+  const body = await req.json().catch(() => ({}));
+  try {
+    const r = await core.sweep({ registry, store, action: body?.action === "reconcile" ? "reconcile" : null });
+    await reportRun(admin, runIdOf(body), r); // só o relatório conclui a execução (enfileirar/responder HTTP não conclui)
+    return json(r);
+  } catch (e) {
+    await reportRun(admin, runIdOf(body), null, String(e));
+    throw e;
+  }
 }
 
-async function refund(userId: string, refundId: string) {
+async function refund(req: Request, userId: string, refundId: string) {
   const { data: rr } = await admin.from("refund_requests").select("id, status, payment_id, client_id").eq("id", refundId).maybeSingle();
   if (!rr) return fail("Pedido de reembolso não encontrado.", 404);
-  if (rr.client_id !== userId && !(await isAdminUser(userId))) return fail("Não autorizado.", 403);
+  if (rr.client_id !== userId) {
+    if (!(await isAdminUser(userId))) return fail("Não autorizado.", 403);
+    const b = await mfaBlock(req); if (b) return b;
+  }
   if (rr.status === "reembolsado") return json({ ok: true, already: true });
   if (rr.status !== "aprovado") return fail("Este reembolso ainda não foi aprovado.");
   const err = await core.executeRefund({ registry, store, rr });
@@ -246,13 +269,13 @@ Deno.serve(async (req) => {
       if (m) return fail(m, 503);
     }
     switch (input.action) {
-      case "onboard": return await onboard(user.id, user.email);
+      case "onboard": { const b = await mfaBlock(req); if (b) return b; return await onboard(user.id, user.email); }
       case "status": return await refreshStatus(user.id);
       case "checkout": return await checkout(user.id, user.email, input);
       case "sync": return await syncPayment(user.id, String(input.payment_id ?? ""));
-      case "refund": return await refund(user.id, String(input.refund_id ?? ""));
-      case "refund_cancelled": return await refundCancelled(user.id, String(input.kind ?? ""), String(input.source_id ?? ""));
-      case "refund_pending": return await refundPending(user.id);
+      case "refund": return await refund(req, user.id, String(input.refund_id ?? ""));
+      case "refund_cancelled": return await refundCancelled(req, user.id, String(input.kind ?? ""), String(input.source_id ?? ""));
+      case "refund_pending": return await refundPending(req, user.id);
       default: return fail("Ação desconhecida.");
     }
   } catch (e) {

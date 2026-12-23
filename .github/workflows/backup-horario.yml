@@ -1,0 +1,55 @@
+name: Backup horario (fora do Supabase)
+# Backup lógico (dados + Auth + metadados do Storage + esquema) e cópia dos BYTES do Storage, cifrados com `age` ANTES de sair do runner.
+# DESLIGADO por padrão: só roda quando a variável do repositório BACKUP_ATIVO = true e os segredos do ambiente "backup" existem (ver docs/governanca/BACKUP_HORARIO_RPO.md).
+# Só roda a partir da main. Nunca em pull_request. O GitHub pode atrasar ou pular agendamentos: o próprio script reprova a execução se a cópia anterior tiver mais de 90 min.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: backup-horario
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main' && vars.BACKUP_ATIVO == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: backup
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Ferramentas (cliente PostgreSQL 17, age, rclone)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 age rclone
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Dependências da cópia dos bytes do Storage (isoladas do app, versões fixas)
+        run: npm ci --prefix scripts/backup --ignore-scripts
+      - name: Autoteste (sem rede e sem segredos)
+        run: node scripts/backup/backup_horario.mjs --selftest
+      - name: Executar o backup
+        env:
+          BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+          BACKUP_RCLONE_REMOTE: ${{ secrets.BACKUP_RCLONE_REMOTE }}
+          RCLONE_CONFIG_DEST_TYPE: ${{ secrets.BACKUP_DEST_TYPE }}
+          RCLONE_CONFIG_DEST_PROVIDER: ${{ secrets.BACKUP_DEST_PROVIDER }}
+          RCLONE_CONFIG_DEST_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
+          BACKUP_DEST_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
+          BACKUP_DEST_ACCESS_KEY_ID: ${{ secrets.BACKUP_DEST_ACCESS_KEY_ID }}
+          BACKUP_DEST_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_DEST_SECRET_ACCESS_KEY }}
+          BACKUP_DEST_REGION: ${{ secrets.BACKUP_DEST_REGION }}
+          RCLONE_CONFIG_DEST_ACCESS_KEY_ID: ${{ secrets.BACKUP_DEST_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_DEST_SECRET_ACCESS_KEY }}
+          BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          BACKUP_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
+        run: node scripts/backup/backup_horario.mjs

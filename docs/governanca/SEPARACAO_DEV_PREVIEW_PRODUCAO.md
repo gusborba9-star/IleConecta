@@ -26,3 +26,20 @@ Limites honestos: (a) não cobre quem chama a API de produção direto com a cha
 
 ## Camada 2 (isolamento efetivo; exige autorização/contratação)
 Recomendação: **projeto Supabase de homologação separado (Free) + variáveis por target** conforme a tabela acima; alternativa com ramificação exige Pro. Passos: criar o projeto, aplicar o conjunto completo de migrations, segredos de teste próprios, e-mail bloqueado, pg_cron das rotinas de borda desligado ou apontado à homologação, dados sintéticos; separar as variáveis por target (production x preview/development) e conferir hosts diferentes. Mais barata e imediata: restringir as variáveis ao target production (Preview sem backend) — já é o comportamento obtido pela camada 1.
+
+
+## Camada 1b — proteção na construção (20/12/2026, em código; nada hospedado alterado)
+`vite.config.ts` usa `shouldBlockProdBackend` (`src/lib/envGuardCore.js`): quando `VERCEL_ENV` é `preview` ou `development` e a URL do Supabase é a de produção, a construção troca `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` por vazio. Prova: construção com `VERCEL_ENV=preview` → 0 ocorrências da referência de produção e da chave no pacote; com `production` → presentes. Vale só para NOVAS publicações.
+
+## Contenção dos Previews já existentes (preparada, NÃO aplicada)
+Situação medida em 20/12/2026: 301 deployments (105 production, 196 preview — 181 anteriores à #413, sem a guarda), 422 aliases (304 órfãos). Passos, em ordem, cada um só com autorização do proprietário:
+1. Restringir `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` ao target production (novos Previews já saem sem backend pela camada 1b; isto elimina a dependência dela).
+2. Ativar proteção de deployment para previews (`ssoProtection` com `deploymentType: "preview"` ou equivalente): os 181 antigos passam a exigir login da Vercel. Retroatividade sobre deployments existentes é hipótese: testar em UM preview antigo antes de contar com ela.
+3. Se a proteção não alcançar os antigos: remover os 181 previews pré-#413 (inventário em `inventario_deployments.csv`, entregue ao proprietário) — nunca o deployment de produção `dpl_GFhAcQMMc8V2UTU2CEEHpkeNi4wg` nem os 4 aliases de produção.
+4. Limpar os 304 aliases órfãos (apontam para deployments que respondem 404).
+Verificação após cada passo: listar variáveis por target (só nomes e host) e abrir um preview antigo sem login.
+
+## Leitura somente-leitura em 23/12/2026 (Vercel, nenhuma alteração)
+`VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (chave publicável, não secreta) continuam com os alvos **production, preview e development** — o passo 1 da contenção NÃO foi aplicado. Os Previews NOVOS continuam protegidos pela guarda de build (#413, `envGuardCore`); os antigos seguem sem proteção. Plano do time: Hobby. A contenção continua dependendo de autorização (passos 1–4 acima); nada além do que não altera configuração hospedada pode ser feito.
+
+**Procedimento técnico completo, evidências de 23/12 e contenção dos 181 previews: `ISOLAMENTO_VERCEL_E_PREVIEWS.md` (script `scripts/vercel/isolamento.mjs`, testado, nada aplicado).**

@@ -1,11 +1,13 @@
 // Provedor de teste (em memória, sem rede): permite simular Pix que expira, pagamento assíncrono, falha e aviso repetido.
 import { ProviderError } from "./provider.js";
 
-export function createFakeProvider({ id = "fake", now = () => Date.now() } = {}) {
+export function createFakeProvider({ id = "fake", now = () => Date.now(), mode = "test", livemode = mode === "live" } = {}) {
   const sessions = new Map();
   let n = 0;
   return {
     id,
+    mode, // modo da chave (como o adaptador do Stripe)
+    livemode, // modo em que os objetos "lidos na API" dizem ter sido criados (controlável nos testes)
     sessions,
     calls: { createCheckout: 0, getCheckout: 0, chargeSaved: 0, detach: 0 },
     detached: [],
@@ -78,7 +80,7 @@ export function createFakeProvider({ id = "fake", now = () => Date.now() } = {})
       const s = sessions.get(ref);
       if (!s) throw new ProviderError("Sessão desconhecida.", "not_found");
       const expired = s.state === "open" && s.expiresAtSec > 0 && s.expiresAtSec * 1000 <= now();
-      return { ref, status: expired ? "expired" : s.state, url: s.url, paid: s.paid, pending: s.pending, amountCents: s.amountCents, currency: s.currency, feeCents: s.paid ? s.feeCents : null, payerKey: s.paid ? (s.payerKey ?? null) : null };
+      return { ref, livemode: this.livemode, status: expired ? "expired" : s.state, url: s.url, paid: s.paid, pending: s.pending, amountCents: s.amountCents, currency: s.currency, feeCents: s.paid ? s.feeCents : null, payerKey: s.paid ? (s.payerKey ?? null) : null };
     },
 
     verifyWebhook(_raw, headers) {
@@ -88,7 +90,7 @@ export function createFakeProvider({ id = "fake", now = () => Date.now() } = {})
 
     parseEvent(event) {
       const kind = event?.type === "paid" ? "paid_candidate" : event?.type === "failed" ? "failed" : "ignore";
-      return { id: String(event?.id ?? ""), type: String(event?.type ?? ""), kind, ref: event?.ref ?? null };
+      return { id: String(event?.id ?? ""), type: String(event?.type ?? ""), kind, ref: event?.ref ?? null, livemode: event && "livemode" in event ? event.livemode : false };
     },
 
     // ---- controles do teste ----

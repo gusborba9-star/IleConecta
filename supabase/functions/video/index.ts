@@ -3,6 +3,7 @@
 // Quem entra é sempre identificado pelo JWT e o BANCO decide o acesso (video_join_check). Os avisos do provedor entram por ?hook=daily
 // e só valem com assinatura correta; só eles gravam consumo de minutos.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { reportRun, runIdOf } from "./cronReport.js";
 import { adapterFor, endMeeting, joinMeeting, normalizeDailyEvent, normalizeLivekitEvent, removeFromMeeting, sweepRooms, verifyDailySignature, verifyLivekitWebhook } from "./core.js";
 
 const CORS = {
@@ -67,11 +68,19 @@ Deno.serve(async (req) => {
   if (cron) {
     const { data: okCron } = await admin.rpc("video_cron_ok", { p_secret: cron });
     if (okCron !== true) return json(401, { error: "nao_autorizado" });
-    const r = await sweepRooms({
+    const cbody = await req.json().catch(() => ({}));
+    let r;
+    try {
+    r = await sweepRooms({
       rooms: async () => (await admin.rpc("video_rooms_to_close")).data ?? [],
       adapterFor: (provider: string) => adapterFor(provider, fetch, keys),
       closeUsage: async (room: string) => { await admin.rpc("video_close_room", { p_room: room }); },
     });
+    } catch (e) {
+      await reportRun(admin, runIdOf(cbody), null, String(e));
+      throw e;
+    }
+    await reportRun(admin, runIdOf(cbody), r);
     return json(200, r as unknown as Record<string, unknown>);
   }
 

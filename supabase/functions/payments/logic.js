@@ -60,11 +60,17 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 /** Confere a assinatura do aviso (HMAC-SHA256) e a janela de 5 minutos. */
 export async function verifyStripeSignature(rawBody, header, secret, nowMs = Date.now(), toleranceSec = 300) {
   const { t, v1 } = parseSignature(header);
-  if (!secret || !t || v1.length === 0) return false;
+  // Vários endpoints (ex.: conta de teste e sandbox) ou uma troca de segredo em curso: STRIPE_WEBHOOK_SECRET aceita uma lista separada por vírgula/espaço.
+  const secrets = String(secret ?? "").split(/[\s,]+/).filter(Boolean).slice(0, 5);
+  if (secrets.length === 0 || !t || v1.length === 0) return false;
   if (Math.abs(nowMs / 1000 - t) > toleranceSec) return false;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const mac = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${rawBody}`)));
-  return v1.some((sig) => sig.length === mac.length && timingSafeEqual(sig, mac));
+  let valid = false;
+  for (const sec of secrets) {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(sec), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const mac = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${rawBody}`)));
+    if (v1.some((sig) => sig.length === mac.length && timingSafeEqual(sig, mac))) valid = true;
+  }
+  return valid;
 }
 
 function timingSafeEqual(a, b) {
@@ -88,5 +94,44 @@ export function classifyEvent(type) {
   if (type === "checkout.session.completed" || type === "checkout.session.async_payment_succeeded") return "paid_candidate";
   if (type === "checkout.session.async_payment_failed" || type === "checkout.session.expired") return "failed";
   if (type === "charge.refunded") return "refunded";
+  // Mudança de estado de um reembolso (pendente -> concluído/falho) e contestações: o aviso só aponta; o estado real é relido no Stripe.
+  if (type === "refund.created" || type === "refund.updated" || type === "refund.failed" || type === "charge.refund.updated") return "refund_changed";
+  if (typeof type === "string" && type.startsWith("charge.dispute.")) return "dispute";
   return "ignore";
+}
+
+/** Modo da conta pela chave secreta; nunca pelo segredo do webhook. Desconhecido = null. */
+export function modeOfKey(key) {
+  const m = /^(?:sk|rk)_(test|live)_/.exec(String(key ?? ""));
+  return m ? m[1] : null;
+}
+
+export const isMode = (m) => m === "test" || m === "live";
+
+/**
+ * Prova de modo: a chave tem modo conhecido E toda fonte informada (aviso, objeto relido na API) traz `livemode` booleano igual a ele.
+ * Qualquer lacuna = null: quem chama não altera nada financeiro. Nunca devolve "test" por omissão.
+ * (O objeto Refund do Stripe não traz `livemode`: o modo dele é provado pela cobrança relida.)
+ */
+export function modeProof(keyMode, ...sources) {
+  if (!isMode(keyMode) || !sources.length) return null;
+  for (const o of sources) if (typeof o?.livemode !== "boolean" || (o.livemode ? "live" : "test") !== keyMode) return null;
+  return keyMode;
+}
+
+/** O objeto/aviso veio do mesmo modo da chave? Sem `livemode` booleano não dá para provar: incompatível. */
+export function modeMatches(mode, obj) {
+  if (!mode || typeof obj?.livemode !== "boolean") return false;
+  return (obj.livemode ? "live" : "test") === mode;
+}
+
+/**
+ * O que um estado de reembolso do Stripe permite fazer no livro: SÓ "succeeded" é dinheiro que saiu da conta da casa.
+ * pending/requires_action = retido operacionalmente (nada lançado); failed/canceled = nada saiu.
+ */
+export function refundMovement(status) {
+  if (status === "succeeded") return "moved";
+  if (status === "pending" || status === "requires_action") return "pending";
+  if (status === "failed" || status === "canceled") return "failed";
+  return "unknown";
 }

@@ -108,10 +108,11 @@ test("a rotina diária inclui os reembolsos e um erro deles não derruba o resto
 
 test("interpretar o estorno do Stripe: aceito/pendente = ok; pedido inválido = falha; resto = não sabemos", () => {
   assert.deepEqual(interpretRefund({ ok: true, status: 200, data: { id: "re_1", status: "succeeded" } }), { outcome: "done", ref: "re_1" });
-  assert.equal(interpretRefund({ ok: true, status: 200, data: { id: "re_2", status: "pending" } }).outcome, "done", "Pix: a caminho");
+  assert.deepEqual(interpretRefund({ ok: true, status: 200, data: { id: "re_2", status: "pending" } }), { outcome: "pending", ref: "re_2" }, "pendente NÃO é concluído: o dinheiro ainda não saiu");
   assert.equal(interpretRefund({ ok: true, status: 200, data: { id: "re_3", status: "failed", failure_reason: "expired_or_canceled_card" } }).outcome, "failed");
   assert.equal(interpretRefund({ ok: false, status: 400, data: { error: { type: "invalid_request_error", code: "amount_too_large" } } }).outcome, "failed");
-  for (const unknown of [{ ok: false, status: 400, data: { error: { type: "invalid_request_error", code: "charge_already_refunded" } } }, { ok: false, status: 400, data: { error: { type: "idempotency_error" } } }, { ok: false, status: 429, data: {} }, { ok: false, status: 500, data: {} }, { ok: true, status: 200, data: { status: "???" } }]) {
+  assert.deepEqual(interpretRefund({ ok: false, status: 400, data: { error: { type: "invalid_request_error", code: "charge_already_refunded" } } }), { outcome: "pending", ref: null, code: "charge_already_refunded" });
+  for (const unknown of [{ ok: false, status: 400, data: { error: { type: "idempotency_error" } } }, { ok: false, status: 429, data: {} }, { ok: false, status: 500, data: {} }, { ok: true, status: 200, data: { status: "???" } }]) {
     assert.equal(interpretRefund(unknown), null);
   }
 });
@@ -134,10 +135,10 @@ test("adaptador Stripe: acha o pagamento pela página, estorna o valor exato com
   responses.unshift({ status: 200, body: { id: "x", payment_intent: "pi_77" } });
   assert.equal((await a.refund({ ref: "cs_x", amountCents: 1, idempotencyKey: "k" })).outcome, "failed");
   responses.unshift({ status: 200, body: { id: "x", payment_intent: "pi_77" } });
-  assert.equal(await a.refund({ ref: "cs_x", amountCents: 1, idempotencyKey: "k2" }), null);
+  assert.equal(await a.refund({ ref: "cs_x", amountCents: 1, idempotencyKey: "k2" }), null); // 503
   await assert.rejects(() => a.refund({ ref: "algo_estranho", amountCents: 1, idempotencyKey: "k3" }));
   const direct = []; const a2 = createStripeAdapter({ secret: "sk_test_x", webhookSecret: "w", fetchImpl: async (u, o) => { direct.push(u); return { ok: true, status: 200, json: async () => ({ id: "re_1", status: "pending" }) }; }, log: silent });
-  assert.equal((await a2.refund({ ref: "pi_55", amountCents: 100, idempotencyKey: "k4" })).outcome, "done");
+  assert.equal((await a2.refund({ ref: "pi_55", amountCents: 100, idempotencyKey: "k4" })).outcome, "pending");
   assert.deepEqual(direct.length, 1, "pagamento já conhecido (pi_) não consulta a página");
 });
 

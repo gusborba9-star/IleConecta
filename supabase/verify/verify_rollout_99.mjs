@@ -3,7 +3,9 @@
 import { readFileSync } from "node:fs";
 import { freshDb } from "./pgbase.mjs";
 let bad = 0; const ok = (n, c, d = "") => { console.log(`${c ? "PASS" : "FAIL"} ${n}${d ? " — " + String(d).slice(0, 260) : ""}`); if (!c) bad++; };
-const ROLL = new URL("../rollout/", import.meta.url).pathname;
+// Os passos 100–108 foram retirados de supabase/rollout no commit cc95d08 (o rollout seguinte foi renumerado); o conteúdo histórico, exatamente como foi
+// aplicado em produção, fica em fixtures/rollout_0091 (passo 99 idêntico ao de supabase/rollout).
+const ROLL = new URL("./fixtures/rollout_0091/", import.meta.url).pathname;
 const A = await freshDb("vf_roll99_a", { with64: true, max: 90 });   // produção depois dos passos 92–98: até a 0090
 const B = await freshDb("vf_roll99_b", { with64: true, max: 91 });   // referência: migrations 0001–0091
 ok("bases montadas", A.failed.length === 0 && B.failed.length === 0, [...A.failed, ...B.failed].join(" | "));

@@ -22,3 +22,11 @@ export function serverBackendAllowed(url, vercelEnv) {
   if (!isProdSupabaseUrl(url)) return true;
   return vercelEnv === "production";
 }
+
+/**
+ * Proteção na CONSTRUÇÃO (novas publicações): Preview/Development da Vercel que herdariam a URL de produção são construídos SEM a URL e SEM a chave
+ * (o app abre em modo demo, e o endereço de produção nem consta no pacote). VERCEL_ENV ausente (build local/CI) não bloqueia.
+ */
+export function shouldBlockProdBackend(url, vercelEnv) {
+  return typeof vercelEnv === "string" && vercelEnv !== "" && vercelEnv !== "production" && isProdSupabaseUrl(url);
+}
