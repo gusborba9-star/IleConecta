@@ -51,10 +51,17 @@ export function createStore(admin) {
     async disputeMovement({ paymentId, mode, disputeId, balanceTx, category, netCents }) {
       return must(await admin.rpc("ledger_record_dispute_movement", { p_payment: paymentId, p_mode: mode, p_dispute_id: disputeId, p_balance_tx: balanceTx, p_category: category, p_net_cents: netCents }), "dispute_movement");
     },
-    /** Contas de recebimento com pagamento recente: a conciliação diária lê o Stripe conta a conta. */
-    async activeAccounts(sinceIso) {
-      const rows = must(await admin.from("payments").select("stripe_account_id").not("stripe_account_id", "is", null).in("status", ["confirmado", "estornado"]).gte("created_at", sinceIso).limit(5000), "active_accounts") ?? [];
-      return [...new Set(rows.map((r) => r.stripe_account_id))].sort();
+    /** Contas de recebimento elegíveis, em ordem estável e paginadas por chave (depois do cursor): a conciliação diária percorre TODAS. */
+    async reconcileAccounts({ after, sinceIso, limit }) {
+      const rows = must(await admin.rpc("payments_reconcile_accounts", { p_after: after ?? null, p_since: sinceIso, p_limit: limit }), "reconcile_accounts") ?? [];
+      return rows.map((r) => (typeof r === "string" ? r : Object.values(r)[0]));
+    },
+    /** Reserva a rodada (cursor persistido, validade, intervalo mínimo entre ciclos). */
+    async reconcileClaim({ job = "payments-reconcile", leaseSeconds = 120, minHours = 20 } = {}) {
+      return must(await admin.rpc("payments_reconcile_claim", { p_job: job, p_lease_seconds: leaseSeconds, p_min_hours: minHours }), "reconcile_claim");
+    },
+    async reconcileAdvance({ job = "payments-reconcile", cursor, done, retry, finished, release }) {
+      return must(await admin.rpc("payments_reconcile_advance", { p_job: job, p_cursor: cursor ?? null, p_done: done ?? 0, p_retry: retry ?? [], p_finished: finished === true, p_release: release === true }), "reconcile_advance");
     },
     async paymentByRef(provider, ref) {
       return must(await admin.from("payments").select(PAYMENT_COLS).eq("provider", provider).eq("provider_ref", ref).maybeSingle(), "payment_by_ref");

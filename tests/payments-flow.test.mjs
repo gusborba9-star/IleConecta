@@ -412,14 +412,14 @@ test("charge.refunded total conclui o pedido aprovado; parcial é ignorado", asy
   assert.equal(c.store.refundRequests.get("rr1").status, "aprovado", "parcial não fecha o pedido");
   assert.equal(c.store.partials.length, 1, "parcial concluído é lançado (uma chamada ao livro)");
   assert.equal(c.store.partials[0].refunds[0].amount, 4000);
-  c.fake.st.chargeRefunded = 10000; c.fake.st.refunds = [{ id: "re_part0001", status: "succeeded", amount: 4000, charge: "ch_1" }, { id: "re_part0002", status: "succeeded", amount: 6000, charge: "ch_1" }];
+  c.fake.st.chargeRefunded = 10000; c.fake.st.refunds = [{ id: "re_part0001", status: "succeeded", amount: 4000, charge: "ch_1", balance_transaction: "txn_p0001" }, { id: "re_part0002", status: "succeeded", amount: 6000, charge: "ch_1", balance_transaction: "txn_p0002" }];
   await deliver(c, ev("evt_r2"));
   assert.equal(c.store.refundRequests.get("rr1").status, "reembolsado");
 });
 
 test("charge.refunded de cancelamento (sem pedido) conclui o estorno", async () => {
   const c = setup([confirmedPay]);
-  c.fake.st.chargeRefunded = 10000; c.fake.st.refunds = [{ id: "re_full0001", status: "succeeded", amount: 10000, charge: "ch_1" }];
+  c.fake.st.chargeRefunded = 10000; c.fake.st.refunds = [{ id: "re_full0001", status: "succeeded", amount: 10000, charge: "ch_1", balance_transaction: "txn_f0001" }];
   await deliver(c, { id: "evt_r3", type: "charge.refunded", account: "acct_1", data: { object: { id: "ch_1", amount: 10000, metadata: { payment_id: "p1" } } } });
   assert.equal(c.store.payments.get("p1").status, "estornado");
 });

@@ -32,8 +32,13 @@ function world({ mode = "test", charge = {}, refunds = [], feeRefunds = [], disp
     refundTotals: async (_id, m) => { const v = [...w.ledger.entries()].filter(([k]) => k.startsWith(m + "|")).map(([, x]) => x); return { refunded_cents: v.filter((x) => x.t === "refund").reduce((a, x) => a + x.amount, 0), fee_refunded_cents: v.filter((x) => x.t === "fee").reduce((a, x) => a + x.amount, 0) }; },
     disputeUpsert: async (d) => { const rank = (s) => (["won", "lost", "warning_closed", "charge_refunded"].includes(s) ? 3 : ["under_review", "warning_under_review"].includes(s) ? 2 : 1); const cur = w.disputes.get(d.id); if (cur && rank(d.status) < rank(cur.status)) return "ignorado_antigo"; w.disputes.set(d.id, d); return cur ? "atualizado" : "novo"; },
     disputeMovement: async ({ balanceTx, netCents, category }) => { if (w.movements.has(balanceTx)) return "ja_registrado"; w.movements.set(balanceTx, { netCents, category }); return "registrado"; },
-    activeAccounts: async () => ["acct_1", "acct_2"],
+    // cursor da conciliação diária (espelha 0242: reserva, cursor só avança, repetição, ciclo)
+    reconcileClaim: async () => { const r = w.rc; if (r.lease) return { status: "ocupado" }; const open = r.started && !r.complete; if (!open && !r.retry.length && r.started && !r.expired) return { status: "em_dia" };
+      if (!open && !r.retry.length) { r.started = Date.now(); r.complete = false; r.cursor = null; } r.lease = true; return { status: "ok", ciclo_aberto: !r.complete, since: new Date(Date.now() - 3 * 86400000).toISOString(), cursor: r.cursor, retry: r.retry }; },
+    reconcileAccounts: async ({ after, limit }) => w.accounts.filter((a) => !after || a > after).slice(0, limit),
+    reconcileAdvance: async ({ cursor, retry, finished, release }) => { const r = w.rc; if (finished) { r.cursor = null; r.complete = true; } else if (cursor) r.cursor = cursor; r.retry = retry ?? []; if (release) r.lease = false; },
   };
+  w.rc = { started: null, complete: true, cursor: null, retry: [], lease: false }; w.accounts = ["acct_1", "acct_2"];
   w.adapter = { id: "stripe", mode, verifyWebhook: () => true,
     getCharge: async () => w.state.charge, getDispute: async () => { if (w.state.dispute instanceof Error) throw w.state.dispute; return w.state.dispute; }, getRefund: async () => w.state.rfObj,
     refundsOfCharge: async () => ({ items: w.state.refunds, complete: true }), feeRefunds: async () => ({ livemode: w.state.feeLivemode, items: w.state.feeRefunds, complete: true }),
@@ -263,4 +268,103 @@ test("adaptador: modo pela chave, leitura da comissão/reembolsos na conta da ca
   const r = await a.refund({ ref: "cs_1", account: "acct_1", idempotencyKey: "k" });
   assert.equal(r.status, "pending"); assert.match(reqs[6].o.body, /refund_application_fee=true/, "estorno do Connect devolve a comissão junto");
   assert.equal(createStripeAdapter({ secret: "nope", webhookSecret: "w", log: silent }).mode, null);
+});
+
+// ---------- prova de movimentação: balance_transaction real em cada estorno e devolução de comissão ----------
+const PART = { charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } } };
+for (const [nome, ref, fee] of [
+  ["estorno sem balance_transaction", RF("re_p0001", 4000, { balance_transaction: null }), FE("fre_0001", 600)],
+  ["estorno com balance_transaction que não é txn_", RF("re_p0001", 4000, { balance_transaction: "re_p0001" }), FE("fre_0001", 600)],
+  ["devolução de comissão sem balance_transaction", RF("re_p0001", 4000), { id: "fre_0001", amount: 600, balance_transaction: null }],
+]) {
+  test(`prova: ${nome} — nada é lançado, vira divergência e aguarda`, async () => {
+    const w = world({ ...PART, refunds: [ref], feeRefunds: [fee] });
+    const r = await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent });
+    assert.equal(r.outcome, "aguarda_balance_transaction"); assert.equal(w.ledger.size, 0); assert.equal(w.complete.length + w.cancel.length, 0);
+    assert.ok(w.div.some((d) => d.kind === "sem_balance_transaction"));
+  });
+}
+test("prova: estorno TOTAL sem balance_transaction não fecha o pagamento; com a transação, fecha", async () => {
+  const w = world({ charge: { amountRefunded: 10000, fee: { id: "fee_1", amount: 1500, amountRefunded: 1500, livemode: false } }, refunds: [RF("re_p0001", 10000, { balance_transaction: null })], feeRefunds: [FE("fre_0001", 1500)] });
+  let r = await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent });
+  assert.equal(r.outcome, "aguarda_balance_transaction"); assert.equal(w.complete.length, 0); assert.equal(w.pay.status, "confirmado");
+  w.state.refunds = [RF("re_p0001", 10000)]; r = await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent });
+  assert.equal(r.outcome, "total"); assert.equal(w.complete.length, 1);
+});
+test("prova: aguardando a transação, a repetição seguinte lança uma única vez (balance_transaction expandida também vale)", async () => {
+  const w = world({ ...PART, refunds: [RF("re_p0001", 4000, { balance_transaction: null })], feeRefunds: [FE("fre_0001", 600)] });
+  await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent }); assert.equal(w.ledger.size, 0);
+  w.state.refunds = [RF("re_p0001", 4000, { balance_transaction: { id: "txn_re_p0001", net: -4000 } })];
+  assert.equal((await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent })).outcome, "registrado"); assert.equal(w.ledger.size, 2);
+  await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent }); assert.equal(w.ledger.size, 2);
+});
+test("prova: o banco também recusa (defesa em profundidade) e o núcleo registra divergência", async () => {
+  const w = world({ ...PART, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fre_0001", 600)] }); w.store.recordRefunds = async () => "sem_balance_transaction";
+  assert.equal((await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent })).outcome, "sem_balance_transaction");
+  assert.ok(w.div.some((d) => d.kind === "sem_balance_transaction"));
+});
+
+// ---------- completude da leitura: resultado parcial nunca é declarado conciliado ----------
+test("paginação: lista de estornos incompleta → parcial, sem lançar nem fechar; completa → concilia", async () => {
+  const w = world({ ...PART, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fre_0001", 600)] });
+  const ok = w.adapter.refundsOfCharge; w.adapter.refundsOfCharge = async () => ({ items: w.state.refunds, complete: false });
+  const r = await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent });
+  assert.equal(r.outcome, "parcial"); assert.equal(w.ledger.size, 0); assert.ok(w.div.some((d) => d.kind === "conciliacao_parcial"));
+  w.adapter.refundsOfCharge = ok; assert.equal((await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent })).outcome, "registrado");
+});
+test("paginação: devoluções de comissão incompletas → parcial (nem total fecha)", async () => {
+  const w = world({ charge: { amountRefunded: 10000, fee: { id: "fee_1", amount: 1500, amountRefunded: 1500, livemode: false } }, refunds: [RF("re_p0001", 10000)], feeRefunds: [FE("fre_0001", 1500)] });
+  w.adapter.feeRefunds = async () => ({ livemode: false, items: w.state.feeRefunds, complete: false });
+  const r = await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent });
+  assert.equal(r.outcome, "parcial"); assert.equal(w.complete.length, 0); assert.equal(w.ledger.size, 0);
+});
+test("paginação (adaptador): segue starting_after até o fim; estoura o teto → complete:false; devolução de comissão sem conta conectada", async () => {
+  const reqs = []; const mk = (n, more, from = 0) => ({ data: Array.from({ length: n }, (_, i) => ({ id: `re_${from + i}` })), has_more: more });
+  const q = [mk(100, true, 0), mk(100, true, 100), mk(30, false, 200)];
+  const a = createStripeAdapter({ secret: "sk_test_x", webhookSecret: "w", fetchImpl: async (u, o) => { reqs.push({ u, o }); return { ok: true, status: 200, json: async () => q.shift() }; }, log: silent });
+  const r = await a.refundsOfCharge({ chargeId: "ch_1", account: "acct_1" });
+  assert.equal(r.items.length, 230); assert.equal(r.complete, true); assert.match(reqs[1].u, /starting_after=re_99/); assert.match(reqs[2].u, /starting_after=re_199/); assert.equal(reqs[2].o.headers["Stripe-Account"], "acct_1");
+  q.push(mk(100, true, 0), mk(100, true, 100)); const cut = await a.refundsOfCharge({ chargeId: "ch_1", account: "acct_1", maxPages: 2 }); assert.equal(cut.complete, false); assert.equal(cut.items.length, 200);
+  reqs.length = 0; q.push({ id: "fee_1", livemode: false }, mk(100, true, 0), mk(5, false, 100));
+  const f = await a.feeRefunds({ feeId: "fee_1" }); assert.equal(f.items.length, 105); assert.equal(f.complete, true); assert.ok(reqs.every((x) => x.o.headers["Stripe-Account"] === undefined));
+  q.push(mk(100, true, 0), { data: [], has_more: true }); const bad = await a.listSince({ kind: "disputes", sinceSec: 1, account: "acct_1" }); assert.equal(bad.complete, false, "página vazia com has_more não é fim");
+});
+
+// ---------- conciliação diária: todas as contas, cursor, retomada, repetição ----------
+const many = (n) => Array.from({ length: n }, (_, i) => `acct_${String(i + 10).padStart(3, "0")}`);
+test("diária: percorre TODAS as contas elegíveis em várias rodadas, sem pular nem repetir, e depois fica em dia", async () => {
+  const w = world(); w.accounts = many(25); const seen = []; w.adapter.listSince = async ({ account, kind }) => { if (kind === "refunds") seen.push(account); return { items: [], complete: true }; };
+  let runs = 0, o;
+  do { o = await reconcileRecent({ registry: w.registry, store: w.store, maxAccounts: 10, pageSize: 4, log: silent }); runs++; } while (!o.finished && runs < 10);
+  assert.equal(runs, 3); assert.deepEqual(seen, w.accounts); assert.equal(o.skipped, 0);
+  const again = await reconcileRecent({ registry: w.registry, store: w.store, log: silent }); assert.equal(again.status, "em_dia"); assert.equal(seen.length, 25);
+});
+test("diária: orçamento de tempo curto retoma do cursor (rodada incompleta é reportada como parcial)", async () => {
+  const w = world(); w.accounts = many(6); const seen = []; w.adapter.listSince = async ({ account, kind }) => { if (kind === "refunds") seen.push(account); await new Promise((r) => setTimeout(r, 5)); return { items: [], complete: true }; };
+  const a = await reconcileRecent({ registry: w.registry, store: w.store, budgetMs: 12, pageSize: 2, log: silent });
+  assert.equal(a.incomplete, true); assert.equal(a.finished, false); assert.equal(a.skipped, 1); assert.ok(seen.length >= 1 && seen.length < 6);
+  const before = seen.length; await reconcileRecent({ registry: w.registry, store: w.store, budgetMs: 10000, log: silent });
+  assert.deepEqual(seen, w.accounts, "continuou do cursor: todas uma única vez"); assert.ok(before < 6);
+});
+test("diária: rodada simultânea é recusada (reserva) e não processa nada", async () => {
+  const w = world(); w.rc.lease = true; const o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent });
+  assert.equal(o.status, "ocupado"); assert.equal(o.accounts, 0); assert.equal(o.incomplete, true);
+});
+test("diária: conta com leitura parcial não é dada como conciliada — repete e, após 5 tentativas, vira divergência", async () => {
+  const w = world(); w.accounts = ["acct_1"]; w.adapter.listSince = async () => ({ items: [], complete: false });
+  let o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent });
+  assert.equal(o.incomplete, true); assert.equal(o.retry, 1); assert.equal(o.finished, false); assert.deepEqual(w.rc.retry, [{ a: "acct_1", n: 1 }]);
+  for (let i = 0; i < 5; i++) { w.rc.expired = true; o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent }); }
+  assert.ok(w.div.some((d) => d.kind === "conciliacao_conta_incompleta")); assert.equal(w.rc.retry.length, 0);
+});
+test("diária: cobrança parcial/sem prova numa conta mantém a conta na repetição; depois de corrigida, concilia", async () => {
+  const w = world({ ...PART, refunds: [RF("re_p0001", 4000, { balance_transaction: null })], feeRefunds: [FE("fre_0001", 600)] }); w.accounts = ["acct_1"];
+  let o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent }); assert.equal(o.retry, 1); assert.equal(w.ledger.size, 0);
+  w.state.refunds = [RF("re_p0001", 4000)]; w.rc.expired = true; o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent });
+  assert.equal(o.retry, 0); assert.equal(w.ledger.size, 2); assert.equal(o.finished, true);
+});
+test("diária: erro numa conta não impede as seguintes; a conta com erro fica para repetir", async () => {
+  const w = world(); w.accounts = many(3); const seen = []; w.adapter.listSince = async ({ account, kind }) => { if (kind === "refunds") seen.push(account); if (account === w.accounts[0]) throw new Error("rede"); return { items: [], complete: true }; };
+  const o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent });
+  assert.equal(seen.length, 3); assert.equal(o.errors.length, 1); assert.equal(o.retry, 1); assert.equal(o.finished, false);
 });

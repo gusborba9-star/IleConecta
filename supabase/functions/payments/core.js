@@ -124,6 +124,10 @@ const dvRecord = async (store, adapter, object, kind, expected, ledger, detail) 
   return store.divergence?.({ source: "payments", mode: adapter.mode, object, kind, expected: expected ?? null, ledger: ledger ?? null, detail: detail ?? {} });
 };
 
+/** Id da balance_transaction (string ou objeto expandido) e prova de que é uma transação real do Stripe. */
+const txnId = (o) => (typeof o?.balance_transaction === "string" ? o.balance_transaction : o?.balance_transaction?.id ?? null);
+const hasTxn = (o) => /^txn_[A-Za-z0-9_]{4,}$/.test(String(txnId(o) ?? ""));
+
 /**
  * Concilia UMA cobrança direta com o Stripe: relê a cobrança, os reembolsos e as devoluções de comissão e põe o livro de acordo.
  *  - Reembolso só vale como movimento quando `succeeded`; pendente = retenção operacional; falho/cancelado = nada saiu.
@@ -143,6 +147,7 @@ export async function reconcileCharge({ store, adapter, chargeId, account, event
   assertSameTransaction(pay, { provider: adapter.id, account });
 
   const rl = await adapter.refundsOfCharge({ chargeId, account });
+  if (rl.complete !== true) { await dvRecord(store, adapter, chargeId, "conciliacao_parcial", ch.amountRefunded, null, { payment_id: pay.id, lido: rl.items.length, parte: "estornos" }); return { outcome: "parcial" }; }
   const moved = rl.items.filter((r) => refundMovement(r.status) === "moved");
   for (const r of rl.items) {
     if (refundMovement(r.status) === "failed") await dvRecord(store, adapter, r.id, "estorno_falhou", Number(r.amount), null, { payment_id: pay.id, status: r.status, failure_reason: r.failure_reason ?? null });
@@ -153,7 +158,15 @@ export async function reconcileCharge({ store, adapter, chargeId, account, event
   if (ch.fee) {
     const fr = await adapter.feeRefunds({ feeId: ch.fee.id });
     if (!modeProof(adapter.mode, fr)) { await dvRecord(store, adapter, ch.fee.id, "modo_incompativel", null, null, { fee_livemode: fr?.livemode ?? null }); return { outcome: "modo_incompativel" }; }
+    if (fr.complete !== true) { await dvRecord(store, adapter, chargeId, "conciliacao_parcial", ch.fee.amountRefunded, null, { payment_id: pay.id, lido: fr.items.length, parte: "devolucoes_de_comissao" }); return { outcome: "parcial" }; }
     feeItems = fr.items;
+  }
+  // PROVA DE MOVIMENTAÇÃO: o id de um estorno ou de uma devolução de comissão NÃO prova que o dinheiro se moveu. Sem balance_transaction real (txn_…) em cada um,
+  // nada é lançado nem fechado: registra divergência e aguarda (a próxima leitura do Stripe traz a transação).
+  const semProva = [...moved.map((r) => ["estorno", r]), ...feeItems.map((f) => ["devolucao_de_comissao", f])].filter(([, o]) => !hasTxn(o));
+  if (semProva.length) {
+    for (const [tipo, o] of semProva) await dvRecord(store, adapter, String(o.id), "sem_balance_transaction", Number(o.amount), null, { payment_id: pay.id, tipo, charge: chargeId });
+    return { outcome: "aguarda_balance_transaction", pendentes: semProva.length };
   }
   const full = totalMoved > 0 && totalMoved >= ch.amount;
   const out = { outcome: "sem_movimento", moved: totalMoved };
@@ -164,10 +177,11 @@ export async function reconcileCharge({ store, adapter, chargeId, account, event
     else if (pay.status === "confirmado") await store.completeCancelRefund(pay.id);
     out.outcome = "total";
   } else if (moved.length) {
-    const res = await store.recordRefunds({ paymentId: pay.id, mode, refunds: moved.map((r) => ({ id: String(r.id), balance_tx: typeof r.balance_transaction === "string" ? r.balance_transaction : r.balance_transaction?.id ?? null, amount: Number(r.amount) })),
-      feeRefunds: feeItems.map((f) => ({ id: String(f.id), balance_tx: typeof f.balance_transaction === "string" ? f.balance_transaction : f.balance_transaction?.id ?? null, amount: Number(f.amount) })) });
+    const res = await store.recordRefunds({ paymentId: pay.id, mode, refunds: moved.map((r) => ({ id: String(r.id), balance_tx: txnId(r), amount: Number(r.amount) })),
+      feeRefunds: feeItems.map((f) => ({ id: String(f.id), balance_tx: txnId(f), amount: Number(f.amount) })) });
     out.outcome = res;
     if (res === "aguarda_comissao") await dvRecord(store, adapter, chargeId, "estorno_sem_comissao_devolvida", totalMoved, null, { payment_id: pay.id, fee_refunded: ch.fee?.amountRefunded ?? 0 });
+    else if (res === "sem_balance_transaction") await dvRecord(store, adapter, chargeId, "sem_balance_transaction", totalMoved, null, { payment_id: pay.id, origem: "banco" });
     else if (res === "excede_pago" || res === "excede_comissao" || res === "total") await dvRecord(store, adapter, chargeId, `livro_${res}`, totalMoved, null, { payment_id: pay.id });
   }
   // Conferência final Stripe x livro (só enquanto o pagamento está aberto no livro; fechado por total o livro já assume o integral).
@@ -229,34 +243,83 @@ export async function reconcileDispute({ store, adapter, disputeId, account, eve
 }
 
 /**
- * Conciliação DIÁRIA independente de aviso: lê no Stripe, por conta de casa, os reembolsos e as contestações recentes e aplica o mesmo tratamento
- * do aviso. Tempo limitado (orçamento): o que não coube é reportado como parcial e retomado na rodada seguinte (rotação diária).
+ * Conciliação DIÁRIA independente de aviso. Percorre TODAS as contas conectadas elegíveis (pagamento recente), com cursor persistido no banco:
+ * cada rodada tem orçamento de tempo e de contas; o que não coube continua do cursor na rodada seguinte (rodada interrompida retoma do último cursor, nunca do zero).
+ * A janela de leitura é fixa por ciclo e contígua com o ciclo anterior. Conta com leitura parcial ou com erro NÃO é dada como conciliada: entra na lista
+ * de repetição (até 5 tentativas; depois vira divergência visível). O resultado só é "completo" quando o ciclo chegou ao fim e nada ficou para repetir.
  */
-export async function reconcileRecent({ registry, store, nowMs = Date.now(), windowDays = 3, budgetMs = 20000, maxAccounts = 200, log = console }) {
-  const out = { accounts: 0, refunds_charges: 0, disputes: 0, incomplete: false, errors: [] };
+export async function reconcileRecent({ registry, store, nowMs = Date.now(), budgetMs = 20000, maxAccounts = 200, pageSize = 50, maxAttempts = 5, log = console }) {
+  const out = { accounts: 0, refunds_charges: 0, disputes: 0, incomplete: false, finished: false, retry: 0, errors: [], status: "ok" };
   const adapter = registry.byId?.("stripe");
   if (!adapter || typeof adapter.listSince !== "function") return out;
-  if (!isMode(adapter.mode)) { out.errors.push("modo da chave desconhecido: conciliação não executada"); return out; }
-  const sinceSec = nowMs / 1000 - windowDays * 86400;
-  let accounts = (await store.activeAccounts(new Date(nowMs - 90 * 86400000).toISOString())).slice(0, 2000);
-  const day = Math.floor(nowMs / 86400000);
-  if (accounts.length > maxAccounts) { const k = (day * maxAccounts) % accounts.length; accounts = [...accounts.slice(k), ...accounts.slice(0, k)].slice(0, maxAccounts); out.incomplete = true; }
+  if (!isMode(adapter.mode)) { out.errors.push("modo da chave desconhecido: conciliação não executada"); out.incomplete = true; out.skipped = 1; return out; }
+  const st = await store.reconcileClaim({ leaseSeconds: 120, minHours: 20 });
+  if (!st || st.status !== "ok") { out.status = st?.status ?? "indisponivel"; out.incomplete = st?.status === "ocupado"; out.skipped = out.incomplete ? 1 : 0; return out; }
+  const sinceSec = new Date(st.since).getTime() / 1000;
   const started = Date.now();
-  for (const account of accounts) {
-    if (Date.now() - started > budgetMs) { out.incomplete = true; break; }
-    out.accounts++;
-    try {
-      const rs = await adapter.listSince({ kind: "refunds", sinceSec, account });
-      const ds = await adapter.listSince({ kind: "disputes", sinceSec, account });
-      if (!rs.complete || !ds.complete) out.incomplete = true;
-      const charges = new Set(rs.items.map((r) => (typeof r.charge === "string" ? r.charge : r.charge?.id)).filter(Boolean));
-      for (const ch of charges) { try { await reconcileCharge({ store, adapter, chargeId: ch, account, log }); out.refunds_charges++; } catch (e) { out.errors.push(`cobrança ${ch}: ${msg(e)}`); } }
-      for (const d of ds.items) { try { await reconcileDispute({ store, adapter, disputeId: d.id, account, log }); out.disputes++; } catch (e) { out.errors.push(`disputa ${d.id}: ${msg(e)}`); } }
-    } catch (e) {
-      out.errors.push(`conta ${String(account).slice(0, 12)}: ${msg(e)}`);
+  const overBudget = () => Date.now() - started > budgetMs;
+  let retry = (Array.isArray(st.retry) ? st.retry : []).map((r) => ({ a: String(r.a), n: Number(r.n) || 1 }));
+  const nextRetry = [];
+  let cursor = st.cursor ?? null, doneSinceSave = 0;
+
+  const processAccount = async (account) => {
+    let complete = true;
+    const rs = await adapter.listSince({ kind: "refunds", sinceSec, account });
+    const ds = await adapter.listSince({ kind: "disputes", sinceSec, account });
+    if (rs.complete !== true || ds.complete !== true) complete = false;
+    const charges = new Set(rs.items.map((r) => (typeof r.charge === "string" ? r.charge : r.charge?.id)).filter(Boolean));
+    for (const ch of charges) {
+      try { const r = await reconcileCharge({ store, adapter, chargeId: ch, account, log }); out.refunds_charges++; if (r?.outcome === "parcial" || r?.outcome === "aguarda_balance_transaction" || r?.outcome === "modo_incompativel") complete = false; }
+      catch (e) { complete = false; out.errors.push(`cobrança ${ch}: ${msg(e)}`); }
     }
+    for (const d of ds.items) {
+      try { const r = await reconcileDispute({ store, adapter, disputeId: d.id, account, log }); out.disputes++; if (r?.outcome === "modo_incompativel") complete = false; }
+      catch (e) { complete = false; out.errors.push(`disputa ${d.id}: ${msg(e)}`); }
+    }
+    return complete;
+  };
+  const settle = async (account, attempts) => {
+    out.accounts++;
+    let ok = false;
+    try { ok = await processAccount(account); } catch (e) { out.errors.push(`conta ${String(account).slice(0, 12)}: ${msg(e)}`); }
+    if (ok) return;
+    if (attempts >= maxAttempts) {
+      await dvRecord(store, adapter, String(account), "conciliacao_conta_incompleta", null, null, { tentativas: attempts });
+      out.errors.push(`conta ${String(account).slice(0, 12)}: ${maxAttempts} tentativas sem conciliar por completo`);
+    } else nextRetry.push({ a: account, n: attempts + 1 });
+    out.incomplete = true;
+  };
+  const save = async (finished, release) => {
+    await store.reconcileAdvance({ cursor, done: doneSinceSave, retry: [...nextRetry, ...retry], finished, release });
+    doneSinceSave = 0;
+  };
+
+  // 1) contas a repetir (leitura parcial ou erro de rodadas anteriores)
+  const pending = retry; retry = []; let stop = false;
+  for (let i = 0; i < pending.length; i++) {
+    if (overBudget() || out.accounts >= maxAccounts) { retry = pending.slice(i); stop = true; out.incomplete = true; break; }
+    await settle(pending[i].a, pending[i].n);
   }
-  out.skipped = out.incomplete ? 1 : 0; // contas/janela que não couberam: retomadas na próxima rodada
+  // 2) ciclo aberto: próximas contas depois do cursor, até o fim, o orçamento ou o teto de contas
+  let finished = !st.ciclo_aberto;
+  if (st.ciclo_aberto && retry.length === 0) {
+    const sinceIso = new Date(Date.now() - 180 * 86400000).toISOString();
+    for (;;) {
+      if (overBudget() || out.accounts >= maxAccounts) { stop = true; out.incomplete = true; break; }
+      const batch = await store.reconcileAccounts({ after: cursor, sinceIso, limit: Math.min(pageSize, maxAccounts - out.accounts) });
+      if (!batch.length) { finished = true; break; }
+      for (const account of batch) {
+        if (overBudget()) { stop = true; out.incomplete = true; break; }
+        await settle(account, 0); cursor = account; doneSinceSave++;
+      }
+      await save(false, false);
+      if (stop) break;
+    }
+  } else if (st.ciclo_aberto) { finished = false; }
+  out.finished = finished && !stop && retry.length === 0 && nextRetry.length === 0;
+  await save(finished && retry.length === 0, true);
+  out.retry = nextRetry.length + retry.length;
+  out.skipped = out.incomplete || !finished || out.retry > 0 ? 1 : 0; // ficou para a próxima rodada (cursor/repetição persistidos)
   return out;
 }
 

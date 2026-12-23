@@ -32,6 +32,20 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
     return data;
   }
 
+  /** Lista paginada (limit 100, starting_after) até o fim ou até o teto de páginas. `complete:false` = ficou página sem ler: o chamador NÃO pode declarar conciliado. */
+  async function pageAll(path, { account, maxPages = 10 } = {}) {
+    const items = []; let after = null;
+    for (let i = 0; i < maxPages; i++) {
+      const page = await call(`${path}${path.includes("?") ? "&" : "?"}limit=100${after ? `&starting_after=${encodeURIComponent(after)}` : ""}`, { account });
+      const data = Array.isArray(page?.data) ? page.data : [];
+      items.push(...data);
+      if (page?.has_more !== true) return { items, complete: true };
+      if (!data.length) return { items, complete: false };
+      after = data[data.length - 1].id;
+    }
+    return { items, complete: false };
+  }
+
   /** Liga o Pix nas configurações de formas de pagamento da conta da casa. */
   async function ensurePixOn(account) {
     try {
@@ -90,27 +104,19 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
     async getRefund({ id, account }) {
       return call(`/v1/refunds/${encodeURIComponent(id)}`, { account });
     },
-    /** Todos os reembolsos de uma cobrança direta (relidos na conta da casa). */
-    async refundsOfCharge({ chargeId, account }) {
-      const r = await call(`/v1/refunds?charge=${encodeURIComponent(chargeId)}&limit=100`, { account });
-      return { items: r.data ?? [], complete: r.has_more !== true };
+    /** Todos os reembolsos de uma cobrança direta (relidos na conta da casa), PAGINADOS até o fim. `complete:false` = o teto de páginas foi atingido: o resultado é parcial. */
+    async refundsOfCharge({ chargeId, account, maxPages = 10 }) {
+      return pageAll(`/v1/refunds?charge=${encodeURIComponent(chargeId)}`, { account, maxPages });
     },
-    /** Devoluções da comissão (application fee) de uma cobrança: objeto da PLATAFORMA (sem conta conectada). `livemode` vem do objeto da comissão. */
-    async feeRefunds({ feeId }) {
+    /** Devoluções da comissão (application fee) de uma cobrança: objeto da PLATAFORMA (sem conta conectada), paginadas até o fim. `livemode` vem do objeto da comissão. */
+    async feeRefunds({ feeId, maxPages = 10 }) {
       const fee = await call(`/v1/application_fees/${encodeURIComponent(feeId)}`);
-      const r = await call(`/v1/application_fees/${encodeURIComponent(feeId)}/refunds?limit=100`);
-      return { livemode: fee.livemode, items: r.data ?? [], complete: r.has_more !== true };
+      const r = await pageAll(`/v1/application_fees/${encodeURIComponent(feeId)}/refunds`, { maxPages });
+      return { livemode: fee.livemode, items: r.items, complete: r.complete };
     },
     /** Janela independente de aviso: reembolsos ou contestações criados desde `sinceSec` na conta da casa (paginada, teto de páginas). */
-    async listSince({ kind, sinceSec, account, maxPages = 3 }) {
-      const out = []; let after = null;
-      for (let i = 0; i < maxPages; i++) {
-        const page = await call(`/v1/${kind}?created[gte]=${Math.floor(sinceSec)}&limit=100${after ? `&starting_after=${encodeURIComponent(after)}` : ""}`, { account });
-        out.push(...(page.data ?? []));
-        if (!page.has_more || !page.data?.length) return { items: out, complete: true };
-        after = page.data[page.data.length - 1].id;
-      }
-      return { items: out, complete: false };
+    async listSince({ kind, sinceSec, account, maxPages = 10 }) {
+      return pageAll(`/v1/${kind}?created[gte]=${Math.floor(sinceSec)}`, { account, maxPages });
     },
     async getDispute({ id, account }) {
       return call(`/v1/disputes/${encodeURIComponent(id)}`, { account });

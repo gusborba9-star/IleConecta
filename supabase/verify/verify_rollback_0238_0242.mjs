@@ -23,6 +23,7 @@ await q("set session_replication_role = origin");
 await q("select ledger_record_refunds($1,'test','[{\"id\":\"re_rb000001\",\"balance_tx\":\"txn_rb0001\",\"amount\":2500}]','[{\"id\":\"fre_rb00001\",\"balance_tx\":\"txn_rbf001\",\"amount\":375}]')", [P]);
 await q("select ledger_divergence_record('payments','test','ch_rb','estorno_parcial',2500,null,'{}')");
 await q("select ledger_divergence_record('platform-billing','live','dp_rb','disputa_lost',900,null,'{\"a\":1}')");
+await q("select payments_reconcile_claim('payments-reconcile',120,20)"); await q("select payments_reconcile_advance('payments-reconcile','acct_rb3',3,$1::jsonb,false,true)", [JSON.stringify([{ a: "acct_rb1", n: 2 }])]);
 await q("select payment_dispute_upsert('test','dp_rb000001','ch_rb',$1,'acct_1','under_review','fraudulent',10000,'brl',now()+interval '3 days',now(),'{}')", [P]);
 await q("insert into mfa_recovery_requests(user_id,status,note) values ($1,'aberto','perdi'),($2,'executado','antigo')", [U2, OWN]).then(async (r) => { if (r.err) throw new Error(r.err); });
 await q("update mfa_enforcement set enforced = true, changed_by = $1", [OWN]);
@@ -32,10 +33,11 @@ const SUMS = {
   recuperacao: "select count(*)::int n, md5(coalesce(string_agg(id::text||user_id::text||status||coalesce(note,'')||requested_at::text,'|' order by id),'')) h from {T}",
   chave: "select count(*)::int n, md5(coalesce(string_agg(enforced::text||changed_at::text||coalesce(changed_by::text,''),'|'),'')) h from {T}",
   execucoes: "select count(*)::int n, md5(coalesce(string_agg(run_id::text||job||outcome||scheduled_for::text||coalesce(items_processed,0)::text,'|' order by run_id),'')) h from {T}",
+  cursor: "select count(*)::int n, md5(coalesce(string_agg(job||coalesce(cursor_account,'')||retry_accounts::text||accounts_done::text,'|' order by job),'')) h from {T}",
   disputas: "select count(*)::int n, md5(coalesce(string_agg(id::text||stripe_dispute_id||status||mode||coalesce(amount_cents,0)::text,'|' order by id),'')) h from {T}",
   livro: "select count(*)::int n, md5(coalesce(string_agg(id::text||entry_type||amount_cents::text||mode||coalesce(stripe_object_id,'')||coalesce(movement_type,''),'|' order by id),'')) h from ledger_entries",
 };
-const T = { divergencias: "ledger_divergencias", recuperacao: "mfa_recovery_requests", chave: "mfa_enforcement", execucoes: "cron_edge_runs", disputas: "payment_disputes" };
+const T = { divergencias: "ledger_divergencias", recuperacao: "mfa_recovery_requests", chave: "mfa_enforcement", execucoes: "cron_edge_runs", disputas: "payment_disputes", cursor: "payment_reconcile_state" };
 const sum = async (k, tbl) => (await q(SUMS[k].replace("{T}", tbl ?? T[k]))).rows?.[0];
 const before = {}; for (const k of Object.keys(SUMS)) before[k] = await sum(k);
 ok("semente de histórico criada em todas as tabelas", Object.entries(before).every(([k, v]) => v && v.n >= 1), JSON.stringify(Object.fromEntries(Object.entries(before).map(([k, v]) => [k, v?.n]))));
@@ -45,7 +47,7 @@ const defsNew = await fnDefs();
 // ---- reversão (ordem inversa) ----
 for (const m of ["0242", "0241", "0240", "0239", "0238"]) { const r = await q(rd(`rollback/${m}_rollback.sql`)); ok(`rollback ${m} aplica sem erro`, !r.err, r.err); }
 ok("reversão devolve as funções administrativas/rotinas às definições anteriores", (await fnDefs()) !== defsNew);
-const ARQ = { divergencias: "ledger_divergencias_arquivo_0238", recuperacao: "mfa_recovery_requests_arquivo_0240", chave: "mfa_enforcement_arquivo_0240", execucoes: "cron_edge_runs_arquivo_0241", disputas: "payment_disputes_arquivo_0242" };
+const ARQ = { divergencias: "ledger_divergencias_arquivo_0238", recuperacao: "mfa_recovery_requests_arquivo_0240", chave: "mfa_enforcement_arquivo_0240", execucoes: "cron_edge_runs_arquivo_0241", disputas: "payment_disputes_arquivo_0242", cursor: "payment_reconcile_state_arquivo_0242" };
 for (const k of Object.keys(ARQ)) {
   const a = await sum(k, ARQ[k]);
   ok(`${k}: nenhum registro perdido na reversão (arquivo com a mesma contagem e checksum)`, a && a.n === before[k].n && a.h === before[k].h, JSON.stringify([a, before[k]]));

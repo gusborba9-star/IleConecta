@@ -72,7 +72,7 @@ x = await svc((c) => rec(c, G.id, "re_g10000", 9000, "test", ["fre_g10000", 1350
 x = await svc((c) => rec(c, G.id, "re_g_total0", 1000)); ok("estorno que zera o saldo restante vira 'total' (fechamento lança o restante)", x.rows?.[0].r === "total" && (await sum(G.id, "bruto")) === -9000);
 const done4 = await svc((c) => q(c, "select complete_cancel_refund($1) r", [G.id]));
 ok("fechamento do total: bruto -10000, plataforma -1500, casa -8500, sem linha zerada", !done4.err && (await sum(G.id, "bruto")) === -10000 && (await sum(G.id, "plataforma")) === -1500 && (await sum(G.id, "casa")) === -8500 && (await sv("select count(*)::int n from ledger_entries where payment_id=$1 and amount_cents=0", [G.id])).rows[0].n === 0, done4.err);
-x = await svc((c) => q(c, "select ledger_record_refunds($1,'test','[{\"id\":\"re_xx10000\",\"amount\":5}]','[]') r", [G.id])); ok("depois do total, qualquer estorno é 'pagamento_encerrado'", x.rows?.[0].r === "pagamento_encerrado");
+x = await svc((c) => q(c, "select ledger_record_refunds($1,'test','[{\"id\":\"re_xx10000\",\"balance_tx\":\"txn_xx10000\",\"amount\":5}]','[]') r", [G.id])); ok("depois do total, qualquer estorno é 'pagamento_encerrado'", x.rows?.[0].r === "pagamento_encerrado");
 // ---- concorrência ----
 const D = await seedPay();
 const res = await Promise.all(Array.from({ length: 20 }, () => svc((c) => rec(c, D.id, "re_conc0000", 1000))));
@@ -120,6 +120,35 @@ ok("valor zero recusado", !!(await svc((c) => mv(c, "txn_x40000", "dispute", 0))
 ok("a comissão da plataforma nunca é lançada por contestação", (await sum(F.id, "plataforma")) === 0);
 const cm = await Promise.all(Array.from({ length: 15 }, () => svc((c) => mv(c, "txn_conc0000", "dispute", -300))));
 ok("15 lançamentos concorrentes da mesma transação: 1 linha", cm.every((r) => !r.err) && (await sv("select count(*)::int n from ledger_entries where stripe_object_id='txn_conc0000'")).rows[0].n === 1);
+// ---- prova de movimentação: id de estorno sozinho NÃO é prova (balance_transaction real obrigatória) ----
+const PV = await seedPay();
+const noTx = async (rs, fs) => (await svc((c) => q(c, "select ledger_record_refunds($1,'test',$2::jsonb,$3::jsonb) r", [PV.id, JSON.stringify(rs), JSON.stringify(fs)]))).rows?.[0]?.r;
+ok("estorno SEM balance_transaction: nada lançado", (await noTx([{ id: "re_e10000", amount: 4000 }], [])) === "sem_balance_transaction" && (await sum(PV.id, "bruto")) === 0);
+ok("estorno com balance_transaction inválida (não txn_): nada lançado", (await noTx([{ id: "re_e10000", balance_tx: "re_e10000", amount: 4000 }], [])) === "sem_balance_transaction" && (await noTx([{ id: "re_e10000", balance_tx: "", amount: 4000 }], [])) === "sem_balance_transaction");
+ok("devolução de comissão SEM balance_transaction: nada lançado (nem o estorno que veio junto)", (await noTx([{ id: "re_e10000", balance_tx: "txn_e10000", amount: 4000 }], [{ id: "fre_e10000", amount: 600 }])) === "sem_balance_transaction" && (await sum(PV.id, "bruto")) === 0 && (await sum(PV.id, "plataforma")) === 0);
+ok("com as duas evidências: lança", (await noTx([{ id: "re_e10000", balance_tx: "txn_e10000", amount: 4000 }], [{ id: "fre_e10000", balance_tx: "txn_fe10000", amount: 600 }])) === "registrado" && (await sum(PV.id, "bruto")) === -4000);
+ok("a balance_transaction fica gravada em cada lançamento", (await sv("select count(*)::int n from ledger_entries where payment_id=$1 and note <> 'conf' and balance_transaction_id like 'txn_%'", [PV.id])).rows[0].n === 4);
+// ---- cursor da conciliação diária ----
+const claim = async (h = 20, lease = 120) => (await svc((c) => q(c, "select payments_reconcile_claim('payments-reconcile',$1,$2) r", [lease, h]))).rows[0].r;
+const adv = (cur, done, retry, fin, rel) => svc((c) => q(c, "select payments_reconcile_advance('payments-reconcile',$1,$2,$3::jsonb,$4,$5)", [cur, done, JSON.stringify(retry), fin, rel]));
+await sv("set session_replication_role = replica");
+for (let i = 1; i <= 7; i++) { const o = `e0242000-0000-0000-0000-${String(900 + i).padStart(12, "3")}`; await sv("insert into service_orders(id,house_id,client_id,title,price_cents,status) values ($1,$2,$3,'Serviço',1000,'em_andamento')", [o, H, CL]); const r = await sv("insert into payments(id,gross_cents,fee_cents,status,provider,provider_ref,stripe_account_id,order_id) values (gen_random_uuid(),1000,150,'confirmado','stripe',$1,$2,$3)", [`cs_acc${i}`, `acct_c${i}`, o]); if (r.err) console.log("seed", r.err); }
+await sv("set session_replication_role = origin");
+const accs = async (after, lim = 3) => (await svc((c) => q(c, "select * from payments_reconcile_accounts($1, now() - interval '180 days', $2)", [after, lim]))).rows.map((r) => r.payments_reconcile_accounts);
+const p1 = await accs(null, 3), p2 = await accs(p1.at(-1), 3), p3 = await accs(p2.at(-1), 3), p4 = await accs(p3.at(-1), 3);
+ok("contas elegíveis paginadas por chave, sem repetir e sem pular", [...p1, ...p2, ...p3].join() === [...new Set([...p1, ...p2, ...p3])].sort().join() && p4.length === 0 && [...p1, ...p2, ...p3].filter((a) => a.startsWith("acct_c")).length === 7);
+const c1 = await claim(); ok("1ª reserva abre ciclo novo", c1.status === "ok" && c1.novo_ciclo === true && c1.ciclo_aberto === true && c1.cursor === null);
+ok("reserva enquanto a anterior vale: ocupado", (await claim()).status === "ocupado");
+await adv("acct_c3", 3, [], false, true);
+const c2 = await claim(); ok("retomada continua do cursor gravado (não do zero) e no mesmo ciclo", c2.status === "ok" && c2.novo_ciclo === false && c2.cursor === "acct_c3" && c2.started === c1.started);
+await sv("update payment_reconcile_state set lease_until = now() - interval '1 second'");
+const c3 = await claim(); ok("rodada que morreu no meio: reserva expira e o cursor é mantido", c3.status === "ok" && c3.cursor === "acct_c3");
+await adv(null, 4, [{ a: "acct_c2", n: 1 }], true, true);
+ok("ciclo completo e há conta para repetir: nova rodada só repete essa conta (sem listar tudo de novo)", (await claim()).ciclo_aberto === false);
+await adv(null, 0, [], false, true);
+ok("ciclo completo e em dia: não repete antes do intervalo", (await claim(20)).status === "em_dia");
+const c5 = await claim(0); ok("passado o intervalo: novo ciclo, janela contígua (começa 1 h antes do ciclo anterior)", c5.status === "ok" && c5.novo_ciclo === true && new Date(c5.since) <= new Date(c1.started));
+ok("estado do cursor inacessível a anon/authenticated", !!(await as("authenticated", "", (c) => q(c, "select * from payment_reconcile_state"))).err);
 // ---- imutabilidade e histórico ----
 ok("livro continua imutável (update recusado até para o dono do banco)", !!(await sv("update ledger_entries set amount_cents=amount_cents")).err);
 ok("novas linhas Stripe têm modo, tipo de objeto e tipo de movimento", (await sv("select count(*)::int n from ledger_entries where stripe_object_id is not null and (mode not in ('test','live') or movement_type is null or stripe_object_type is null)")).rows[0].n === 0);

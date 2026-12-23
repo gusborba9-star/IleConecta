@@ -3,13 +3,16 @@
 -- 2) O fechamento por estorno total (complete_refund / complete_cancel_refund) JÁ lança só o que falta: payment_recorded_amounts() soma o livro. O estorno que
 --    zeraria o saldo restante NÃO é lançado aqui ('total'): quem fecha o pagamento é o fechamento, que lança o restante uma única vez.
 -- 3) Contestação: ciclo operacional persistido (payment_disputes); movimento de dinheiro só entra no livro quando provado por transação real (balance transaction).
--- 4) Rotina diária independente de aviso (payments-reconcile).
+-- 4) Rotina diária independente de aviso (payments-reconcile): ciclo diário que percorre TODAS as contas elegíveis, com cursor persistido e retomada (disparada de 2 em 2 h só para continuar um ciclo aberto).
 -- Nenhuma linha existente dos livros é alterada. Aditiva e idempotente.
 
 -- Reaplicação depois de uma reversão: devolve o histórico arquivado pela reversão (ciclo das contestações); a reversão renomeia, nunca apaga.
 do $$ begin
   if to_regclass('public.payment_disputes_arquivo_0242') is not null and to_regclass('public.payment_disputes') is null then
     alter table public.payment_disputes_arquivo_0242 rename to payment_disputes;
+  end if;
+  if to_regclass('public.payment_reconcile_state_arquivo_0242') is not null and to_regclass('public.payment_reconcile_state') is null then
+    alter table public.payment_reconcile_state_arquivo_0242 rename to payment_reconcile_state;
   end if;
 end $$;
 
@@ -33,7 +36,8 @@ $$;
 --   'total'            o estorno zera o saldo restante: NÃO lança aqui; quem fecha é complete_refund/complete_cancel_refund (lança o restante uma vez);
 --   'excede_pago'      mais do que resta pago; 'excede_comissao' mais do que resta de comissão;
 --   'aguarda_comissao' a casa ficaria com saldo negativo (a comissão não foi devolvida): não lança, vira divergência;
---   'pagamento_encerrado' já fechado por estorno total.
+--   'pagamento_encerrado' já fechado por estorno total;
+--   'sem_balance_transaction' algum estorno/devolução sem balance_transaction real (txn_…): não lança nada.
 create or replace function public.ledger_record_refunds(p_payment uuid, p_mode text, p_refunds jsonb, p_fee_refunds jsonb default '[]')
 returns text language plpgsql security definer set search_path = public as $$
 declare pay public.payments%rowtype; hid uuid; g bigint; f bigint; c bigint; new_a bigint := 0; new_f bigint := 0; x record; n_new int := 0;
@@ -48,6 +52,11 @@ begin
     if x.id is null or x.id !~ '^fre_[A-Za-z0-9_]{4,}$' then raise exception 'Devolução de comissão sem identificador do provedor.'; end if;
     if x.amount is null or x.amount <= 0 then raise exception 'Valor de devolução de comissão inválido.'; end if;
   end loop;
+  -- PROVA DE MOVIMENTAÇÃO: o id do estorno sozinho não prova nada. Cada estorno e cada devolução de comissão precisam de uma balance_transaction real (txn_…).
+  if exists (select 1 from jsonb_to_recordset(coalesce(p_refunds, '[]')) as t(id text, balance_tx text, amount bigint) where t.balance_tx is null or t.balance_tx !~ '^txn_[A-Za-z0-9_]{4,}$')
+     or exists (select 1 from jsonb_to_recordset(coalesce(p_fee_refunds, '[]')) as t(id text, balance_tx text, amount bigint) where t.balance_tx is null or t.balance_tx !~ '^txn_[A-Za-z0-9_]{4,}$') then
+    return 'sem_balance_transaction';
+  end if;
   select * into pay from public.payments where id = p_payment for update;
   if not found then raise exception 'Pagamento inexistente.'; end if;
   if pay.status <> 'confirmado' then return 'pagamento_encerrado'; end if;
@@ -174,6 +183,74 @@ grant execute on function public.ledger_house_of_payment(uuid),
   public.payment_dispute_upsert(text, text, text, uuid, text, text, text, bigint, text, timestamptz, timestamptz, jsonb),
   public.ledger_record_dispute_movement(uuid, text, text, text, text, bigint) to service_role;
 
+-- ---------- cursor da conciliação diária (percorre TODAS as contas elegíveis, com retomada segura) ----------
+create table if not exists public.payment_reconcile_state (
+  job              text primary key,
+  cycle_started_at timestamptz,
+  cycle_since      timestamptz,
+  cursor_account   text,
+  retry_accounts   jsonb not null default '[]',
+  last_complete_at timestamptz,
+  accounts_done    int not null default 0,
+  lease_until      timestamptz,
+  updated_at       timestamptz not null default now()
+);
+alter table public.payment_reconcile_state enable row level security;
+revoke all on public.payment_reconcile_state from public, anon, authenticated;
+
+-- Contas conectadas elegíveis (pagamento recente), em ordem estável, depois do cursor (paginação por chave, sem teto de linhas).
+create or replace function public.payments_reconcile_accounts(p_after text, p_since timestamptz, p_limit int)
+returns setof text language sql stable security definer set search_path = public as $$
+  select a from (select distinct stripe_account_id a from public.payments
+                  where stripe_account_id is not null and status in ('confirmado','estornado') and created_at >= p_since
+                    and stripe_account_id > coalesce(p_after, '')) x
+   order by a limit least(greatest(coalesce(p_limit, 50), 1), 500)
+$$;
+
+-- Reserva a rodada: um ciclo novo só começa depois de p_min_hours; ciclo em andamento (ou contas a repetir) continua do cursor.
+-- A reserva tem validade (p_lease_seconds): rodada que morreu no meio é retomada do último cursor gravado, nunca do zero.
+create or replace function public.payments_reconcile_claim(p_job text, p_lease_seconds int, p_min_hours numeric)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare st public.payment_reconcile_state%rowtype; v_open boolean; v_new boolean := false;
+begin
+  insert into public.payment_reconcile_state (job) values (p_job) on conflict (job) do nothing;
+  select * into st from public.payment_reconcile_state where job = p_job for update;
+  if st.lease_until is not null and st.lease_until > now() then return jsonb_build_object('status', 'ocupado'); end if;
+  v_open := st.cycle_started_at is not null and (st.last_complete_at is null or st.last_complete_at < st.cycle_started_at);
+  if not v_open then
+    if jsonb_array_length(st.retry_accounts) = 0 and st.cycle_started_at is not null and now() - st.cycle_started_at < make_interval(secs => p_min_hours * 3600) then
+      return jsonb_build_object('status', 'em_dia');
+    end if;
+    if jsonb_array_length(st.retry_accounts) = 0 or st.cycle_started_at is null then
+      v_new := true;
+      update public.payment_reconcile_state set
+        cycle_since = case when cycle_started_at is null then now() - interval '3 days' else greatest(cycle_started_at - interval '1 hour', now() - interval '30 days') end,
+        cycle_started_at = now(), cursor_account = null, accounts_done = 0
+       where job = p_job;
+    end if;
+  end if;
+  update public.payment_reconcile_state set lease_until = now() + make_interval(secs => greatest(p_lease_seconds, 30)), updated_at = now() where job = p_job returning * into st;
+  return jsonb_build_object('status', 'ok', 'novo_ciclo', v_new, 'ciclo_aberto', (v_new or v_open), 'since', st.cycle_since, 'cursor', st.cursor_account, 'retry', st.retry_accounts, 'started', st.cycle_started_at);
+end $$;
+
+-- Avança o cursor (só para frente). p_finished = chegou ao fim das contas; p_release = devolve a reserva.
+create or replace function public.payments_reconcile_advance(p_job text, p_cursor text, p_done int, p_retry jsonb, p_finished boolean, p_release boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.payment_reconcile_state set
+    cursor_account = case when p_finished then null else coalesce(p_cursor, cursor_account) end,
+    retry_accounts = coalesce(p_retry, '[]'),
+    accounts_done = accounts_done + greatest(coalesce(p_done, 0), 0),
+    last_complete_at = case when p_finished then now() else last_complete_at end,
+    lease_until = case when p_release then null else lease_until end,
+    updated_at = now()
+   where job = p_job;
+end $$;
+revoke all on function public.payments_reconcile_accounts(text, timestamptz, int), public.payments_reconcile_claim(text, int, numeric),
+  public.payments_reconcile_advance(text, text, int, jsonb, boolean, boolean) from public, anon, authenticated;
+grant execute on function public.payments_reconcile_accounts(text, timestamptz, int), public.payments_reconcile_claim(text, int, numeric),
+  public.payments_reconcile_advance(text, text, int, jsonb, boolean, boolean) to service_role;
+
 -- ---------- rotina diária independente de aviso ----------
 insert into public.cron_edge_calls (job, url, header_name, secret_name, body) values
   ('payments-reconcile', 'https://filsjhnfrpnqukedlkhf.supabase.co/functions/v1/payments', 'x-cron-secret', 'cron_secret', '{"action":"reconcile"}'::jsonb)
@@ -182,6 +259,6 @@ insert into public.cron_edge_state (job) select job from public.cron_edge_calls 
 do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.schedule('payments-reconcile', '50 9 * * *', $c$select public.cron_call_edge('payments-reconcile')$c$);
+    perform cron.schedule('payments-reconcile', '50 */2 * * *', $c$select public.cron_call_edge('payments-reconcile')$c$);
   end if;
 end $$;
