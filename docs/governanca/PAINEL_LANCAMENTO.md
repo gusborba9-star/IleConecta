@@ -66,7 +66,7 @@ Estados: **DC** desenvolvimento concluído · **TL** testes locais aprovados · 
 | GitHub | `main` = `66dba2d` (merge da #425; #424 em `712f3ea`); árvore idêntica à do SHA validado `9339550`, 8 checks verdes; #426 aberta (rascunho, só validação, nunca integrar) | `git`/API de PRs |
 | Vercel | produção `dpl_ErPVFvfikgBiEBNTkqUkuKtUTqrE` READY no SHA `66dba2d`; `ileconecta.com.br/version.json` = `66dba2d…`; 4 aliases de domínio no mesmo deployment | `list_deployments`, leitura do `version.json` |
 | Supabase principal | **intacto**: 77 migrations (última 0230), 12 funções nas versões de 23–25/11; nada de 0231–0242 aplicado | `list_migrations`, `list_edge_functions` (somente leitura) |
-| Sequência | **P0 e P1 concluídos**; próximo: P2. Preparação completa em `PREPARACAO_P2_JANELA_HOMOLOGACAO.md` | — |
+| Sequência | **P0 e P1 concluídos**; próximo: P2. Preparação completa em `PREPARACAO_P2_JANELA_HOMOLOGACAO.md`; pacote operacional do P2 (passos, pré-condições, `edge_base_url`, critérios de backup válido) em `PACOTE_OPERACIONAL_P2.md` | — |
 | Dependências | app: 12 achados (2 críticos), **todos de desenvolvimento** (`--omit=dev` = 0); backup: 26 (18 críticos) no SDK da AWS, corrigíveis fixando `@aws-sdk/client-s3` em **`3.1197.0`** (versão exata; testada só em cópia descartável, validação com credenciais reais pendente); **nada alterado** | `PREPARACAO_P2_…` §2 |
 | Vercel (inventário) | 188 deployments: 59 produção (1 atual), 129 previews (104 anteriores à #413, um a um no CSV com `proposta_exclusao`); 424 aliases (352 órfãos) | `inventario_deployments_2026-12-23.csv` |
 
