@@ -14,10 +14,12 @@ await q(su, `insert into fee_rule_versions(version, rates, reason) values ('v2-2
 const inicio = (await q(su, "select now() t")).rows[0].t;
 const base = (await q(su, "select max(month) m from member_dues")).rows[0].m;
 const desfazer = async () => {
+  await q(su, "set session_replication_role = replica"); // superusuário local: o livro-razão é imutável por gatilho; só a carga descartável o limpa
   await q(su, "delete from ledger_entries where payment_id in (select p.id from payments p join member_dues d on d.id=p.member_due_id where d.month > $1)", [base]);
   await q(su, "delete from payments where member_due_id in (select id from member_dues where month > $1)", [base]);
   await q(su, "delete from member_dues where month > $1", [base]);
   await q(su, "delete from notifications where created_at >= $1", [inicio]);
+  await q(su, "set session_replication_role = origin");
 };
 
 // 1) rotina diária: cria as mensalidades de um mês novo e manda os avisos

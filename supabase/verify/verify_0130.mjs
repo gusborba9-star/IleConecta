@@ -132,7 +132,7 @@ ok("cadastro: CPF/CNPJ pendente para quem tem plano pago e não informou", by("c
 ok("cadastro: conta de recebimento incompleta e cartão vencido", by("conta_de_recebimento").length === 1 && by("cartao_vencendo").length === 1 && /venceu/.test(by("cartao_vencendo")[0].title));
 await force("update house_card_on_file set exp_year=2099, exp_month=12 where house_id=$1", [H1]);
 ok("cartão com validade longe: nenhuma pendência", (await view(O1)).items.filter((i) => i.kind === "cartao_vencendo").length === 0);
-await force("update house_card_on_file set exp_year=extract(year from current_date + 10)::int, exp_month=extract(month from current_date + 10)::int where house_id=$1", [H1]);
+await force("update house_card_on_file set exp_year=extract(year from current_date)::int, exp_month=extract(month from current_date)::int where house_id=$1", [H1]);
 ok("cartão que vence nos próximos 30 dias: 'vence em breve'", (await view(O1)).items.filter((i) => i.kind === "cartao_vencendo" && /vence em breve/.test(i.title)).length === 1);
 await force("update house_card_on_file set exp_year=2020, exp_month=1 where house_id=$1", [H1]);
 await force("insert into house_tax_ids(house_id,kind,doc_enc,masked,set_by) values ($1,'cpf','\\x00','***.***.***-25',$2)", [H1, O1]);

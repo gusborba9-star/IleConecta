@@ -72,7 +72,10 @@ test("avisos: só os de pagamento e de falha da sessão importam", () => {
   assert.equal(classifyEvent("checkout.session.async_payment_succeeded"), "paid_candidate");
   assert.equal(classifyEvent("checkout.session.async_payment_failed"), "failed");
   assert.equal(classifyEvent("checkout.session.expired"), "failed");
-  assert.equal(classifyEvent("charge.refunded"), "ignore");
+  assert.equal(classifyEvent("charge.refunded"), "refund");
+  assert.equal(classifyEvent("refund.updated"), "refund");
+  assert.equal(classifyEvent("charge.dispute.funds_withdrawn"), "dispute");
+  assert.equal(classifyEvent("customer.created"), "ignore");
 });
 
 function fetchMock(responses) {
@@ -127,7 +130,7 @@ test("Stripe: estado da sessão — pago com tarifa, pendente (Pix), expirado, t
 
 test("Stripe: o aviso vira forma neutra; só o id da sessão é usado", () => {
   const a = createStripeAdapter({ secret: "s", webhookSecret: "w", fetchImpl: async () => ({}), log: { error() {} } });
-  assert.deepEqual(a.parseEvent({ id: "evt_1", type: "checkout.session.completed", data: { object: { id: "cs_9", payment_status: "paid", amount_total: 1 } } }), { id: "evt_1", type: "checkout.session.completed", kind: "paid_candidate", ref: "cs_9" });
+  assert.deepEqual(a.parseEvent({ id: "evt_1", type: "checkout.session.completed", livemode: false, data: { object: { id: "cs_9", payment_status: "paid", amount_total: 1 } } }), { id: "evt_1", type: "checkout.session.completed", kind: "paid_candidate", ref: "cs_9", livemode: false });
   assert.equal(a.parseEvent({ id: "evt_2", type: "customer.created", data: { object: { id: "cus_1" } } }).kind, "ignore");
 });
 

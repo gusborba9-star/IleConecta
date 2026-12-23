@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Badge, Button, Card } from "@/components/base";
 import { supabase } from "@/lib/supabase";
+import MfaPanel from "@/components/account/MfaPanel";
 
 type Ev = { id: string; kind: string; detail: Record<string, unknown>; created_at: string; reported: boolean };
 const fmt = (d: string) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -45,6 +46,7 @@ export default function SecurityActivity() {
         <p className="text-muted-foreground">Troque a senha se desconfiar de alguém. A palavra de segurança ajuda a provar que a conta é sua se um dia você perder o acesso.</p>
         <div className="flex flex-wrap gap-3"><Link to="/recuperar-senha" className="text-primary font-semibold hover:underline">Trocar minha senha</Link><Link to="/suporte" className="text-primary font-semibold hover:underline">Falar com o suporte</Link></div>
       </Card>
+      <MfaPanel />
       {rows === null && <p className="text-sm text-muted-foreground">Carregando…</p>}
       {rows?.length === 0 && <p className="text-sm text-muted-foreground">Nenhum aviso até agora.</p>}
       <ul className="space-y-2">

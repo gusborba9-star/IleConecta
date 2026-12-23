@@ -2,6 +2,7 @@
 // de troca de e-mail e roda a fila de e-mails. Deploy SEM verificação de JWT (o visitante não está logado);
 // a defesa está no core.js: limites, resposta e tempo uniformes, palavras fixas, sem dados da conta na resposta.
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { reportRun, runIdOf } from "./cronReport.js";
 import { createRecovery } from "./core.js";
 
 const SITE = "https://ileconecta.com.br";
@@ -62,5 +63,6 @@ Deno.serve(async (req) => {
   const fwd = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim();
   const ip = /^[0-9a-fA-F:.]{3,45}$/.test(fwd) ? fwd : "";
   const out = await rec.handle({ method: req.method, headers: req.headers, body, ip });
+  if (body && typeof body === "object" && (body as Record<string, unknown>).action === "process_queue") await reportRun(admin, runIdOf(body), out.body, out.status >= 400 ? `HTTP ${out.status}` : null);
   return new Response(JSON.stringify(out.body), { status: out.status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 });
