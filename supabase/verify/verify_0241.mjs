@@ -17,7 +17,7 @@ await su.query(`drop function if exists net.http_post(text, jsonb, jsonb);
   create function net.http_post(url text, body jsonb default '{}'::jsonb, params jsonb default '{}'::jsonb, headers jsonb default '{"Content-Type":"application/json"}'::jsonb, timeout_milliseconds int default 5000) returns bigint language plpgsql as $$ declare v bigint := nextval('net._stub_req_seq'); begin insert into net._stub_requests(id,url,body,headers,timeout_milliseconds) values (v,url,body,headers,timeout_milliseconds); return v; end $$;
   create table if not exists cron.job_run_details (jobid bigint, start_time timestamptz, status text);`);
 await su.query(readFileSync(new URL("../migrations/0234_rotinas_de_funcoes_robustas.sql", import.meta.url), "utf8")).catch(() => {});
-await su.query("insert into vault.secrets(name, secret) values ('cron_secret','segredo-de-teste-1'),('push_webhook_secret','x'),('platform_billing_cron_secret','y'),('recovery_cron_secret','z'),('video_cron_secret','w')");
+await su.query("insert into vault.secrets(name, secret) values ('cron_secret','segredo-de-teste-1'),('push_webhook_secret','x'),('platform_billing_cron_secret','y'),('recovery_cron_secret','z'),('edge_base_url','https://filsjhnfrpnqukedlkhf.supabase.co'),('video_cron_secret','w')");
 const e1 = await err(su.query(MIG)); ok("0241 aplica sem erro", e1 === null, e1);
 const e2 = await err(su.query(MIG)); ok("0241 reaplica sem erro (idempotente)", e2 === null, e2);
 const reqCount = async () => Number((await q("select count(*)::int n from net._stub_requests"))[0].n);
@@ -121,6 +121,23 @@ await su.query("select cron_edge_reconcile()");
 ok("execuções com mais de 30 dias são descartadas", (await q("select count(*)::int n from cron_edge_runs where started_at < now() - interval '30 days'"))[0].n === 0);
 
 // ---- reversão
+// ---- isolamento de ambiente: o endereço-base vem do COFRE do projeto, nunca da migration ----
+await su.query("set app.cron_trigger = 'manual'");
+const freeIso = () => su.query("update cron_edge_runs set outcome='ok', finished_at=now(), lease_until=null where outcome in ('executando','timeout_do_chamador')");
+const reqsIso = async () => (await su.query("select count(*)::int n from net._stub_requests")).rows[0].n;
+const lastRunIso = async () => (await su.query("select outcome, error from cron_edge_runs order by started_at desc limit 1")).rows[0];
+await freeIso(); let nIso = await reqsIso();
+await su.query("update vault.secrets set secret='https://filsjhnfrpnqukedlkhf.supabase.co' where name='edge_base_url'"); await su.query("select cron_call_edge('refund-sweep')");
+ok("base do cofre igual à do endereço da rotina: enviada ao endereço certo", (await reqsIso()) === nIso + 1 && (await su.query("select url from net._stub_requests order by id desc limit 1")).rows[0].url === "https://filsjhnfrpnqukedlkhf.supabase.co/functions/v1/payments");
+await freeIso(); nIso = await reqsIso(); await su.query("delete from vault.secrets where name='edge_base_url'"); await su.query("select cron_call_edge('refund-sweep')");
+let lrIso = await lastRunIso(); ok("SEM o segredo edge_base_url (ex.: banco local ou de homologação): nada é enviado e a falha fica visível", (await reqsIso()) === nIso && lrIso.outcome === "erro_envio" && /edge_base_url/.test(lrIso.error), JSON.stringify(lrIso));
+await freeIso(); nIso = await reqsIso(); await su.query("insert into vault.secrets(name,secret) values ('edge_base_url','https://homologacaoabc.supabase.co')"); await su.query("select cron_call_edge('refund-sweep')");
+lrIso = await lastRunIso(); ok("endereço gravado na rotina é de OUTRO projeto (produção) e o cofre aponta para a homologação: recusado, produção nunca é chamada", (await reqsIso()) === nIso && lrIso.outcome === "erro_envio" && /outro ambiente/.test(lrIso.error), JSON.stringify(lrIso));
+await su.query("insert into cron_edge_calls(job,url,header_name,secret_name,body) values ('rel-test','/functions/v1/payments','x-cron-secret','cron_secret','{}') on conflict do nothing"); await freeIso(); nIso = await reqsIso(); await su.query("select cron_call_edge('rel-test')");
+ok("endereço RELATIVO (0242) é montado sobre a base do projeto da homologação", (await reqsIso()) === nIso + 1 && (await su.query("select url from net._stub_requests order by id desc limit 1")).rows[0].url === "https://homologacaoabc.supabase.co/functions/v1/payments");
+await freeIso(); nIso = await reqsIso(); await su.query("update vault.secrets set secret='http://localhost:54321' where name='edge_base_url'"); await su.query("select cron_call_edge('rel-test')");
+ok("base fora do formato https://<projeto>.supabase.co é recusada", (await reqsIso()) === nIso && (await lastRunIso()).outcome === "erro_envio");
+await su.query("delete from vault.secrets where name='edge_base_url'"); await su.query("insert into vault.secrets(name,secret) values ('edge_base_url','https://filsjhnfrpnqukedlkhf.supabase.co')");
 const e3 = await err(su.query(ROLL)); const e4 = await err(su.query(ROLL));
 ok("reversão aplica e repete sem erro", e3 === null && e4 === null, e3 ?? e4);
 ok("após reverter: tabela some e cron_call_edge volta ao comportamento da 0234", (await q("select to_regclass('public.cron_edge_runs') t"))[0].t === null && (await q("select count(*)::int n from pg_proc where proname='cron_run_finish'"))[0].n === 0 && !/cron_edge_runs/.test((await q("select prosrc from pg_proc where proname='cron_call_edge'"))[0].prosrc));

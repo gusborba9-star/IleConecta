@@ -103,3 +103,22 @@ Achados do ensaio (viram o roteiro de restauração):
 - **Edge Functions:** reproduzíveis do repositório (workflow cobre as 10); a prova compara manifesto de hashes, não a publicação hospedada.
 Medidas locais (referência, não promessa): backup 0,2 s, restauração 1 s (1,5 MiB).
 **Limites reais (não testáveis sem produção):** arquivos do Storage (objetos) não estão no dump do banco; backup/PITR do Supabase hospedado depende do plano Pro (o projeto é Free: sem backup diário garantido nem PITR); logo **RPO ≤ 1 h para dados financeiros NÃO é atingível hoje no hospedado** (precisa PITR). RTO ≤ 4 h é plausível pelo ensaio (restauração em segundos + recriação de segredos e funções por roteiro), mas só se confirma com um ensaio no hospedado.
+
+## Backup: quatro coisas DIFERENTES, e o que é preciso para RPO de 1 hora (23/12/2026)
+**Não confundir (cada uma tem cópia, prova de restauração e dono próprios):**
+| O quê | Onde mora | Entra no `pg_dump`? | Prova local | Como proteger no hospedado |
+|---|---|---|---|---|
+| **1. Dados do PostgreSQL** (schema `public`: casas, pagamentos, livros-razão, rotinas) | banco | sim | 20/20: estrutura, contagem, checksum dos livros (57/49), políticas, gatilhos | dump lógico periódico (abaixo) ou backup do plano pago |
+| **2. Auth** (usuários, fatores MFA, sessões) | schema `auth` do mesmo banco | sim, **dados sensíveis** (hash de senha, segredos TOTP): só criptografado, só em destino privado | usuários restaurados com checksum idêntico | mesmo dump; exige criptografia antes de sair do runner. **Configuração do Auth** (provedores, MFA/TOTP habilitado, e-mail/SMTP, URLs) NÃO está no dump: exportar à parte (Dashboard/API de gerenciamento) |
+| **3. Metadados do Storage** (`storage.buckets`, `storage.objects`, políticas) | banco | sim (as linhas) | 25 linhas de objeto restauradas com checksum idêntico | mesmo dump. **Sem os bytes, a linha aponta para nada** |
+| **4. Bytes dos arquivos** (as fotos/arquivos em si) | serviço de Storage do Supabase, **fora** do PostgreSQL | **NÃO** | não testável localmente (não há serviço de Storage no ambiente descartável) | cópia incremental própria pela API S3 compatível do Storage para um bucket externo (ex.: `rclone sync`, a cada hora; só acrescenta/atualiza) |
+Também NÃO estão em nenhum backup do banco: **segredos** (recriar pelos nomes), **Edge Functions** (reproduzíveis do repositório; salvar a fonte hospedada antes de cada publicação), **configuração de webhooks da Stripe**, **configuração de Vercel/domínio**.
+
+**RPO de 1 hora no plano Free — o mínimo que existe, e o que ele NÃO garante.** O Supabase Free não tem PITR nem backup diário baixável. O mínimo possível é um **dump lógico a cada hora, enviado para fora do Supabase**:
+1. Workflow agendado (`cron: "17 * * * *"`) que roda `pg_dump -Fc --no-owner` do banco inteiro (inclui `auth` e metadados do `storage`) usando a *connection string do pooler em modo sessão* (a conexão direta do Supabase é só IPv6 e os runners do GitHub são IPv4) guardada em um segredo do repositório (`SUPABASE_DB_URL_BACKUP`, usuário de leitura dedicado).
+2. **Criptografar antes de sair do runner** (`age`/`gpg` com chave pública; a privada fica só com o proprietário) e enviar a um bucket **privado e externo** (R2/B2/S3) com versionamento: horário por 48 h, diário por 30 dias.
+3. Cópia horária dos bytes (item 4 da tabela) para outro bucket externo, também só-acrescenta.
+4. **Alarme de atraso:** o próprio workflow grava o horário do último sucesso; se passar de 90 min sem backup, avisar o proprietário (e-mail/push) — sem isso um agendamento perdido passa despercebido.
+5. **Ensaio de restauração mensal** com `scripts/backup/backup_restore_local.mjs` como roteiro (restaurar o dump mais recente em um banco descartável e comparar contagens e checksums dos livros).
+**Limites honestos:** agendamentos do GitHub Actions podem atrasar ou ser pulados (não há garantia de hora); projetos Free são pausados por inatividade; o dump é "fotografia a cada hora", logo a perda possível é de até ~1 h **mais** o atraso — **é RPO "melhor esforço", não garantido.** Para RPO garantido de minutos é preciso o **plano pago com PITR** (decisão e custo do proprietário). Recomendação do CTO: para qualquer cobrança LIVE, contratar PITR; o dump horário externo fica como segunda camada independente do provedor.
+O workflow acima NÃO foi criado no repositório (exige segredos e destino externo que só o proprietário pode prover); quando o destino existir, ele é adicionado como mudança de repositório normal.

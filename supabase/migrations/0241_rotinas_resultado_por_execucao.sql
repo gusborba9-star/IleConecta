@@ -133,7 +133,7 @@ end $$;
 -- Ponto de entrada: um disparo por minuto agendado, trava com validade, run_id enviado à função (ela relata a conclusão).
 create or replace function public.cron_call_edge(p_job text) returns bigint
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare c record; v_secret text; v_id bigint; v_run uuid; v_trigger text := coalesce(nullif(current_setting('app.cron_trigger', true), ''), 'cron'); v_at timestamptz;
+declare c record; v_secret text; v_id bigint; v_run uuid; v_trigger text := coalesce(nullif(current_setting('app.cron_trigger', true), ''), 'cron'); v_at timestamptz; v_base text; v_url text;
 begin
   begin perform public.cron_edge_reconcile(); exception when others then null; end;  -- nunca impede o disparo
   select * into c from public.cron_edge_calls where job = p_job and enabled;
@@ -150,8 +150,14 @@ begin
     on conflict (job, scheduled_for) do nothing returning run_id into v_run;
   if v_run is null then return null; end if;  -- disparo duplicado no mesmo minuto
   select decrypted_secret into v_secret from vault.decrypted_secrets where name = c.secret_name limit 1;
+  -- ISOLAMENTO DE AMBIENTE: o endereço-base das funções vem do COFRE de cada projeto (segredo `edge_base_url`), nunca de uma constante da migration.
+  -- Sem o segredo, ou com endereço de outro projeto gravado na rotina, a rotina NÃO é enviada (erro_envio visível na Saúde): um banco local ou de homologação jamais chama produção.
+  select decrypted_secret into v_base from vault.decrypted_secrets where name = 'edge_base_url' limit 1;
   begin  -- bloco próprio: falha ao ENVIAR não desfaz o registro da execução (ela vira erro_envio)
-    v_id := net.http_post(url := c.url,
+    if v_base is null or v_base !~ '^https://[a-z0-9]{10,40}\.supabase\.co$' then raise exception 'segredo edge_base_url ausente ou inválido neste ambiente: rotina não enviada'; end if;
+    v_url := case when c.url like '/%' then v_base || c.url when c.url like v_base || '/%' then c.url else null end;
+    if v_url is null then raise exception 'endereço da rotina pertence a outro ambiente: não enviada'; end if;
+    v_id := net.http_post(url := v_url,
                           headers := jsonb_build_object('Content-Type', 'application/json', c.header_name, coalesce(v_secret, '')),
                           body := c.body || jsonb_build_object('run_id', v_run), timeout_milliseconds := c.timeout_ms);
   exception when others then

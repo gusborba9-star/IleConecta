@@ -3,7 +3,7 @@
 -- 2) O fechamento por estorno total (complete_refund / complete_cancel_refund) JÁ lança só o que falta: payment_recorded_amounts() soma o livro. O estorno que
 --    zeraria o saldo restante NÃO é lançado aqui ('total'): quem fecha o pagamento é o fechamento, que lança o restante uma única vez.
 -- 3) Contestação: ciclo operacional persistido (payment_disputes); movimento de dinheiro só entra no livro quando provado por transação real (balance transaction).
--- 4) Rotina diária independente de aviso (payments-reconcile): ciclo diário que percorre TODAS as contas elegíveis, com cursor persistido e retomada (disparada de 2 em 2 h só para continuar um ciclo aberto).
+-- 4) (endereço RELATIVO: o projeto vem do segredo `edge_base_url` do cofre — ver 0241) Rotina diária independente de aviso (payments-reconcile): ciclo diário que percorre TODAS as contas elegíveis, com cursor persistido e retomada (disparada de 2 em 2 h só para continuar um ciclo aberto).
 -- Nenhuma linha existente dos livros é alterada. Aditiva e idempotente.
 
 -- Reaplicação depois de uma reversão: devolve o histórico arquivado pela reversão (ciclo das contestações); a reversão renomeia, nunca apaga.
@@ -257,7 +257,7 @@ grant execute on function public.payments_reconcile_accounts(text, int), public.
 
 -- ---------- rotina diária independente de aviso ----------
 insert into public.cron_edge_calls (job, url, header_name, secret_name, body) values
-  ('payments-reconcile', 'https://filsjhnfrpnqukedlkhf.supabase.co/functions/v1/payments', 'x-cron-secret', 'cron_secret', '{"action":"reconcile"}'::jsonb)
+  ('payments-reconcile', '/functions/v1/payments', 'x-cron-secret', 'cron_secret', '{"action":"reconcile"}'::jsonb)
 on conflict (job) do update set enabled = true;  -- reaplicação depois de reversão reativa a rotina
 insert into public.cron_edge_state (job) select job from public.cron_edge_calls on conflict (job) do nothing;
 do $$

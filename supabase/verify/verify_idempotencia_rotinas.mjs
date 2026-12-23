@@ -6,6 +6,7 @@ import { freshDb, connect } from "./pgbase.mjs";
 let bad = 0, total = 0; const ok = (n, c, d = "") => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}${d ? " — " + String(d).slice(0, 260) : ""}`); if (!c) bad++; };
 const name = "vfidem";
 const { c: su, failed } = await freshDb(name, { with64: true, supabaseDefaults: true, cronExtension: true });
+await su.query("insert into vault.secrets(name, secret) values ('edge_base_url','https://filsjhnfrpnqukedlkhf.supabase.co')");
 ok("migrations 0001–0235 aplicadas sem erro", failed.filter((f) => !f.startsWith("0068")).length === 0, failed.join(" | "));
 await su.query(`update platform_settings set value = jsonb_set(jsonb_set(value, '{enabled}', 'true'), '{methods,plan}', '["pix","card","card_recurring"]') where key='billing_config'`).catch(() => {});
 const q = async (sql, p) => (await su.query(sql, p)).rows;
