@@ -41,5 +41,5 @@ Executar `supabase/rollback/0234_rollback.sql` (repetível): restaura as 8 rotin
 `verify_0234.mjs` 50/50 (aplicação dupla, equivalência de comandos, 1 chamada por minuto no dia inteiro, timeout 30 s, ok/timeout/401/500/rede/sem resposta, contador e recuperação, rotina diária reconciliada por outra, falha de envio não derruba, teto de anomalias, ACLs de anon/authenticated, painel só do dono sem segredos, `admin_run_routine` do painel continua funcionando, reversão repetível, reaplicação). `comparar_cron.mjs`: com a 0234 o repositório reconstrói as 38 rotinas (hoje 2 só existem no hospedado).
 ## 8. Limites conhecidos
 - O comportamento do `pg_net` real (fila, `net._http_response`, TTL de 6 h) é simulado localmente; o primeiro ciclo hospedado é a prova final (seção 5).
-- Sem alerta automático por e-mail: o estado fica em `admin_cron_edge_status()`. Ligar isso ao painel de saúde exigiria alterar `health_check` (a 0233 também mexe nela); fica como item B para depois da 0233.
+- Sem alerta automático por e-mail: o estado fica em `admin_cron_edge_status()`. Ligar isso ao painel de saúde exigiria alterar `health_check` (a 0233 também mexe nela); fica como item B (a 0241 já redefine `health_cron`; a 0233 foi substituída e não será aplicada).
 - O comportamento a longo prazo da fila do `pg_net` sob carga (muitos pendentes) não é medido localmente.

@@ -55,9 +55,9 @@ Além disso: existe um **`bun.lock` obsoleto** (set/2026; vite 5.4.19, cross-spa
 ### 2.2 Dependências do backup (`scripts/backup`, introduzidas pela #425) — 26 achados (18 críticos, 3 altos)
 | Origem | Detalhe | Caminho de produção? | Correção |
 |---|---|---|---|
-| `@aws-sdk/client-s3 3.700.0` + 16 pacotes `@aws-sdk/*` | 17 críticos (cadeia do SDK) e `fast-xml-parser` crítico (≤5.12.0) usado para ler respostas XML do S3 | **sim** — é o cliente que o backup usa (dentro do workflow desligado) | **`@aws-sdk/client-s3` **fixado em `3.1197.0` (versão exata, sem `^`, sem `latest`)**: zera todos os críticos do caminho de execução |
+| `@aws-sdk/client-s3 3.700.0` + 16 pacotes `@aws-sdk/*` | 17 críticos (cadeia do SDK) e `fast-xml-parser` crítico (≤5.12.0) usado para ler respostas XML do S3 | **sim** — é o cliente que o backup usa (dentro do workflow desligado) | **`@aws-sdk/client-s3` fixado em `3.1197.0` (versão exata, sem `^`, sem `latest`)**: zera todos os críticos do caminho de execução |
 | `s3rver 3.7.1` (+ busboy, dicer, koa, fast-xml-parser 3.x) | 3 altas, 1 baixa, 1 moderada | **não** — emulador S3 **só dos testes locais** (escuta em `127.0.0.1`, portas 47801–47803) | manter como devDependency; **`npm ci --omit=dev` no workflow** para nunca instalá-lo no job que tem os segredos; o npm sugere "rebaixar" para 2.2.9, o que não deve ser feito |
-**Versão recomendada, exata:** `"@aws-sdk/client-s3": "3.1197.0"` em `scripts/backup/package.json`, com o `package-lock.json` regenerado (integridade `sha512-xnWa0OaopKKAb…` registrada na cópia de teste) e o `npm ci` do workflow garantindo a mesma árvore. Referência móvel (`latest`, `^`) **não** deve ser usada: o `latest` mudou hoje (versão publicada em 23/12) e uma atualização silenciosa alteraria o caminho que toca nos segredos do backup.
+**Versão recomendada, exata:** `"@aws-sdk/client-s3": "3.1197.0"` em `scripts/backup/package.json`, com o `package-lock.json` regenerado (integridade `sha512-xnWa0OaopKKAbVJ/d8sMuFCbMNhnqq5+IHnDBtUhwLFPg/vc/oFX/ubaVeAyYynQfqwQ24L/Rh+bQzBe96/5Rw==`, igual no registro do npm e no lockfile da cópia de teste) e o `npm ci` do workflow garantindo a mesma árvore. Referência móvel (`latest`, `^`) **não** deve ser usada em nenhum documento nem no `package.json`: uma atualização silenciosa alteraria o caminho que toca nos segredos do backup. **Ressalva de maturidade:** a `3.1197.0` foi publicada em 23/12/2026 às 19:52 UTC, **poucas horas antes** dos testes; na PR de dependências, repetir `npm audit` e `verify_storage_bytes` com a versão exata escolhida e, se a política for esperar maturação, usar a versão estável mais antiga que também zere os críticos do caminho de execução (a ser medida então), sempre **exata**.
 **Compatibilidade e validação (cópia descartável, repositório intacto):** engine do pacote `node >=20` (workflow usa Node 22); `verify_storage_bytes` **24/24** (cópia, incremental, append-only, versões, corrupção, restauração, metadados × bytes, CLI de ponta a ponta); autoteste do `backup_horario` **9/9**; `npm audit --omit=dev` em `scripts/backup` = **0**; completo = 5 achados, todos do `s3rver` (emulador só dos testes, `127.0.0.1`). **Nunca** aplicar o "fix" sugerido pelo npm para o s3rver (rebaixar para 2.2.9). **Ajuste necessário no workflow** (na PR de dependências): `npm ci --prefix scripts/backup --omit=dev --ignore-scripts`, e o teste `backup-horario` que hoje exige a linha sem `--omit=dev`. **Não validado:** o SDK novo contra o Supabase Storage/destino reais (continua dependendo das credenciais).
 
 ### 2.3 Funções Edge
@@ -80,15 +80,41 @@ Supabase `filsjhnfrpnqukedlkhf` (Free, PG17, us-east-1): 77 migrations (última 
 | Endpoints de webhook Stripe | `payments` novo publicado | só então ampliar os eventos e pôr os segredos na lista; nunca antes |
 | MFA ligar (`mfa_enforcement`) | 0240 + primeiro TOTP real | ligar antes disso tranca o dono fora das ações de dinheiro/administração |
 
-### 3.2a Destino da migration 0233: **SUBSTITUÍDA pela 0241 — não aplicar**
-- **O que a 0233 faz:** só redefine `health_cron()` (lê o histórico do `pg_cron` uma vez, só as últimas 24 h) — 34 linhas, nenhum outro objeto, nada apagado.
-- **Por que não aplicar:** a **0241 redefine a mesma função** com o mesmo desenho (uma varredura de 24 h, histórico completo só para rotinas sem execução recente) **e** soma o resultado real das rotinas de borda. Aplicar a 0233 antes da 0241 não tem efeito duradouro; **aplicá-la depois da 0241 seria uma regressão** (sobrescreveria a função com a versão sem os resultados de borda).
-- **Prova local (23/12):** banco com 0001–0232, **sem** a 0233, aplicando 0234, 0235, 0238–0242: **todas aplicam sem erro**; `health_cron()` executa e passa a ler só 24 h numa varredura. Nenhuma migration posterior referencia a 0233; a 0234 e a 0242 não dependem dela.
-- **Efeito de adiar:** entre o P4 e o P8 a Saúde continua com o custo de hoje (~1,8 s por chamada, a cada 10 min), sem dano; o ganho chega com a 0241.
-- **Ligação com a retenção do histórico do cron: não existe.** A 0233 não apaga nada; a retenção é a proposta separada `PROPOSTA_RETENCAO_HISTORICO_CRON.md` (ADIADA). **Sua decisão sobre retenção não bloqueia mais nada do P2–P11.**
-- **Consequências a registrar:** (a) a lista de migrations do hospedado terá uma lacuna (0233) — intencional; (b) `0241_rollback.sql` devolve `health_cron()` à definição da 0233 (mais leve que a original, funcional mesmo sem a 0233 aplicada); (c) **nunca** rodar `0233_rollback.sql` com a 0241 ativa (voltaria à versão da 0157 e perderia os sinais de borda); (d) o arquivo 0233 permanece no repositório por histórico e pelos testes de cadeia.
-- **Alternativa (não recomendada):** aplicar a 0233 isoladamente já no P4 só para antecipar o ganho de desempenho — viável e reversível, mas exige a atenção do item (c) e não traz benefício além do intervalo P4→P8.
-- Documentos que ainda diziam "0233 depende da retenção" foram corrigidos (plano §6.3 P6, G3, tabela; painel).
+### 3.2a Destino da migration 0233: **SUBSTITUÍDA pela 0241 — o arquivo permanece, a 0233 nunca é aplicada no hospedado**
+**Decisão:** a 0233 fica no repositório (histórico, testes de cadeia e hash) e **não consta, nem constará, como aplicada no Supabase hospedado**. O hospedado terá 0231, 0232, 0234… e **nenhuma 0233** — lacuna intencional.
+
+**O que ela faz e por que a 0241 a substitui.** A 0233 só redefine `health_cron()` (34 linhas, nenhum outro objeto, nada apagado): lê o histórico do `pg_cron` uma vez, só as últimas 24 h. A 0241 **redefine a mesma função** com o mesmo desenho **e** soma o resultado das rotinas de borda. Não há relação com a retenção do histórico (proposta separada e adiada): a decisão de retenção não bloqueia mais nada do P2–P11.
+
+**Provas locais (23/12, três bancos descartáveis):**
+| Teste | Resultado |
+|---|---|
+| 0001–0232 + 0234, 0235, 0238–0242, **sem** 0233 | tudo aplica sem erro; `health_cron()` executa e lê 24 h numa varredura |
+| Estado final **com** 0233 (ordem ascendente) × **sem** 0233 | `health_cron()` **idêntica** (mesmo md5; ambas com a marca da 0241, `cron_edge_runs`) — reconstruir o banco do zero a partir dos arquivos, em ordem, é seguro |
+| Pontos intermediários (depois da 0240, antes da 0241), com × sem 0233 | `health_cron()` **diferente** — é a única diferença esperada nas conferências de impressão digital dos checkpoints P5 a P7 (ver abaixo) |
+| 0233 aplicada **depois** da 0241 | a marca da 0241 **some**: regressão confirmada (a 0233 sobrescreve a versão mais completa) |
+
+**Efeito de não aplicar:** entre o P4 e o P8 a Saúde continua com o custo de hoje (~1,8 s por chamada, a cada 10 min), sem dano; o ganho chega com a 0241.
+
+**Como a 0233 é impedida na prática (não basta escrever "não aplicar").**
+1. **O repositório não tem mecanismo automático de aplicação de migrations no hospedado.** Não há `supabase/config.toml`; o CLI só é usado em `deploy-functions` (`supabase functions deploy`); nenhum workflow roda `supabase db push`/`migration up`. As migrations vão **arquivo por arquivo, por decisão explícita** (SQL Editor com os passos de `supabase/rollout/passo-NN.sql` gerados por `scripts/split-rollout.mjs` com lista de arquivos informada à mão, ou ferramenta de migration do Supabase com o arquivo escolhido). Logo **nada aplica a 0233 sozinho**: ela só roda se alguém a escolher.
+2. **`supabase db push` NÃO é um caminho válido para este projeto — independentemente da 0233.** O histórico remoto usa versões de data/hora (ex.: `20261206012755` = "0230_admin_consumo_de_video_por_casa"), enquanto os arquivos locais usam o número (`0233_…`). O CLI não casa os dois históricos: trataria as 242 migrations como pendentes/fora de ordem e, com `--include-all`, tentaria reaplicar **tudo**. (Raciocínio a partir do formato de histórico e do comportamento documentado do CLI; **não executado**, pois não há CLI nem acesso de escrita aqui e é proibido.) **Regra:** não adotar `db push`.
+3. **Como a lista de passos da promoção é montada:** cada etapa do P4–P8 nomeia as migrations pelo número (0231, 0232 | 0238, 0239, 0240 | 0234, 0235 | 0241, 0242). A 0233 não aparece em nenhuma; se o plano mudar para "aplicar tudo que falta em ordem", ela entraria **antes** da 0234/0241 (ordem ascendente) e seria sobrescrita pela 0241 — inofensivo, mas desnecessário. O perigo real é só **aplicá-la depois da 0241**.
+4. **Verificação objetiva (somente leitura), no pós-check do P8 e em qualquer reconstrução:** `select pg_get_functiondef('public.health_cron()'::regprocedure) like '%cron_edge_runs%'` deve ser **true** depois da 0241. Se vier **false**, alguém aplicou a 0233 (ou a 0241 não foi aplicada): interromper e reaplicar a 0241 (idempotente).
+5. **Regra permanente:** migrations só em **ordem ascendente**; **nunca** reexecutar a 0233 depois da 0241; **nunca** rodar `0233_rollback.sql` com a 0241 ativa (voltaria à versão da 0157). Reconstrução do zero a partir do repositório: em ordem, de 0001 a 0242, é segura (provado acima).
+
+**Checkpoints de impressão digital (`comparar.mjs banco`, `MAX_MIGRATION=N`).** O harness aplica **todos** os arquivos até N, inclusive a 0233, e não tem opção de excluí-la. Nos checkpoints com N entre 0233 e 0240 (P5–P7) o hospedado não terá a 0233 e o repositório terá a versão antiga de `health_cron()`: a **única diferença esperada** é `funcao|health_cron()`, que **desaparece** no checkpoint pós-0241/0242 (provado). Qualquer outra diferença continua sendo falha. (Tratar a diferença por `nivelamento_aceitas.json` ou por uma opção do harness exigiria mudar arquivos de código/dados — **fica para uma PR própria, não nesta etapa**.)
+
+**Alternativas se, no futuro, se quiser impedir a 0233 por construção (nenhuma executada; todas exigem PR própria e autorização):**
+| Alternativa | Como | Risco / custo | Recomendação |
+|---|---|---|---|
+| A. Manter como está (lista explícita + regra + checagem do item 4) | nenhuma mudança | depende de disciplina humana; mitigada pela checagem objetiva | **adotada agora** |
+| B. Neutralizar o corpo da 0233 | trocar a função por um `do $$ … $$` que recusa se `health_cron()` já tiver a marca da 0241 | altera um arquivo versionado (muda o hash em `plano-promocao-hashes` e nos testes de cadeia); evita a regressão mesmo por engano | boa, numa PR de código |
+| C. Mover/renomear para `supabase/migrations/superseded/` (ou `.disabled`) | o harness (`readdirSync` sem recursão) passa a ignorá-la | quebra `verify_0233`, `verify_cadeia_*` e `plano-promocao-hashes`, que a referenciam; reduz o harness local a 241 arquivos | só com ajuste dos testes |
+| D. `supabase migration repair --status applied 0233` (ou inserir a linha no histórico) | marcaria a 0233 como "aplicada" sem executar | **falsifica o histórico** (o banco não tem o que o histórico afirma) e só faria sentido num fluxo por CLI, que o projeto não usa (item 2) | **não recomendado** |
+| E. Remover o arquivo | apaga a 0233 do repositório | perde histórico/rollback documentado; quebra testes | não recomendado |
+**Sequência recomendada se B ou C for escolhida:** (1) PR de código separada, com testes ajustados e CI verde; (2) merge; (3) só então o P6. Nada disso é pré-requisito do P2.
+
+**Rollback e a 0233.** Como a 0233 **nunca é aplicada**, **não existe reversão da 0233 a fazer** em nenhuma tabela de rollback do P2–P11. O que acontece na reversão: `0241_rollback.sql` devolve `health_cron()` à definição da 0233 (mais leve que a original da 0157; funcional mesmo sem a 0233 aplicada) — comportamento aceito e já testado.
 
 ### 3.3 Sequência exata e critérios (resumo operacional; o detalhe por linha está no plano §6.3)
 | Etapa | Ação (somente com autorização) | Aprova se (objetivo) | Interrompe se |
@@ -112,7 +138,8 @@ Entre P4 e P8: pelo menos 1 h de rotinas sem anomalia (`cron_edge_anomalies` sem
 ### 3.5 Reversão por etapa — e quando reverter NÃO é seguro
 | Etapa | Reversão | Segura? |
 |---|---|---|
-| 0231/0232/0233/0236/0237 | `rollback/*` correspondente | sim (definições antigas restauradas; 0237 devolve as políticas) |
+| 0231/0232/0236/0237 | `rollback/*` correspondente | sim (definições antigas restauradas; 0237 devolve as políticas) |
+| 0233 | **nada a reverter: nunca é aplicada** (§3.2a); `0233_rollback.sql` não faz parte de nenhum plano de reversão e **não** deve ser rodado com a 0241 ativa | — |
 | 0234 → 0235 | reverter 0235 e depois 0234 (devolve as 8 rotinas à definição exportada em 19/12) | sim, **se feito na ordem inversa** |
 | 0238, 0239, 0240 | arquivam (renomeiam) tabelas novas, **não apagam** divergências nem lançamentos; a imutabilidade deixa de existir | sim; **depois de lançamentos reais com referência Stripe, reverter 0238 não os desfaz** (as colunas aditivas ficam) |
 | 0241 | recusa enquanto a 0242 estiver ativa | sim, só depois da 0242 |
@@ -140,7 +167,7 @@ Interromper e **não avançar** ao primeiro de: `cron_edge_anomalies` com linha 
 | `edge_base_url` | criado no P2, antes de qualquer rotina por URL relativa (0242, P8); as rotinas da 0234 usam URL por extenso e não dependem dele ✓ |
 | MFA (P10) | só depois da 0240 (P5) e do 1º TOTP ✓ |
 | 0236/0237 (P11) | independentes; ~30 dias de tráfego ✓ |
-| 0233 | removida da sequência (§3.2a) — nenhuma etapa a exige ✓ |
+| 0233 | removida da sequência e **não aplicada** (§3.2a) — nenhuma etapa a exige; reconstrução em ordem de 0001 a 0242 continua válida ✓ |
 **Resultado:** sem dependência circular nem contraditória; as únicas ordens estritas são 0234→0235, 0234→0241→0242, 0238→0242 e 0242→publicar `payments`. O teste `plano-promocao-sequencia` continua exigindo a mesma sequência nos 5 documentos.
 
 ### 3.7 O que o proprietário precisa fornecer ou conferir (nomes apenas; nunca valores no chat)

@@ -18,4 +18,4 @@ Nada deste pacote é executado por mim no hospedado. Cada aplicação/publicaç�
 | Evidência local | saída da rotina completa (`scripts/local/rotina_completa.mjs`) no SHA de origem |
 | Matriz de nivelamento | linha do item em `NIVELAMENTO_CONTINUO.md`: "apenas versionado" antes, "sincronizado" depois |
 | Autorização | pedido específico, listando exatamente o que será aplicado/publicado |
-Primeiro pacote a preparar quando você pedir: 0231 + 0232 (ensaio local já feito; 0233 aguarda a decisão de retenção do cron).
+Primeiro pacote a preparar quando você pedir: 0231 + 0232 (ensaio local já feito; 0233 não será aplicada (substituída pela 0241, 23/12/2026)).

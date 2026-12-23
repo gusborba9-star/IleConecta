@@ -12,7 +12,7 @@ Classificação: **L** = concluído/concluível localmente · **E** = depende de
 | Publicação `assistant-chat` (cache de prefixo, #411) | `PLANO_PUBLICACAO_ASSISTANT_CHAT.md` | A |
 | Publicação `conecta` (base de conhecimento com "Visitas e interesse") | `knowledge.js` versionado | A |
 | Publicação de `push-notify`, `purge-files`, `support-admin` (comparação de segredo em tempo constante) | `AUDITORIA_SEGURANCA_2026-12-19.md` §3 | A |
-Ordem sugerida de promoção: export de segurança do proprietário → 0231+0232 → 0234+0235 → funções (assistant-chat, conecta, as 3 endurecidas) → 0233 após a decisão de retenção. Cada passo com reversão no pacote.
+Ordem sugerida de promoção: export de segurança do proprietário → 0231+0232 → 0234+0235 → funções (assistant-chat, conecta, as 3 endurecidas) → (a 0233 foi substituída pela 0241 em 23/12 e não é aplicada). Cada passo com reversão no pacote.
 
 ## O que bloqueia o lançamento de fato
 1. **Planos pagos (P):** Supabase Free pausa o projeto após 1 semana de inatividade e não tem pausa evitável por garantia (ver `HEARTBEAT_SUPABASE.md`); o heartbeat é camada preventiva. Backup diário gerenciado e restauração a um ponto no tempo são recursos do plano Pro (confirmar no painel, como em `PREPARACAO_LANCAMENTO.md`); sem eles, a recuperação depende de export manual. Vercel: os termos do plano gratuito (Hobby) limitam uso comercial; para cobrar clientes, conferir os termos vigentes e contratar o plano adequado. Decisão e contratação do proprietário.
@@ -67,7 +67,7 @@ Estados: **DC** desenvolvimento concluído · **TL** testes locais aprovados · 
 | Vercel | produção `dpl_ErPVFvfikgBiEBNTkqUkuKtUTqrE` READY no SHA `66dba2d`; `ileconecta.com.br/version.json` = `66dba2d…`; 4 aliases de domínio no mesmo deployment | `list_deployments`, leitura do `version.json` |
 | Supabase principal | **intacto**: 77 migrations (última 0230), 12 funções nas versões de 23–25/11; nada de 0231–0242 aplicado | `list_migrations`, `list_edge_functions` (somente leitura) |
 | Sequência | **P0 e P1 concluídos**; próximo: P2. Preparação completa em `PREPARACAO_P2_JANELA_HOMOLOGACAO.md` | — |
-| Dependências | app: 12 achados (2 críticos), **todos de desenvolvimento** (`--omit=dev` = 0); backup: 26 (18 críticos) no SDK da AWS, corrigíveis com `@aws-sdk/client-s3@latest`; **nada alterado** | `PREPARACAO_P2_…` §2 |
+| Dependências | app: 12 achados (2 críticos), **todos de desenvolvimento** (`--omit=dev` = 0); backup: 26 (18 críticos) no SDK da AWS, corrigíveis fixando `@aws-sdk/client-s3` em **`3.1197.0`** (versão exata; testada só em cópia descartável, validação com credenciais reais pendente); **nada alterado** | `PREPARACAO_P2_…` §2 |
 | Vercel (inventário) | 188 deployments: 59 produção (1 atual), 129 previews (104 anteriores à #413, um a um no CSV com `proposta_exclusao`); 424 aliases (352 órfãos) | `inventario_deployments_2026-12-23.csv` |
 
 (Seção histórica de 19–20/12, mantida para registro; o estado vigente é o acima.)

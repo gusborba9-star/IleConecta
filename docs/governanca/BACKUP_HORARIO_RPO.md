@@ -25,6 +25,9 @@ Fora de qualquer backup do banco: segredos (recriar pelos NOMES), Edge Functions
 2. **Bytes**: com o manifesto desejado (o mais recente = estado atual; um anterior = estado de antes de uma exclusão), `restaurar({ dst, destinoBucket, prefixo, alvo, manifesto, incluirVersoes })` de `scripts/backup/storage_bytes.mjs` recria os objetos no S3 do projeto restaurado conferindo o sha256 (versões só com `incluirVersoes`). Os buckets precisam existir no projeto (vêm dos metadados).
 3. **Conferência cruzada obrigatória**: `conferirMetadados({ alvo, linhas })` com as linhas de `storage.objects` restauradas — zero faltando e zero tamanho divergente — antes de reabrir o serviço.
 
+## Versão do cliente S3
+O `package.json` do backup está em `@aws-sdk/client-s3` 3.700.0 (26 achados no total, 18 críticos). Correção recomendada: **`3.1197.0` exata** (sem `^`/`latest`), testada só em cópia descartável (`verify_storage_bytes` 24/24); **validação contra o Supabase Storage e o destino reais continua pendente** de credenciais. Detalhe: `PREPARACAO_P2_JANELA_HOMOLOGACAO.md` §2.2.
+
 ## O que você precisa fazer (ações suas; nunca me envie valores)
 1. **Destino externo** privado e com versionamento (Cloudflare R2, Backblaze B2 ou S3). Crie uma credencial **só de escrita/listagem** no bucket.
 2. **Chave `age`:** `age-keygen` no seu computador; guarde a chave PRIVADA (`AGE-SECRET-KEY-…`) fora do GitHub (gerenciador de senhas + cópia offline). Só a PÚBLICA (`age1…`) vai para o GitHub.

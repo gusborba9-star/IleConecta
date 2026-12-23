@@ -73,7 +73,7 @@ Ordem sugerida: **G1 → G2 → (G3) → G4**; G5 em qualquer momento após o ex
 
 ### G3 — 0233 (saúde do cron leve) — **SUBSTITUÍDA pela 0241 (23/12/2026): não aplicar** (a 0241 redefine `health_cron()`; aplicar a 0233 depois dela seria regressão; independe da retenção do histórico — `PREPARACAO_P2_JANELA_HOMOLOGACAO.md` §3.2a)
 - **Decisão pendente:** por quanto tempo reter o histórico do cron. A migration não apaga histórico; a decisão define se haverá limpeza posterior.
-- **Pré-requisitos:** export; decisão registrada. **Pré-check:** definição antiga de `health_cron`. **Validação:** `health_cron()` com o mesmo formato e mais rápida (alvo < 0,5 s; hoje 1,8 s); cartão "Saúde da plataforma" sem erro. **Sucesso:** formato idêntico, tempo menor. **Reversão:** `0233_rollback.sql`. **Natureza:** adiável.
+- **Não há o que aplicar nem reverter.** A 0241 (P8) entrega a mesma leitura leve e mais; o arquivo fica no repositório só por histórico. **Proibido** aplicar a 0233 depois da 0241 e rodar `0233_rollback.sql` com a 0241 ativa. Verificação (somente leitura): `pg_get_functiondef('public.health_cron()'::regprocedure) like '%cron_edge_runs%'` = true depois da 0241. Mecanismo de bloqueio e alternativas: `PREPARACAO_P2_JANELA_HOMOLOGACAO.md` §3.2a.
 
 ### G4 — 0236 + 0237 (desempenho; baixa prioridade)
 - **Pré-requisitos:** export **incluindo `house_rewards`** (a 0236 indexa essa tabela); autorização. **Recomendação do CTO: adiar até ~30 dias de tráfego** (a maior tabela tem 34 linhas; promover hoje não traz benefício mensurável).
