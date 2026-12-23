@@ -198,12 +198,16 @@ create table if not exists public.payment_reconcile_state (
 alter table public.payment_reconcile_state enable row level security;
 revoke all on public.payment_reconcile_state from public, anon, authenticated;
 
--- Contas conectadas elegíveis (pagamento recente), em ordem estável, depois do cursor (paginação por chave, sem teto de linhas).
-create or replace function public.payments_reconcile_accounts(p_after text, p_since timestamptz, p_limit int)
+-- Contas conectadas elegíveis, em ordem estável e paginadas por chave (depois do cursor). SEM filtro de data: uma conta sem pagamento recente continua elegível
+-- (cobrança antiga pode receber contestação ou reembolso agora). A janela de tempo vale para a BUSCA dos eventos no Stripe, nunca para escolher contas.
+-- Elegível = conta que já cobrou (pagamento confirmado/estornado) OU conta de recebimento cadastrada de uma casa.
+drop function if exists public.payments_reconcile_accounts(text, timestamptz, int);
+create or replace function public.payments_reconcile_accounts(p_after text, p_limit int)
 returns setof text language sql stable security definer set search_path = public as $$
-  select a from (select distinct stripe_account_id a from public.payments
-                  where stripe_account_id is not null and status in ('confirmado','estornado') and created_at >= p_since
-                    and stripe_account_id > coalesce(p_after, '')) x
+  select a from (select stripe_account_id a from public.payments where stripe_account_id is not null and status in ('confirmado','estornado')
+                 union
+                 select stripe_account_id from public.house_payment_accounts where stripe_account_id is not null) x
+   where a > coalesce(p_after, '') and a <> ''
    order by a limit least(greatest(coalesce(p_limit, 50), 1), 500)
 $$;
 
@@ -246,9 +250,9 @@ begin
     updated_at = now()
    where job = p_job;
 end $$;
-revoke all on function public.payments_reconcile_accounts(text, timestamptz, int), public.payments_reconcile_claim(text, int, numeric),
+revoke all on function public.payments_reconcile_accounts(text, int), public.payments_reconcile_claim(text, int, numeric),
   public.payments_reconcile_advance(text, text, int, jsonb, boolean, boolean) from public, anon, authenticated;
-grant execute on function public.payments_reconcile_accounts(text, timestamptz, int), public.payments_reconcile_claim(text, int, numeric),
+grant execute on function public.payments_reconcile_accounts(text, int), public.payments_reconcile_claim(text, int, numeric),
   public.payments_reconcile_advance(text, text, int, jsonb, boolean, boolean) to service_role;
 
 -- ---------- rotina diária independente de aviso ----------

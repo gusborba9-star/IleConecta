@@ -11,6 +11,7 @@ drop function if exists public.ledger_refund_totals(uuid, text);
 drop function if exists public.payment_dispute_upsert(text, text, text, uuid, text, text, text, bigint, text, timestamptz, timestamptz, jsonb);
 drop function if exists public.ledger_record_dispute_movement(uuid, text, text, text, text, bigint);
 drop function if exists public.payments_reconcile_accounts(text, timestamptz, int);
+drop function if exists public.payments_reconcile_accounts(text, int);
 drop function if exists public.payments_reconcile_claim(text, int, numeric);
 drop function if exists public.payments_reconcile_advance(text, text, int, jsonb, boolean, boolean);
 drop function if exists public.ledger_house_of_payment(uuid);

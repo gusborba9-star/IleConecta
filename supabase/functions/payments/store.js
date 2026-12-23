@@ -52,8 +52,8 @@ export function createStore(admin) {
       return must(await admin.rpc("ledger_record_dispute_movement", { p_payment: paymentId, p_mode: mode, p_dispute_id: disputeId, p_balance_tx: balanceTx, p_category: category, p_net_cents: netCents }), "dispute_movement");
     },
     /** Contas de recebimento elegíveis, em ordem estável e paginadas por chave (depois do cursor): a conciliação diária percorre TODAS. */
-    async reconcileAccounts({ after, sinceIso, limit }) {
-      const rows = must(await admin.rpc("payments_reconcile_accounts", { p_after: after ?? null, p_since: sinceIso, p_limit: limit }), "reconcile_accounts") ?? [];
+    async reconcileAccounts({ after, limit }) {
+      const rows = must(await admin.rpc("payments_reconcile_accounts", { p_after: after ?? null, p_limit: limit }), "reconcile_accounts") ?? [];
       return rows.map((r) => (typeof r === "string" ? r : Object.values(r)[0]));
     },
     /** Reserva a rodada (cursor persistido, validade, intervalo mínimo entre ciclos). */

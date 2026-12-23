@@ -303,10 +303,9 @@ export async function reconcileRecent({ registry, store, nowMs = Date.now(), bud
   // 2) ciclo aberto: próximas contas depois do cursor, até o fim, o orçamento ou o teto de contas
   let finished = !st.ciclo_aberto;
   if (st.ciclo_aberto && retry.length === 0) {
-    const sinceIso = new Date(Date.now() - 180 * 86400000).toISOString();
     for (;;) {
       if (overBudget() || out.accounts >= maxAccounts) { stop = true; out.incomplete = true; break; }
-      const batch = await store.reconcileAccounts({ after: cursor, sinceIso, limit: Math.min(pageSize, maxAccounts - out.accounts) });
+      const batch = await store.reconcileAccounts({ after: cursor, limit: Math.min(pageSize, maxAccounts - out.accounts) });
       if (!batch.length) { finished = true; break; }
       for (const account of batch) {
         if (overBudget()) { stop = true; out.incomplete = true; break; }

@@ -134,9 +134,18 @@ const adv = (cur, done, retry, fin, rel) => svc((c) => q(c, "select payments_rec
 await sv("set session_replication_role = replica");
 for (let i = 1; i <= 7; i++) { const o = `e0242000-0000-0000-0000-${String(900 + i).padStart(12, "3")}`; await sv("insert into service_orders(id,house_id,client_id,title,price_cents,status) values ($1,$2,$3,'Serviço',1000,'em_andamento')", [o, H, CL]); const r = await sv("insert into payments(id,gross_cents,fee_cents,status,provider,provider_ref,stripe_account_id,order_id) values (gen_random_uuid(),1000,150,'confirmado','stripe',$1,$2,$3)", [`cs_acc${i}`, `acct_c${i}`, o]); if (r.err) console.log("seed", r.err); }
 await sv("set session_replication_role = origin");
-const accs = async (after, lim = 3) => (await svc((c) => q(c, "select * from payments_reconcile_accounts($1, now() - interval '180 days', $2)", [after, lim]))).rows.map((r) => r.payments_reconcile_accounts);
-const p1 = await accs(null, 3), p2 = await accs(p1.at(-1), 3), p3 = await accs(p2.at(-1), 3), p4 = await accs(p3.at(-1), 3);
-ok("contas elegíveis paginadas por chave, sem repetir e sem pular", [...p1, ...p2, ...p3].join() === [...new Set([...p1, ...p2, ...p3])].sort().join() && p4.length === 0 && [...p1, ...p2, ...p3].filter((a) => a.startsWith("acct_c")).length === 7);
+const accs = async (after, lim = 3) => (await svc((c) => q(c, "select * from payments_reconcile_accounts($1, $2)", [after, lim]))).rows.map((r) => r.payments_reconcile_accounts);
+// conta com cobrança ANTIGA (400 dias), sem pagamento recente; e conta só cadastrada na casa (sem pagamento): ambas continuam elegíveis
+await sv("set session_replication_role = replica");
+const oOld = "e0242000-0000-0000-0000-000000000990"; await sv("insert into service_orders(id,house_id,client_id,title,price_cents,status) values ($1,$2,$3,'Serviço antigo',1000,'concluido')", [oOld, H, CL]);
+const rOld = await sv("insert into payments(id,gross_cents,fee_cents,status,provider,provider_ref,stripe_account_id,order_id,created_at) values (gen_random_uuid(),1000,150,'confirmado','stripe','cs_old','acct_antiga',$1, now() - interval '400 days')", [oOld]); if (rOld.err) console.log("seed", rOld.err);
+const rHa = await sv("insert into house_payment_accounts(house_id,owner_id,provider,stripe_account_id) values ($1,$2,'stripe','acct_so_cadastro')", [H, OWN]); if (rHa.err) console.log("seed", rHa.err);
+await sv("set session_replication_role = origin");
+const all = []; { let cur = null; for (let i = 0; i < 30; i++) { const pg = await accs(cur, 3); if (!pg.length) break; all.push(...pg); cur = pg.at(-1); } }
+ok("contas elegíveis paginadas por chave (páginas de 3), sem repetir e sem pular", all.join() === [...new Set(all)].sort().join() && all.filter((a) => a.startsWith("acct_c")).length === 7);
+ok("conta com cobrança antiga (400 dias) e sem pagamento recente CONTINUA elegível", all.includes("acct_antiga"));
+ok("conta só cadastrada na casa (sem pagamento) é elegível", all.includes("acct_so_cadastro"));
+ok("a seleção não depende de data: nenhuma assinatura de função recebe janela", (await sv("select count(*)::int n from pg_proc where proname='payments_reconcile_accounts' and pronargs=2")).rows[0].n === 1 && (await sv("select count(*)::int n from pg_proc where proname='payments_reconcile_accounts'")).rows[0].n === 1);
 const c1 = await claim(); ok("1ª reserva abre ciclo novo", c1.status === "ok" && c1.novo_ciclo === true && c1.ciclo_aberto === true && c1.cursor === null);
 ok("reserva enquanto a anterior vale: ocupado", (await claim()).status === "ocupado");
 await adv("acct_c3", 3, [], false, true);

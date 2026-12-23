@@ -368,3 +368,14 @@ test("diária: erro numa conta não impede as seguintes; a conta com erro fica p
   const o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent });
   assert.equal(seen.length, 3); assert.equal(o.errors.length, 1); assert.equal(o.retry, 1); assert.equal(o.finished, false);
 });
+
+test("diária: conta com cobrança antiga, sem pagamento recente, e disputa criada agora é encontrada e lançada", async () => {
+  const w = world({ dispute: DP({ balance_transactions: [{ id: "txn_d0001", net: -11500, reporting_category: "dispute" }] }) });
+  w.accounts = ["acct_1"]; // a única conta elegível não tem pagamento recente: a seleção não filtra por data
+  const asked = []; w.store.reconcileAccounts = async (a) => { asked.push(Object.keys(a).sort().join()); return w.accounts.filter((x) => !a.after || x > a.after).slice(0, a.limit); };
+  const base = w.adapter.listSince; let since = null; w.adapter.listSince = async (a) => { since = a.sinceSec; return base(a); };
+  const o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent });
+  assert.equal(o.disputes, 1); assert.equal(w.movements.size, 1); assert.equal(o.finished, true);
+  assert.ok(asked.every((k) => k === "after,limit"), "a seleção de contas não recebe janela de data");
+  assert.ok(since > Date.now() / 1000 - 5 * 86400, "a janela de tempo vale para a busca no Stripe");
+});
