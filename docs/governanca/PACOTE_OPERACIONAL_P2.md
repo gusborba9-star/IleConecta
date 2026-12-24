@@ -110,4 +110,15 @@ Um backup só é declarado **válido** quando **todos** os itens forem comprovad
 | B8 | Login de um usuário de teste e uma leitura protegida por RLS funcionam no restaurado | verificação manual no descartável |
 | B9 | **Bytes do Storage** (só quando houver credencial): `storage_bytes` `verificar` sem divergência e `conferirMetadados` com 0 faltando | manifesto sha256 + conferência cruzada |
 | B10 | Recuperabilidade no tempo: tempo total do ensaio registrado (RTO observado) e idade do dump (RPO observado) | log do ensaio |
-**Estado hoje:** B1–B8 provados **localmente** (dados sintéticos: `backup_restore_local` 20/20); B9 provado só com S3 **emulado** (`verify_storage_bytes` 24/24); **nenhum** critério foi comprovado sobre o banco real. Enquanto B1–B8 não forem executados sobre o dump real, o backup é **"preparado"**, não **"válido"**; sem B9, a cópia dos arquivos **não** está protegida; sem PITR (plano Pro), RPO ≤ 1 h para dados financeiros **não é garantido**.
+**Alcance da declaração:** B1–B8 + B10 aprovados = backup do **banco** válido. O backup **completo** só é válido com B9 também; sem ele, os arquivos do Storage **não** estão protegidos e o registro precisa dizer isso.
+**Estado hoje (só ambiente local, dados sintéticos; nada sobre o banco real):**
+| Critério | Prova local |
+|---|---|
+| B1, B2, B3 | `verify_backup_horario` 11/11 e `backup_horario --selftest` 9/9 (dump com `public`/`auth`/`storage`, manifesto com sha256, cifrar e decifrar com `age`) |
+| B4, B5, B6 | `backup_restore_local` 20/20 (restauração sem erro, contagens de todas as tabelas, livros 57/49 com checksum) |
+| B7 | **parcial**: `backup_restore_local` compara a estrutura do restaurado com a da **origem**; a comparação com o repositório até a 0230 (`comparar.mjs banco`) ainda não foi feita sobre um banco restaurado |
+| B8 | **não provado**: nenhum teste local faz login nem leitura sob RLS no banco restaurado (só as políticas são comparadas) |
+| B9 | só com S3 **emulado** (`verify_storage_bytes` 24/24) |
+| B10 | **não provado**: o teste local mede tempo com dados sintéticos, o que não vale como RTO/RPO |
+
+Enquanto B1–B8 e B10 não forem executados sobre o dump real, o backup é **"preparado"**, não **"válido"**. Sem PITR (plano Pro), RPO ≤ 1 h para dados financeiros **não é garantido**.
