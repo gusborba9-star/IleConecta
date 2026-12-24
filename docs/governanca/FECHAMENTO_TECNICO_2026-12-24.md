@@ -1,6 +1,6 @@
 # Fechamento técnico integrado — 24/12/2026
 
-Documento único de fechamento: o que entrou, o que foi corrigido, o que falta e o roteiro executável. **Nada foi integrado na `main`, publicado ou aplicado no hospedado.** Base: `main` `66dba2d`. PR: **#429** (branch `fechamento-tecnico`), que contém a #427 e a #428.
+Documento único de fechamento: o que entrou, o que foi corrigido, o que falta e o roteiro executável. **Atualização de 24/12, 08h: a #429 foi integrada (`main` = `ab07036`), a produção está READY e o proprietário conferiu login e painel (P1b concluído). Nada foi aplicado no banco nem nas funções hospedadas.** O texto abaixo é o registro do momento do fechamento. Base: `main` `66dba2d`. PR: **#429** (branch `fechamento-tecnico`), que contém a #427 e a #428.
 
 ## 1. Falhas encontradas e corrigidas
 Todas existiam na `main`; nenhuma era vista porque **o CI não rodava banco, funções, financeiro nem backup**.

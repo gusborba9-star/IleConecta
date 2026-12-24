@@ -32,17 +32,12 @@ export function idadeDoMaisNovoMin(lista, agora) {
   const t = (lista ?? []).map((x) => Date.parse(x.ModTime)).filter(Number.isFinite);
   return t.length ? Math.round((agora.getTime() - Math.max(...t)) / 60000) : null;
 }
-/** Retenção: horários por 48 h; depois só o das 00h UTC, por 30 dias; nada além disso. Devolve os caminhos a apagar. */
+/** Retenção: horários por 48 h; depois só a PRIMEIRA cópia de cada dia (UTC), por 30 dias; nada além disso. Devolve os caminhos a apagar.
+ *  (Antes valia "a das 00h": o GitHub atrasa ou pula agendamentos, e um dia sem a execução das 00h ficaria sem nenhuma cópia.) */
 export function paraApagar(lista, agora) {
-  const out = [];
-  for (const x of lista ?? []) {
-    const m = /(\d{4}-\d{2}-\d{2})\/(\d{2})(\d{2})\./.exec(x.Path ?? ""); if (!m) continue;
-    const idadeH = (agora.getTime() - Date.parse(x.ModTime)) / 3600000;
-    if (!Number.isFinite(idadeH)) continue;
-    if (idadeH > 24 * 30) out.push(x.Path);
-    else if (idadeH > 48 && m[2] !== "00") out.push(x.Path);
-  }
-  return out;
+  const xs = (lista ?? []).map((x) => ({ p: x.Path, m: /(\d{4}-\d{2}-\d{2})\/(\d{4})\./.exec(x.Path ?? ""), idadeH: (agora.getTime() - Date.parse(x.ModTime)) / 3600000 })).filter((x) => x.m && Number.isFinite(x.idadeH));
+  const primeira = {}; for (const { m } of xs) if (!primeira[m[1]] || m[2] < primeira[m[1]]) primeira[m[1]] = m[2];
+  return xs.filter((x) => x.idadeH > 24 * 30 || (x.idadeH > 48 && x.m[2] !== primeira[x.m[1]])).map((x) => x.p);
 }
 const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
 function run(cmd, args, { env = process.env, input } = {}) {
@@ -60,6 +55,9 @@ export function cifrar(arquivoIn, arquivoOut, recipient) { run("age", ["-r", rec
 
 async function executar(env) {
   const falta = faltando(env);
+  const exigir = env.BACKUP_EXIGIR_COMPLETO === "true";   // no workflow é sempre true: cópia que não aconteceu, ou sem os arquivos, não pode terminar verde
+  if (exigir && !storageConfigurado(env)) falta.push(...STORAGE.filter((k) => !String(env[k] ?? "").trim()));
+  if (falta.length && exigir) { console.log(`::error::Backup NÃO executado. Falta: ${falta.join(", ")}.`); console.log("NAO_CONFIGURADO"); return 1; }
   if (falta.length) { console.log(`::warning::Backup horário NÃO configurado. Falta: ${falta.join(", ")}.`); console.log("NAO_CONFIGURADO"); return 0; }
   const agora = new Date(); const dir = mkdtempSync(join(tmpdir(), "bk-")); const remote = env.BACKUP_RCLONE_REMOTE.replace(/\/+$/, "");
   const rc = (...a) => run("rclone", a, { env });
@@ -86,7 +84,12 @@ async function executar(env) {
       console.log(String(r.stdout ?? "").trim().split("\n").slice(-25).join("\n")); if (r.status !== 0) { console.log(`::error::Cópia dos bytes do Storage falhou (código ${r.status}): ${String(r.stderr ?? "").replace(/postgres(ql)?:\/\/[^\s]+/g, "postgres://***").slice(0, 200)}`); bytesFalhou = true; }
     } else console.log("::warning::Bytes do Storage NÃO copiados: faltam BACKUP_S3_ENDPOINT / BACKUP_S3_ACCESS_KEY_ID / BACKUP_S3_SECRET_ACCESS_KEY (os metadados vão no dump; os arquivos não).");
     // retenção
-    for (const pref of ["db", "schema", "complementos", "manifest"]) { try { for (const p of paraApagar(JSON.parse(rc("lsjson", "-R", "--files-only", `${remote}/${pref}`) || "[]"), agora)) rc("deletefile", `${remote}/${pref}/${p}`); } catch { /* retenção é melhor esforço */ } }
+    let naoApagou = 0;
+    for (const pref of ["db", "schema", "complementos", "manifest"]) {
+      let l = []; try { l = paraApagar(JSON.parse(rc("lsjson", "-R", "--files-only", `${remote}/${pref}`) || "[]"), agora); } catch { naoApagou++; }
+      for (const p of l) try { rc("deletefile", `${remote}/${pref}/${p}`); } catch { naoApagou++; }   // uma recusa (trava de retenção no destino) não impede as demais
+    }
+    if (naoApagou) console.log(`::warning::Retenção: ${naoApagou} cópia(s) antiga(s) não puderam ser apagadas (trava ou permissão do destino). O backup de agora está íntegro.`);
     console.log(`backup concluído ${man.quando}: dump ${man.dump_bytes} bytes, sha256 ${man.dump_sha256.slice(0, 12)}…`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
   if (bytesFalhou) return 1;
@@ -107,9 +110,9 @@ function selftest() {
   const t0 = new Date("2026-12-23T15:07:00Z");
   ok("nome do objeto em UTC", nomeDoObjeto("db", t0, "dump.age") === "db/2026-12-23/1507.dump.age");
   ok("idade do mais novo", idadeDoMaisNovoMin([{ ModTime: "2026-12-23T14:00:00Z" }, { ModTime: "2026-12-23T13:00:00Z" }], t0) === 67 && idadeDoMaisNovoMin([], t0) === null);
-  const L = [["2026-12-23/1400", "2026-12-23T14:00:00Z"], ["2026-12-20/1400", "2026-12-20T14:00:00Z"], ["2026-12-20/0000", "2026-12-20T00:00:00Z"], ["2026-11-01/0000", "2026-11-01T00:00:00Z"]].map(([p, m]) => ({ Path: `${p.split("/")[0]}/${p.split("/")[1]}.dump.age`, ModTime: m }));
+  const L = [["2026-12-23/1400", "2026-12-23T14:00:00Z"], ["2026-12-20/1400", "2026-12-20T14:00:00Z"], ["2026-12-20/0000", "2026-12-20T00:00:00Z"], ["2026-12-19/0317", "2026-12-19T03:17:00Z"], ["2026-12-19/0417", "2026-12-19T04:17:00Z"], ["2026-11-01/0000", "2026-11-01T00:00:00Z"]].map(([p, m]) => ({ Path: `${p.split("/")[0]}/${p.split("/")[1]}.dump.age`, ModTime: m }));
   const ap = paraApagar(L, t0);
-  ok("retenção: apaga horário velho (48 h) e diário com mais de 30 dias; mantém o recente e o das 00h", ap.length === 2 && ap.some((x) => x.startsWith("2026-12-20/1400")) && ap.some((x) => x.startsWith("2026-11-01")));
+  ok("retenção: apaga horário velho (48 h) e diário com mais de 30 dias; mantém o recente e a primeira cópia do dia, mesmo sem a das 00h", ap.length === 3 && ap.includes("2026-12-19/0417.dump.age") && ap.some((x) => x.startsWith("2026-12-20/1400")) && ap.some((x) => x.startsWith("2026-11-01")));
   const d = mkdtempSync(join(tmpdir(), "bkt-"));
   try {
     const k = spawnSync("age-keygen", [], { encoding: "utf8" }); if (k.status !== 0) { console.log("SKIP age não instalado (o workflow instala)"); }

@@ -37,21 +37,22 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 3. `pg_dump -s --schema=public --schema=storage -f esquema.sql "$DB_URL"` — estrutura e permissões em texto, para conferência.
 4. `pg_restore -l db.dump > lista.txt` — o índice precisa listar `public`, `auth` e `storage`; `sha256sum` de todos.
 5. Cifrar com `age -r <chave pública age1…>` antes de sair da sua máquina; a chave **privada** fica fora do GitHub.
-**Alternativa:** configurar o ambiente `backup` e rodar o workflow `backup-horario` uma vez à mão: faz 1, 2, 3 e 5, copia os arquivos do Storage e confere hashes.
+**Caminho recomendado (dispensa os passos 1 a 5):** configurar o ambiente `backup` e rodar o workflow `backup-horario` uma vez à mão: faz 1, 2, 3 e 5, copia os arquivos do Storage e confere hashes.
 **Evidências a guardar (por data, fora do projeto):** (a) os 3 arquivos (dump cifrado) + `sha256` de cada; (b) tamanho e horário; (c) contagem de linhas de `payments`, `profiles`, `houses`, `ledger_entries` (57), `platform_ledger_entries` (49), `stripe_events`, `storage.objects` — a saída do `p2_baseline.sql` cobre livros e eventos; (d) saída completa do `p2_baseline.sql`; (e) fonte de cada função hospedada (`get_edge_function`) e `comparar.mjs`/`comparar_cron.mjs` guardados; (f) exportação das 38 rotinas (`cron.job`); (g) **nomes** (nunca valores) dos segredos do cofre e dos segredos de funções; (h) lista de endpoints de webhook da Stripe (leitura) e variáveis da Vercel (só nomes/alvos); (i) o log do ensaio de restauração (§8).
 **Complemento obrigatório não coberto por dump:** segredos, funções Edge, webhooks, configuração do Auth e da Vercel **não** estão no dump — por isso (e)–(h).
 
 ## 4. Tabela de pré-condições
 | Item | Estado atual comprovado | Evidência | Pendência | Ação necessária | Exige autorização específica? |
 |---|---|---|---|---|---|
-| `main`, deploy, produção | `66dba2d`; produção READY no mesmo SHA | git/API, `version.json` | nenhuma | reconferir no início do P2 | não (leitura) |
-| **PR única de fechamento #429** (contém #427 e #428 e as correções de 24/12) | aberta, sem merge; todos os checks verdes, inclusive banco, funções e pilha real | API de checks | integrar **antes do P2** (os scripts do backup e as migrations 0239/0242 corrigidas estão nela) | revisar e autorizar | **sim** (merge) |
+| `main`, deploy, produção | `ab07036` (merge da #429); produção READY no mesmo SHA; login e painel conferidos pelo proprietário em 24/12 | git/API, `version.json` | nenhuma | reconferir no início do P2 | não (leitura) |
+| **PR única de fechamento #429** | **integrada** em 24/12 (`ab07036`) | git/API | nenhuma | — | não |
+| Correções do workflow de backup (branch `p2-backup-real`) | prontas; sem elas a primeira execução à mão é pulada | PR e checks | integrar **antes** do P2.3 | revisar e autorizar | **sim** (merge) |
 | Baseline do banco | 77 migrations, última 0230; 38 rotinas; livros 57/49; 0 eventos pendentes; 3 extensões; `health_cron` antiga | `p2_baseline.sql` (leitura, 23/12) | repetir no dia | rodar no início e no fim do P2 | não (leitura) |
 | Segredo `edge_base_url` | **ausente** | `p2_baseline.sql` → `ausente` | criar | passo P2.6 (§5) | **sim** (altera o cofre) |
 | Segredos do cofre das rotinas (5) | presentes | `p2_baseline.sql` | — | só conferir | não |
 | Segredos de funções (16 nomes, §3.7 da PREPARACAO) | não listáveis por mim (valores não são legíveis) | — | conferir presença no painel | você confere por nome | não (você) |
 | Export de segurança | **não feito** | — | gerar §3 | executar §3 | **sim** (dump do hospedado) |
-| Destino externo do backup (R2/B2/S3) | não configurado (sem evidência) | ambiente `backup` não verificável (API do GitHub 403 neste ambiente) | criar bucket privado versionado + credencial só de escrita/listagem | você cria | **sim** (credencial) |
+| Destino externo do backup (R2/B2/S3) | não configurado (sem evidência) | ambiente `backup` não verificável (API do GitHub 403 neste ambiente) | criar bucket privado com trava de retenção + credencial restrita a ele (listar, ler, gravar, apagar) | você cria | **sim** (credencial) |
 | Chave `age` | sem evidência de existência | — | gerar par; guardar a privada fora do GitHub | `age-keygen` no seu computador; só a pública vai ao GitHub | **sim** (cadastrar a pública como segredo) |
 | URL do banco (pooler, modo sessão, papel `postgres`) | sem evidência | — | copiar a *connection string* (papel só de leitura não serve: §3) | Supabase → Database → Connect | **sim** |
 | Segredos do ambiente `backup` + variável `BACKUP_ATIVO` | **não verificáveis** (403) | — | cadastrar (nomes no `BACKUP_HORARIO_RPO.md`) | você cadastra; rodar o workflow à mão uma vez | **sim** |
@@ -83,7 +84,7 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 | P2.4 | salvar fonte de cada função hospedada e `comparar.mjs`/`comparar_cron.mjs` | arquivos guardados fora do projeto | função sem fonte guardada |
 | P2.5 | exportar `cron.job` (38) e nomes de segredos | 38 linhas | número diferente |
 | P2.6 | criar `edge_base_url` (§5) — **única alteração hospedada** | `p2_baseline.sql` → `válido` e todas as linhas `ok` | `INVÁLIDO/duplicado` → corrigir antes de seguir |
-| P2.7 | ensaio de restauração do dump **em projeto descartável** com `scripts/backup/restaurar_projeto.mjs` (ordem em `BACKUP_HORARIO_RPO.md`; §8) | B1–B8 e B10; B9 só quando houver credencial do Storage (sem B9, os arquivos do Storage seguem desprotegidos e isso deve constar no registro) | qualquer critério exigido falha |
+| P2.7 | ensaio de restauração do dump **num Supabase local descartável** com `bash scripts/backup/ensaio_local.sh` (`BACKUP_HORARIO_RPO.md`; §8) | relatório com `aprovado: true` (B1–B10) | qualquer critério exigido falha |
 | P2.8 | repetir `p2_baseline.sql` | mesmas linhas `ok` | mudou algo |
 **Interrupção imediata:** divergência de SHA; `p2_baseline` com linha reprovada; dump que não restaura; segredo inválido/duplicado; qualquer erro novo em produção durante a janela. **Recuperação:** como o P2 só lê (exceto o segredo), reverter = apagar/corrigir o segredo e repetir a partir do P2.1.
 

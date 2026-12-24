@@ -90,3 +90,10 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/homologacao/pilha_subir.sh"
       - run: node scripts/homologacao/pilha_real.mjs restaurar
       - run: node scripts/homologacao/pilha_real.mjs conferir depois
+      - name: Destruir tudo e repetir a restauração com o roteiro do P2 (o mesmo que o proprietário roda no computador dele)
+        run: |
+          cd /tmp/projeto && supabase stop --no-backup && cd "$GITHUB_WORKSPACE"
+          export ENSAIO_TAX_ID_KEY="$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pilha/estado.json")).chaveDoc')" ENSAIO_LOGIN_EMAIL="$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pilha/estado.json")).pessoas.donaA.email')" ENSAIO_LOGIN_SENHA="$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pilha/estado.json")).pessoas.donaA.senha')"
+          printf '%s\n' 'BACKUP_RCLONE_REMOTE="DEST:bkp/ile"' 'BACKUP_DEST_PROVIDER="Other"' 'BACKUP_DEST_REGION="us-east-1"' "BACKUP_AGE_KEY_FILE=\"$PILHA_AGE_KEY\"" > /tmp/ensaio.env
+          bash scripts/backup/ensaio_local.sh /tmp/ensaio.env
+          node -e 'const r=JSON.parse(require("fs").readFileSync(require("fs").readdirSync(".").find((f)=>f.startsWith("relatorio-ensaio-"))));if(!r.aprovado||r.itens.length<25)process.exit(1)'
