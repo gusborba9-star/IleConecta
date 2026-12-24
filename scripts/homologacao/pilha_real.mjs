@@ -181,7 +181,8 @@ async function papel() {
   const antes = psql("select count(*) from cron.job"), ap = q(W + "select cron.unschedule(jobid) from cron.job where username='postgres' limit 1;"); ok("não remove rotina de outro papel", psql("select count(*) from cron.job") === antes, ap.err.trim().split("\n")[0]);
   const ag = q(W + "select cron.schedule('sonda','0 0 1 1 *','select 1');"), net = q(W + "begin; select net.http_get('http://127.0.0.1:9/'); rollback;");   // privilégio de PUBLIC dado pela plataforma: não some com GRANT/REVOKE do papel
   console.log(`RESIDUAL agendar rotina própria: ${ag.ok ? "PERMITIDO" : "negado"} | requisição de rede pelo banco: ${net.ok ? "PERMITIDO" : "negado"} ${ag.err.slice(0, 120)} ${net.err.slice(0, 120)}`);
-  psql("select cron.unschedule(jobid) from cron.job where jobname='sonda'"); ok("rotinas de volta ao estado anterior", psql("select count(*) from cron.job") === antes);
+  const lim = q(W + "select cron.unschedule('sonda');"); if (!lim.ok) console.log(lim.err.slice(0, 200));   // só o próprio papel remove a rotina dele
+  ok("rotinas de volta ao estado anterior", psql("select count(*) from cron.job") === antes);
 }
 
 async function restaurar() {
