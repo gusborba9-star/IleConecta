@@ -7,7 +7,7 @@
 |---|---|---|
 | `main` | `66dba2dd957842f0fe599331f0da861363ff6b79` | `git`/API; árvore idêntica à do SHA `9339550` (8 checks verdes) |
 | Produção Vercel | `dpl_ErPVFvfikgBiEBNTkqUkuKtUTqrE` READY, SHA `66dba2d`, 4 aliases de domínio nele | `list_deployments`; `ileconecta.com.br/version.json` = `66dba2d…` |
-| PRs abertas relevantes | **#427** (documentação P2; sem merge), **#428** (dependências; sem merge), **#426** (só CI; nunca integrar). As demais (#1–#6, #139, #220, #257) são antigas e não fazem parte desta janela | API de PRs |
+| PRs abertas relevantes | **#427** (preparação P2: documentação, consulta SQL somente leitura e teste; sem merge), **#428** (dependências; sem merge; **8/8 checks verdes no SHA `fb63b1a`**), **#426** (só CI; nunca integrar). As demais (#1, #2, #4, #5, #6, #139, #220, #257) são antigas e não fazem parte desta janela | API de PRs e de checks (24/12/2026) |
 | Banco hospedado | 77 migrations, última `0230_admin_consumo_de_video_por_casa`; nada de 0231–0242 | `p2_baseline.sql` rodado em leitura (todas as linhas `ok`) |
 | Funções Edge hospedadas | `payments` v37, `platform-billing` v40, `account-recovery` v10, `purge-files` v15, `support-admin` v18, `video` v16, `conecta` v39, `assistant-chat` v64, `push-notify` v20, `send-email` v7 (+ `stripe-check`, `asaas-sandbox-check` inertes) | `list_edge_functions` |
 
@@ -45,7 +45,7 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 |---|---|---|---|---|---|
 | `main`, deploy, produção | `66dba2d`; produção READY no mesmo SHA | git/API, `version.json` | nenhuma | reconferir no início do P2 | não (leitura) |
 | PR #427 (documentação) | aberta, 8/8 checks no último SHA | API de checks | merge só a seu critério | decidir se integra antes do P2 (não é pré-requisito técnico) | **sim** (merge) |
-| PR #428 (dependências) | aberta; checks em andamento | PR #428 | validar/integrar **antes do P7** | revisar e decidir | **sim** (merge) |
+| PR #428 (dependências) | aberta, sem merge; **8/8 checks verdes no SHA `fb63b1a`** (4 partes de interface, resultado final da interface, testes unitários, build/lint/TypeScript/auditoria, Vercel Preview Comments) | API de check-runs, 24/12/2026 | validar/integrar **antes do P7** | revisar e decidir | **sim** (merge) |
 | Baseline do banco | 77 migrations, última 0230; 38 rotinas; livros 57/49; 0 eventos pendentes; 3 extensões; `health_cron` antiga | `p2_baseline.sql` (leitura, 23/12) | repetir no dia | rodar no início e no fim do P2 | não (leitura) |
 | Segredo `edge_base_url` | **ausente** | `p2_baseline.sql` → `ausente` | criar | passo P2.6 (§5) | **sim** (altera o cofre) |
 | Segredos do cofre das rotinas (5) | presentes | `p2_baseline.sql` | — | só conferir | não |
@@ -83,7 +83,7 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 | P2.4 | salvar fonte de cada função hospedada e `comparar.mjs`/`comparar_cron.mjs` | arquivos guardados fora do projeto | função sem fonte guardada |
 | P2.5 | exportar `cron.job` (38) e nomes de segredos | 38 linhas | número diferente |
 | P2.6 | criar `edge_base_url` (§5) — **única alteração hospedada** | `p2_baseline.sql` → `válido` e todas as linhas `ok` | `INVÁLIDO/duplicado` → corrigir antes de seguir |
-| P2.7 | ensaio de restauração do dump em banco **descartável** (§8) | critérios B1–B8 | qualquer critério falha |
+| P2.7 | ensaio de restauração do dump em banco **descartável** (§8) | B1–B8 e B10; B9 só quando houver credencial do Storage (sem B9, os arquivos do Storage seguem desprotegidos e isso deve constar no registro) | qualquer critério exigido falha |
 | P2.8 | repetir `p2_baseline.sql` | mesmas linhas `ok` | mudou algo |
 **Interrupção imediata:** divergência de SHA; `p2_baseline` com linha reprovada; dump que não restaura; segredo inválido/duplicado; qualquer erro novo em produção durante a janela. **Recuperação:** como o P2 só lê (exceto o segredo), reverter = apagar/corrigir o segredo e repetir a partir do P2.1.
 
