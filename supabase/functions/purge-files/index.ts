@@ -1,6 +1,6 @@
 // Apaga de verdade os arquivos vencidos do armazenamento e depois limpa as referências no banco.
 // Chamada só pelo agendador do banco (pg_cron), com o segredo no cabeçalho x-push-secret (guardado no Vault).
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { reportRun, runIdOf } from "./cronReport.js";
 import { safeEqual } from "./secret.js";
 import { runPurge } from "./core.js";

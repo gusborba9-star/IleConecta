@@ -2,7 +2,7 @@
 // o painel escolhe o ativo e cada reunião guarda o provedor que a criou. A chave vem do segredo DAILY_API_KEY.
 // Quem entra é sempre identificado pelo JWT e o BANCO decide o acesso (video_join_check). Os avisos do provedor entram por ?hook=daily
 // e só valem com assinatura correta; só eles gravam consumo de minutos.
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { reportRun, runIdOf } from "./cronReport.js";
 import { adapterFor, endMeeting, joinMeeting, normalizeDailyEvent, normalizeLivekitEvent, removeFromMeeting, sweepRooms, verifyDailySignature, verifyLivekitWebhook } from "./core.js";
 

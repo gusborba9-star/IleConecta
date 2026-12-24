@@ -4,7 +4,7 @@
 // Uso: DENO_BIN=<caminho do deno> node supabase/verify/e2e/run_assistant_e2e.mjs   (PG local em 127.0.0.1:5544)
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import pg from "pg";
 import { STUBS, admin, connect } from "../pgbase.mjs";
 import { startShim } from "./restShim.mjs";
@@ -37,7 +37,7 @@ await new Promise((r) => llmServer.listen(0, "127.0.0.1", r));
 const shim = await startShim({ conn: { host: "127.0.0.1", port: 5544, user: "postgres", database: DB }, serviceKey: "svc-key-e2e" });
 const DENO = process.env.DENO_BIN ?? "deno";
 const proc = spawn(DENO, ["run", "-A", "--node-modules-dir=none", new URL("./denoEntryAssistant.ts", import.meta.url).pathname], {
-  env: { ...process.env, DENO_CERT: process.env.DENO_CERT ?? "/root/.ccr/ca-bundle.crt", SUPABASE_URL: `http://127.0.0.1:${shim.port}`, SUPABASE_ANON_KEY: "svc-key-e2e", SUPABASE_SERVICE_ROLE_KEY: "svc-key-e2e",
+  env: { ...process.env, ...(existsSync(process.env.DENO_CERT || "/root/.ccr/ca-bundle.crt") ? { DENO_CERT: process.env.DENO_CERT || "/root/.ccr/ca-bundle.crt" } : {}), SUPABASE_URL: `http://127.0.0.1:${shim.port}`, SUPABASE_ANON_KEY: "svc-key-e2e", SUPABASE_SERVICE_ROLE_KEY: "svc-key-e2e",
     OPENROUTER_API_KEY: "k", FAKE_LLM_URL: `http://127.0.0.1:${llmServer.address().port}`, PORT: String(PORT), INDEX_URL: new URL("../../functions/assistant-chat/index.ts", import.meta.url).href },
   stdio: ["ignore", "pipe", "pipe"] });
 let out = ""; proc.stdout.on("data", (d) => (out += d)); proc.stderr.on("data", (d) => (out += d));

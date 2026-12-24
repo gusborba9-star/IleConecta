@@ -28,7 +28,6 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-16 age
           mkdir -p "$RUNNER_TEMP/deno" && npm install --prefix "$RUNNER_TEMP/deno" --no-audit --no-fund deno@2.9.10
           echo "DENO_BIN=$RUNNER_TEMP/deno/node_modules/.bin/deno" >> "$GITHUB_ENV"
-          echo "DENO_CERT=" >> "$GITHUB_ENV"
       - run: sh scripts/local/subir_postgres.sh
       - name: Rotina completa
         run: node scripts/local/rotina_completa.mjs

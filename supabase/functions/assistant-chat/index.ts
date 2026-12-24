@@ -1,7 +1,7 @@
 // Função de borda: conversa do cliente com a assistente virtual de uma casa.
 // A chave do OpenRouter vem do segredo OPENROUTER_API_KEY (nunca chega ao navegador).
 // A IA só escreve texto: preço, vaga, desconto e pagamento vêm do banco/servidor (ver logic.js).
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import {
   HISTORY_LIMIT,
   buildGreeting,

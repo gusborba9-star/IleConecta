@@ -114,7 +114,9 @@ function retrato() {
 }
 
 async function conferir(quando) {
-  const { pessoas: P, A, arquivos, fator } = ler(), r = retrato(), ref = join(DIR, "antes.json"); // o retrato vem ANTES dos testes, que mexem em datas de atualização
+  const { pessoas: P, A, arquivos, fator } = ler(), ref = join(DIR, "antes.json");
+  // os testes tentam alterações e mexem em datas: a referência é o ÚLTIMO estado antes do backup e a comparação usa o PRIMEIRO depois da restauração
+  let r = quando === "depois" ? retrato() : null;
   const tA = await login(P.donaA), tB = await login(P.donaB), tC = await login(P.cliente), tAdm = await login(P.admin);
   ok("as quatro contas entram com a MESMA senha", !!(tA && tB && tC && tAdm));
   const errada = await login({ ...P.cliente, senha: "senha-errada-123" }); ok("senha errada não entra", errada === null);
@@ -142,7 +144,7 @@ async function conferir(quando) {
   ok("arquivo privado não abre para outra pessoa nem para visitante", (await baixa(arquivos.find((a) => a.b === "chat-files"), tC)).status >= 400 && (await baixa(arquivos.find((a) => a.b === "chat-files"), ANON)).status >= 400);
   const apaga = await http(`/storage/v1/object/avatars/${P.donaA.id}/foto.png`, { method: "DELETE", token: tB });
   ok("ninguém apaga o arquivo de outra pessoa", apaga.status >= 400 || (await baixa(arquivos[0], ANON)).status === 200, apaga.status);
-  if (quando === "antes") { writeFileSync(ref, JSON.stringify(r)); ok("referência gravada", Object.keys(r.estrutura).length > 3000 && !!r.gatilhosAuth && !!r.objetos, `${Object.keys(r.estrutura).length} objetos; ${r.gatilhosAuth}`); return; }
+  if (quando === "antes") { r = retrato(); writeFileSync(ref, JSON.stringify(r)); ok("referência gravada", Object.keys(r.estrutura).length > 3000 && !!r.gatilhosAuth && !!r.objetos, `${Object.keys(r.estrutura).length} objetos; ${r.gatilhosAuth}`); return; }
   const a = JSON.parse(readFileSync(ref, "utf8"));
   // CHECKs: o dump reescreve parênteses de AND aninhado (mesma lógica): comparadas em `restricoes` sem parênteses pelo ensaio local
   const dif = Object.keys({ ...a.estrutura, ...r.estrutura }).filter((k) => a.estrutura[k] !== r.estrutura[k]), semCheck = dif.filter((k) => !k.startsWith("restricao|"));
