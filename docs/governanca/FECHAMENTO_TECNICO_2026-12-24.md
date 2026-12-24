@@ -23,12 +23,12 @@ Todas existiam na `main`; nenhuma era vista porque **o CI não rodava banco, fun
 | #5 | **recuperada** na #429 | a dependência seguia sem uso (e mais 7) |
 | #220 | substituída | mesma correção, na 0231 (o número 0109 já tinha outro uso) |
 | #257 | substituída | textos entraram pela #258 |
-| #6 | substituída | arquivos e testes já na `main`, evoluídos |
+| #6 | já contida | o último commit dela é ancestral da `main` |
 | #1 | obsoleta | plugin do Vite já corrigido por outro caminho |
 | #2, #4 | obsoletas | descrevem 17%, retenção de 72 h e reserva; a regra vigente é 15%/4%, cobrança direta, sem retenção |
 | #139 | obsoleta | arquitetura com Efí, substituída pela decisão do proprietário de 12/11 (Stripe para tudo); trechos de Central de Conexões e Studio ficam como ideia, sem compromisso |
 | #426 | fora | só CI; nunca integrar |
-428 PRs no total. Das 431 branches, todas têm PR integrada com o mesmo conteúdo, menos 19, conferidas uma a uma: as das PRs acima, as já substituídas (#11, #13, #14, #37, #115, #404) e sobras cujo conteúdo já está na `main`. Nenhuma correção válida ficou de fora. Apagar branches é opcional e não foi feito.
+Das cerca de 430 branches, todas têm PR integrada com o mesmo conteúdo, menos 21, conferidas uma a uma: as das PRs acima, as já substituídas (#11, #13, #14, #37, #115, #404) e sobras cujo conteúdo já está na `main`. Nenhuma correção válida ficou de fora. Apagar branches é opcional e não foi feito.
 
 ## 3. Testes que valem como evidência
 | O que | Onde | Resultado |

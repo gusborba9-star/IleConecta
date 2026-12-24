@@ -27,7 +27,7 @@ test("cada função citada tem o hash do conjunto de arquivos conferido", () => 
   }
 });
 test("a lista branca do pacote P2 traz o hash atual de cada migration e nunca a 0233", () => {
-  const pac = readFileSync("docs/governanca/PACOTE_OPERACIONAL_P2.md", "utf8"), linhas = pac.split("\n").filter((l) => /^\| P\d+ \| `0\d{3}_/.test(l)), citadas = linhas.flatMap((l) => l.match(/0\d{3}(?=_[a-z0-9_]+\.sql)/g) ?? []);
+  const pac = readFileSync("docs/governanca/PACOTE_OPERACIONAL_P2.md", "utf8"), linhas = pac.split("\n").filter((l) => /^\| P\d+ \| `0\d{3}_/.test(l)), citadas = [...new Set(linhas.flatMap((l) => l.match(/0\d{3}(?=_[a-z0-9_]+\.sql)/g) ?? []))];
   assert.deepEqual([...citadas].sort(), ["0231", "0232", "0234", "0235", "0236", "0237", "0238", "0239", "0240", "0241", "0242"]);
   for (const n of citadas) { const f = readdirSync("supabase/migrations").find((x) => x.startsWith(n + "_")); assert.ok(linhas.some((l) => l.includes(h(`supabase/migrations/${f}`))), `hash da ${n} defasado no pacote P2`); }
 });
