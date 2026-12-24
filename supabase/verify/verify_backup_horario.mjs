@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { freshDb } from "./pgbase.mjs";
 let bad = 0, total = 0; const ok = (n, c, d = "") => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}${d ? " — " + String(d).slice(0, 200) : ""}`); if (!c) bad++; };
-const { c } = await freshDb("vfbackup", { with64: true, supabaseDefaults: true, cronExtension: true, max: 242 }); await c.end();
+const { c } = await freshDb("vfbackup", { with64: true, supabaseDefaults: true, cronExtension: true, max: 242 });
+await c.query("insert into supabase_migrations.schema_migrations(version,name) values ('20261206012755','0230_x'); insert into vault.secrets(name,secret) values ('cron_secret','VALOR-SECRETO-DO-COFRE')"); await c.end();
 const base = mkdtempSync(join(tmpdir(), "bkv-")), dest = join(base, "dest"), bin = join(base, "bin"); mkdirSync(dest); mkdirSync(bin);
 // rclone de mentira: lsjson/copyto/copy/deletefile sobre pastas locais (o remoto "d:" = pasta dest)
 writeFileSync(join(bin, "rclone"), `#!/usr/bin/env node
@@ -32,7 +33,13 @@ const dumpEnc = join(dest, f.find((x) => x.startsWith("db/"))), dec = join(base,
 const d = spawnSync("age", ["-d", "-i", join(base, "k.txt"), "-o", dec, dumpEnc]); ok("a chave privada abre o dump", d.status === 0);
 const lst = spawnSync("pg_restore", ["-l", dec], { encoding: "utf8" }).stdout;
 ok("o dump contém public, auth e metadados do storage", /SCHEMA - public/.test(lst) && /SCHEMA - auth/.test(lst) && /TABLE public ledger_entries/.test(lst) && /TABLE storage objects/.test(lst), lst.split("\n").length + " itens");
-const man = JSON.parse(readFileSync(join(dest, f.find((x) => x.startsWith("manifest/"))), "utf8")); ok("manifesto com hash do dump", /^[0-9a-f]{64}$/.test(man.dump_sha256) && man.dump_bytes > 10000);
+const compEnc = f.find((x) => x.startsWith("complementos/")), compDec = join(base, "c.sql");
+ok("complementos cifrados foram enviados", !!compEnc && /\.sql\.age$/.test(compEnc) && spawnSync("age", ["-d", "-i", join(base, "k.txt"), "-o", compDec, join(dest, compEnc)]).status === 0);
+const comp = readFileSync(compDec, "utf8");
+ok("complementos levam os gatilhos de auth.users, as políticas do Storage, as rotinas (desligadas), o Realtime e o histórico", ["on_auth_user_created", "on_auth_user_password_changed"].every((t) => comp.includes(t)) && (comp.match(/^create policy|; create policy/gm) ?? []).length >= 20 && (comp.match(/cron\.schedule\(/g) ?? []).length >= 38 && !/active := true/.test(comp) && comp.includes("20261206012755"));
+ok("complementos levam os privilégios padrão endurecidos (visitante sem escrita em tabela nova)", /revoke all on tables from anon;/.test(comp) && !/grant [A-Z, ]*(INSERT|UPDATE|DELETE|TRUNCATE)[A-Z, ]* on tables to anon;/.test(comp) && /grant [A-Z, ]*INSERT[A-Z, ]* on tables to service_role;/.test(comp));
+ok("complementos citam só o NOME do segredo do cofre, nunca o valor", /recriar no cofre.*: cron_secret/.test(comp) && !comp.includes("VALOR-SECRETO-DO-COFRE"));
+const man = JSON.parse(readFileSync(join(dest, f.find((x) => x.startsWith("manifest/"))), "utf8")); ok("manifesto com hash do dump e dos complementos", /^[0-9a-f]{64}$/.test(man.dump_sha256) && /^[0-9a-f]{64}$/.test(man.complementos_sha256) && man.dump_bytes > 10000);
 ok("sem as variáveis do Storage: avisa que os arquivos (bytes) NÃO foram copiados", /Bytes do Storage NÃO copiados/.test(r.stdout));
 r = go({ FAKE_OFFSET_MIN: "200" });
 ok("cópia anterior com 200 min: refaz o backup MAS falha (exit 1) e acusa RPO violado", r.status === 1 && /RPO de 1 h foi violado/.test(r.stdout) && /backup concluído/.test(r.stdout), r.stdout.slice(-200));

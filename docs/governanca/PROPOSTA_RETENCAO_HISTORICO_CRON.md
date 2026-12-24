@@ -5,7 +5,7 @@
 Separada da 0233 por ordem do proprietário (17/12/2026). Nada disso foi aplicado; a exclusão permanente de históricos não está autorizada.
 
 ## Problema
-`cron.job_run_details` cresce ~3.600 linhas/dia (43 mil em 17/12, 12 MB, sem limite). A 0233 já elimina o custo da leitura (a função lê só 24 h e consulta o histórico inteiro apenas das rotinas sem execução recente). A retenção seria só higiene de espaço.
+`cron.job_run_details` cresce ~3.600 linhas/dia (43 mil em 17/12, 12 MB, sem limite). A leitura leve de `health_cron()` (0233, hoje entregue pela 0241) já elimina o custo da leitura (a função lê só 24 h e consulta o histórico inteiro apenas das rotinas sem execução recente). A retenção seria só higiene de espaço.
 
 ## Risco encontrado na proposta ingênua (apagar tudo com mais de 7 dias)
 `health_cron()` usa o histórico antigo para saber QUANDO uma rotina rodou pela última vez. Se o histórico de uma rotina parada há mais de 7 dias for apagado, `last_run` vira nulo e o alerta "a rotina parou de rodar" **some** (a regra só alerta quando há `last_run`). Provado em `supabase/verify/verify_0233.mjs`: a rotina parada há 8 dias perde o alerta com a limpeza ingênua.

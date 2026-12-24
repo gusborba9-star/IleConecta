@@ -5,6 +5,7 @@ const MIG = new URL("../migrations/", import.meta.url).pathname;
 export const STUBS = `
 create extension if not exists pgcrypto; create extension if not exists "uuid-ossp"; create extension if not exists btree_gist; create extension if not exists pg_trgm;
 create schema if not exists auth; create schema if not exists storage; create schema if not exists extensions; create schema if not exists vault; create schema if not exists cron; create schema if not exists net;
+create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);
 do $$ begin
   if not exists (select 1 from pg_roles where rolname='anon') then create role anon; end if;
   if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated; end if;

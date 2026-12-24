@@ -20,7 +20,7 @@ await q("insert into service_orders(id,house_id,client_id,title,price_cents,stat
 await q("insert into payments(id,gross_cents,fee_cents,order_id,status,provider,provider_ref,stripe_account_id) values ($1,10000,1500,$2,'confirmado','stripe','cs_rb','acct_1')", [P, O]);
 await q("insert into ledger_entries(payment_id,house_id,entry_type,amount_cents,fee_rule_version,note) values ($1,$2,'bruto',10000,'fin-v1','c'),($1,$2,'plataforma',1500,'fin-v1','c'),($1,$2,'casa',8500,'fin-v1','c')", [P, H]);
 await q("set session_replication_role = origin");
-await q("select ledger_record_refunds($1,'test','[{\"id\":\"re_rb000001\",\"balance_tx\":\"txn_rb0001\",\"amount\":2500}]','[{\"id\":\"fre_rb00001\",\"balance_tx\":\"txn_rbf001\",\"amount\":375}]')", [P]);
+await q("select ledger_record_refunds($1,'test','[{\"id\":\"re_rb000001\",\"balance_tx\":\"txn_rb0001\",\"amount\":2500}]','[{\"id\":\"fr_rb00001\",\"balance_tx\":\"txn_rbf001\",\"amount\":375}]')", [P]);
 await q("select ledger_divergence_record('payments','test','ch_rb','estorno_parcial',2500,null,'{}')");
 await q("select ledger_divergence_record('platform-billing','live','dp_rb','disputa_lost',900,null,'{\"a\":1}')");
 await q("select payments_reconcile_claim('payments-reconcile',120,20)"); await q("select payments_reconcile_advance('payments-reconcile','acct_rb3',3,$1::jsonb,false,true)", [JSON.stringify([{ a: "acct_rb1", n: 2 }])]);

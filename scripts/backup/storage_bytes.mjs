@@ -40,14 +40,16 @@ async function lerComHash(s3, Bucket, Key) {
   const r = await s3.send(new GetObjectCommand({ Bucket, Key }));
   const sha = createHash("sha256"), md5 = createHash("md5"); const partes = []; let n = 0;
   for await (const c of r.Body) { sha.update(c); md5.update(c); partes.push(c); n += c.length; }
-  return { corpo: Buffer.concat(partes, n), sha256: sha.digest("hex"), md5: md5.digest("hex"), bytes: n };
+  return { corpo: Buffer.concat(partes, n), sha256: sha.digest("hex"), md5: md5.digest("hex"), bytes: n, tipo: tipoDe(r) };
 }
+/** Tipo e cache do arquivo: sem eles a restauração é recusada pelos buckets que só aceitam imagem/PDF/áudio (allowed_mime_types). */
+const tipoDe = (r) => ({ ...(r.ContentType ? { ContentType: r.ContentType } : {}), ...(r.CacheControl ? { CacheControl: r.CacheControl } : {}) });
 
 /** Copia um objeto da origem para a chave de destino (nunca sobrescreve). Devolve {sha256, md5, bytes}. */
 async function copiarObjeto({ src, dst, bSrc, kSrc, bDst, kDst, etagOrigem }) {
   const l = await lerComHash(src, bSrc, kSrc);
   if (ehMd5(etagOrigem) && norm(etagOrigem) !== l.md5) throw new Error(`integridade: md5 lido difere do ETag da origem (${bSrc}/${kSrc})`);
-  await dst.send(new PutObjectCommand({ Bucket: bDst, Key: kDst, Body: l.corpo, ContentLength: l.bytes }));
+  await dst.send(new PutObjectCommand({ Bucket: bDst, Key: kDst, Body: l.corpo, ContentLength: l.bytes, ...l.tipo }));
   const h = await dst.send(new HeadObjectCommand({ Bucket: bDst, Key: kDst }));
   if (Number(h.ContentLength) !== l.bytes) throw new Error(`integridade: tamanho gravado difere (${kDst})`);
   if (ehMd5(h.ETag) && norm(h.ETag) !== l.md5) throw new Error(`integridade: ETag do destino difere do md5 lido (${kDst})`);
@@ -71,7 +73,7 @@ export async function copiar({ src, dst, destinoBucket, prefixo = "", agora = ne
         // mudou na origem: guarda como VERSÃO, o original do backup fica como está
         const l = await lerComHash(src, b, o.Key); const kV = chaveVersao(prefixo, b, o.Key, l.sha256);
         const jaTem = await dst.send(new HeadObjectCommand({ Bucket: destinoBucket, Key: kV })).then(() => true, () => false);
-        if (!jaTem) { await dst.send(new PutObjectCommand({ Bucket: destinoBucket, Key: kV, Body: l.corpo, ContentLength: l.bytes })); man.resumo.bytes += l.bytes; }
+        if (!jaTem) { await dst.send(new PutObjectCommand({ Bucket: destinoBucket, Key: kV, Body: l.corpo, ContentLength: l.bytes, ...l.tipo })); man.resumo.bytes += l.bytes; }
         itens.push({ chave: o.Key, tamanho: Number(ex.Size), md5: ehMd5(ex.ETag) ? norm(ex.ETag) : null, sha256: null, destino: kDest, acao: "original_preservado" });
         itens.push({ chave: o.Key, tamanho: l.bytes, md5: l.md5, sha256: l.sha256, destino: kV, acao: jaTem ? "versao_ja_existia" : "versao" }); if (!jaTem) man.resumo.versoes++; else man.resumo.ignorados++;
       } catch (e) { man.resumo.falhas++; itens.push({ chave: o.Key, erro: String(e.message ?? e).slice(0, 200), acao: "falha" }); log(`falha ${b}/${o.Key}: ${e.message}`); }
@@ -122,7 +124,7 @@ export async function restaurar({ dst, destinoBucket, prefixo = "", alvo, manife
       const l = await lerComHash(dst, destinoBucket, escolhido.destino);
       if (escolhido.sha256 && l.sha256 !== escolhido.sha256) { out.problemas.push(`sha256 difere ao restaurar: ${b.nome}/${o.chave}`); continue; }
       if (!escolhido.sha256 && escolhido.md5 && l.md5 !== escolhido.md5) { out.problemas.push(`md5 difere ao restaurar: ${b.nome}/${o.chave}`); continue; }
-      await alvo.send(new PutObjectCommand({ Bucket: b.nome, Key: o.chave, Body: l.corpo, ContentLength: l.bytes }));
+      await alvo.send(new PutObjectCommand({ Bucket: b.nome, Key: o.chave, Body: l.corpo, ContentLength: l.bytes, ...l.tipo }));
       out.restaurados++;
     }
   }
@@ -141,7 +143,13 @@ export async function conferirMetadados({ alvo, linhas }) {
   return r;
 }
 
-// ---- linha de comando: backup | verificar | restaurar (credenciais por ambiente) ----
+/** Manifesto mais novo do destino (as chaves são data/hora UTC: a ordem alfabética é a cronológica). */
+export async function ultimoManifesto({ dst, destinoBucket, prefixo = "" }) {
+  const l = (await todos(dst, destinoBucket, `${prefixo ? prefixo + "/" : ""}storage-manifest/`)).map((o) => o.Key).sort();
+  return l.at(-1) ?? null;
+}
+
+// ---- linha de comando: backup | restaurar (credenciais por ambiente) ----
 const cli = async () => {
   const env = process.env, modo = process.argv[2];
   const { bucket, prefixo } = destinoDeRemote(env.BACKUP_RCLONE_REMOTE);
@@ -154,6 +162,15 @@ const cli = async () => {
     console.log(`verificação: ${v.conferidos} conferidos, ${v.problemas.length} problema(s)`); for (const p of v.problemas.slice(0, 20)) console.log(`::error::${p}`);
     return m.resumo.falhas || v.problemas.length ? 1 : 0;
   }
-  console.log("modos: backup (executa cópia + verificação). Restauração: ver BACKUP_HORARIO_RPO.md"); return 2;
+  if (modo === "restaurar") { // reenvia os arquivos ao projeto RESTAURADO (RESTAURAR_S3_*); nunca à produção
+    if (!env.RESTAURAR_S3_ENDPOINT || env.RESTAURAR_S3_ENDPOINT.includes("filsjhnfrpnqukedlkhf")) { console.log("::error::RESTAURAR_S3_ENDPOINT ausente ou do projeto de produção: recusado."); return 1; }
+    const alvo = criarCliente({ endpoint: env.RESTAURAR_S3_ENDPOINT, accessKeyId: env.RESTAURAR_S3_ACCESS_KEY_ID, secretAccessKey: env.RESTAURAR_S3_SECRET_ACCESS_KEY, region: env.RESTAURAR_S3_REGION || "us-east-1" });
+    const manifesto = process.argv[3] ?? await ultimoManifesto({ dst, destinoBucket: bucket, prefixo });
+    if (!manifesto) { console.log("::error::nenhum manifesto no destino do backup"); return 1; }
+    const r = await restaurar({ dst, destinoBucket: bucket, prefixo, alvo, manifesto, incluirVersoes: true, criarBuckets: false }); // os buckets já vieram do banco, com as regras deles
+    console.log(`restauração dos arquivos: ${r.restaurados} reenviado(s), ${r.problemas.length} problema(s); manifesto ${manifesto}`); for (const p of r.problemas.slice(0, 20)) console.log(`::error::${p}`);
+    return r.problemas.length ? 1 : 0;
+  }
+  console.log("modos: backup (copia e confere) | restaurar [manifesto]. Ver BACKUP_HORARIO_RPO.md"); return 2;
 };
 if (/(^|[\\/])storage_bytes\.mjs$/.test(process.argv[1] ?? "")) process.exit(await cli().catch((e) => { console.log(`::error::${String(e.message ?? e).slice(0, 300)}`); return 1; }));

@@ -67,7 +67,7 @@ export async function startShim({ conn, serviceKey }) {
         const args = raw ? JSON.parse(raw) : {}; const names = Object.keys(args);
         const meta = (await pool.query(`select p.proretset, t.typtype, t.typname from pg_proc p join pg_type t on t.oid = p.prorettype where p.pronamespace='public'::regnamespace and p.proname=$1 limit 1`, [m[1]])).rows[0];
         const sql = `select * from public.${q(m[1])}(${names.map((n, i) => `${q(n)} := $${i + 1}`).join(", ")})`;
-        const r = await pool.query(sql, names.map((n) => (args[n] !== null && typeof args[n] === "object" ? JSON.stringify(args[n]) : args[n])));
+        const r = await pool.query(sql, names.map((n) => (args[n] !== null && typeof args[n] === "object" ? JSON.stringify(args[n]) : args[n]))); // só jsonb: nenhuma RPC das funções recebe array nativo
         if (meta?.typname === "void") return json(204);
         if (meta?.proretset || meta?.typtype === "c") return json(200, r.rows);
         return json(200, r.rows[0] ? Object.values(r.rows[0])[0] : null);

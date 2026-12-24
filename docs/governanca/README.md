@@ -6,6 +6,8 @@ Este diretório contém a documentação de autoridade do produto e suas regras 
 
 - `../BLUEPRINT_DEFINITIVO.md`: autoridade central do produto.
 - `ROADMAP.md`: sequência de trabalho, dependências, prioridades e critérios de saída.
+- `FECHAMENTO_TECNICO_2026-12-24.md`: **estado do fechamento, roteiro único de promoção e critério de lançamento** (começar por aqui para operar).
+- `PAINEL_LANCAMENTO.md`: estado vigente por camada; `historico/` guarda painéis antigos.
 - `PROTOCOLO_EXECUCAO_AUDITORIA.md`: regras para ordens, execução, evidências e validação.
 - `REGRAS_DE_TRABALHO_DO_EXECUTOR.md`: padrão obrigatório de confronto da própria criação (fragilidades e vulnerabilidades), melhorias e validação antes de merge/push.
 - `MAPA_TECNICO.md`: mapa do sistema (infraestrutura, código, banco, funções, como mudar, testar e diagnosticar); começar por aqui numa conversa nova.

@@ -1,6 +1,6 @@
 // Função de borda: Conecta, a assistente de apoio da plataforma (suporte). A chave do OpenRouter vem do segredo OPENROUTER_API_KEY.
 // Quem fala é sempre identificado pelo JWT; a assistente só lê a PRÓPRIA conta e não escreve nada (exceto o aviso de risco de vida, feito com a identidade da pessoa).
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { ConectaError, runConecta } from "./core.js";
 import { maintenanceFor } from "./maintenance.js";
 

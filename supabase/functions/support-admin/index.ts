@@ -1,7 +1,7 @@
 // Suporte (lado do servidor que precisa de poder sobre o login): senha, confirmação de e-mail, estado da conta e exclusões.
 // Duas portas: (1) administrador logado (cabeçalho Authorization); (2) rotina do banco (cabeçalho x-push-secret, guardado no Vault).
 // Regras em core.js. Segredos: os do próprio Supabase (URL, chave de serviço e chave pública).
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { reportRun, runIdOf } from "./cronReport.js";
 import { SupportError, runAdminAction, runDeletions, runMfaRecovery, safeEqual } from "./core.js";
 

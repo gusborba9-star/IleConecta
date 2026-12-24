@@ -1,6 +1,6 @@
-// E2E local da EXEC-01: Edge Function REAL (index.ts) no Deno + supabase-js real + PostgreSQL 16 real com as migrations 0001–0066.
+// E2E local da EXEC-01: Edge Function REAL (index.ts) no Deno + supabase-js real + PostgreSQL 16 real com as migrations completas do repositório.
 // Substitutos declarados: PostgREST/GoTrue -> restShim.mjs; API do Stripe -> fakeStripe.mjs (NÃO é Stripe real).
-// Uso: DENO_BIN=<deno> node supabase/verify/e2e/run_e2e.mjs   (requer Postgres em 127.0.0.1:5544 e `npm i --no-save pg`)
+// Uso: DENO_BIN=<deno> node supabase/verify/e2e/run_e2e.mjs   (requer Postgres em 127.0.0.1:5544)
 import { boot, WEBHOOK_SECRET, CRON_SECRET } from "./boot.mjs";
 import { signStripePayload } from "../../../tests/helpers/stripeSign.mjs";
 
@@ -15,7 +15,8 @@ const { db: c } = t;
 const tok = (id) => ({ authorization: `Bearer user-${id}` });
 const post = (headers, body) => fetch(t.base, { method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body) });
 const act = async (user, body) => { const r = await post(tok(user), body); return { status: r.status, body: await r.json().catch(() => ({})) }; };
-const hook = async (event, secret = WEBHOOK_SECRET) => { const raw = JSON.stringify(event); const r = await post({ "stripe-signature": await signStripePayload(raw, secret) }, raw); return { status: r.status, body: await r.json().catch(() => ({})) }; };
+// O Stripe real manda `livemode` em todo aviso (a função exige essa prova de modo); o cenário pode sobrescrever.
+const hook = async (event, secret = WEBHOOK_SECRET) => { const raw = JSON.stringify({ livemode: false, ...event }); const r = await post({ "stripe-signature": await signStripePayload(raw, secret) }, raw); return { status: r.status, body: await r.json().catch(() => ({})) }; };
 const sweep = async () => { const r = await post({ "x-cron-secret": CRON_SECRET }, "{}"); return { status: r.status, body: await r.json().catch(() => ({})) }; };
 const q = async (sql, p = []) => (await c.query(sql, p)).rows;
 const one = async (sql, p = []) => (await q(sql, p))[0];
@@ -109,6 +110,7 @@ const whPaid = (id, ref, pid, extra = {}) => ({ id, type: "checkout.session.comp
 { // 6. sessão expirada
   await reset();
   const p = await mk("exp1", { ref: "cs_exp1" });
+  await sess("cs_exp1", { status: "expired" });
   const w = await hook({ id: "evt_exp1", type: "checkout.session.expired", account: "acct_1", data: { object: { id: "cs_exp1", metadata: { payment_id: p.pid } } } });
   ok("S6 webhook de sessão expirada -> pagamento 'falhou'", w.status === 200 && (await pay(p.pid)).s === "falhou");
   const p2 = await mk("exp2", { ref: "cs_exp2" });
@@ -195,7 +197,7 @@ const refundsFor = async (pi) => (await stripeCalls()).refunds.filter((r) => r.p
   ok("S10/P4 estorno lançou -10000 / -1500 / -8500 (não -999)", l.some((x) => x.t === "plataforma" && x.a === -1500) && l.some((x) => x.t === "casa" && x.a === -8500) && !l.some((x) => Math.abs(x.a) === 999));
   const r2 = await act(U.client, { action: "refund", refund_id: rr });
   ok("S11 reembolso repetido (já concluído) -> ok/already, sem novo reembolso nem novo lançamento", r2.status === 200 && r2.body.already === true && (await refundsFor("pi_rf1")) === 1 && (await ledger(p.pid)).length === l.length, JSON.stringify(r2));
-  const hk = await hook({ id: "evt_rf1_ch", type: "charge.refunded", account: "acct_1", data: { object: { amount: 10000, amount_refunded: 10000, metadata: { payment_id: p.pid } } } });
+  const hk = await hook({ id: "evt_rf1_ch", type: "charge.refunded", account: "acct_1", data: { object: { id: "ch_pi_rf1", amount: 10000, amount_refunded: 10000, metadata: { payment_id: p.pid } } } });
   ok("S11 webhook charge.refunded depois do estorno não duplica efeitos", hk.status === 200 && (await ledger(p.pid)).length === l.length && (await refundsFor("pi_rf1")) === 1);
 }
 { // 11 (queda entre Stripe e banco): reembolso criado no Stripe, registro falha, nova tentativa reaproveita
@@ -224,7 +226,7 @@ const refundsFor = async (pi) => (await stripeCalls()).refunds.filter((r) => r.p
   const r1b = await act(U.client, { action: "refund_cancelled", kind: "reserva", source_id: p.res });
   const sw = await sweep();
   ok("S12 repetição e rotina agendada não criam segundo reembolso no Stripe (reaproveita o existente)", (await refundsFor("pi_cn1")) === 1 && r1b.status === 200 && sw.status === 200);
-  const hk = await hook({ id: "evt_cn1_ch", type: "charge.refunded", account: "acct_1", data: { object: { amount: 10000, amount_refunded: 10000, metadata: { payment_id: p.pid } } } });
+  const hk = await hook({ id: "evt_cn1_ch", type: "charge.refunded", account: "acct_1", data: { object: { id: "ch_pi_cn1", amount: 10000, amount_refunded: 10000, metadata: { payment_id: p.pid } } } });
   const l = await ledger(p.pid);
   ok("S12 webhook charge.refunded fecha o cancelamento: transação 'estornado', reserva 'reembolsada', pedido 'reembolsado'", hk.status === 200 && (await pay(p.pid)).s === "estornado" && (await one(`select status::text s from reservations where id=$1`, [p.res])).s === "reembolsada" && (await one(`select status s from refund_requests where payment_id=$1`, [p.pid])).s === "reembolsado");
   ok("S12 estorno reverte exatamente o registrado (-10000/-1500/-8500) uma única vez", l.filter((x) => x.a < 0).length === 3 && l.some((x) => x.t === "bruto" && x.a === -10000) && l.some((x) => x.t === "plataforma" && x.a === -1500) && l.some((x) => x.t === "casa" && x.a === -8500));
@@ -458,12 +460,110 @@ const refundsFor = async (pi) => (await stripeCalls()).refunds.filter((r) => r.p
   ok("P4 SQL: confirmar por ID a linha da acct_2 confirma SÓ ela (a outra intacta)", only.r === "confirmado" && (await pay(b.pid)).s === "confirmado" && (await pay(a.pid)).s === "pendente");
   let wrapperErr = null; try { await c.query(`select public.confirm_payment('cs_dup')`); } catch (e) { wrapperErr = e.message; }
   ok("P4 SQL: confirm_payment(ref) legado com ref ambígua falha explicitamente", /ambígua/.test(wrapperErr ?? ""), wrapperErr);
+  // 0238: o livro-razão é imutável; confirmamos a recusa e só o harness (superusuário, gatilhos suspensos) limpa o cenário hipotético
+  let imut = null; try { await c.query(`delete from ledger_entries where payment_id in ($1,$2)`, [a.pid, b.pid]); } catch (e) { imut = e; }
+  ok("0238 apagar lançamento do livro-razão é recusado pelo banco", imut?.code === "42501" && /imutável/.test(imut.message), imut?.message);
+  await c.query("set session_replication_role = replica"); // limpeza do harness (os gatilhos de identidade e de imutabilidade bloqueariam, corretamente)
   await c.query(`delete from ledger_entries where payment_id in ($1,$2)`, [a.pid, b.pid]);
-  await c.query("set session_replication_role = replica"); // limpeza do harness (o gatilho de identidade bloquearia, corretamente)
   await c.query(`update payments set provider_ref = 'cs_dup_restore_' || id::text where provider_ref = 'cs_dup'`); // restaura unicidade
   await c.query("set session_replication_role = origin");
   await c.query(`alter table payments add constraint payments_provider_ref_key unique (provider_ref)`);
   await c.query(`create unique index if not exists payments_provider_ref_uq on public.payments (provider, provider_ref) where provider_ref is not null`);
+}
+
+// =====================================================================================================================
+// 0242 — Fechamento financeiro do Connect na função REAL: parciais, contestação, modo, aviso perdido, reembolso após parcial
+// =====================================================================================================================
+const refundCtl = (o) => t.ctl("refund", o);
+const refEv = (id, pi, o = {}) => ({ id, type: "charge.refunded", account: "acct_1", data: { object: { id: `ch_${pi}`, amount: 10000, amount_refunded: 1 } }, ...o });
+const soma = async (pid, tipo) => (await one(`select coalesce(sum(amount_cents),0)::int s from ledger_entries where payment_id=$1 and entry_type=$2`, [pid, tipo])).s;
+const saldo = async (pid) => [await soma(pid, "bruto"), await soma(pid, "plataforma"), await soma(pid, "casa")].join("/");
+const diverg = async (obj) => (await q(`select kind from ledger_divergencias where stripe_object_id=$1 order by 1`, [obj])).map((x) => x.kind);
+const reconcile = async () => { const r = await post({ "x-cron-secret": CRON_SECRET }, { action: "reconcile" }); return { status: r.status, body: await r.json().catch(() => ({})) }; };
+{ // parcial + repetição + fora de ordem + total depois do parcial
+  await reset();
+  const p = await confirmed("par1");
+  const r = await refundCtl({ pi: "pi_par1", amount: 3000 });
+  const w1 = await hook(refEv("evt_par1_a", "pi_par1"));
+  ok("F1 estorno parcial (3000): lança 3000 do bruto, 450 da comissão e 2550 da casa; pagamento segue confirmado", w1.status === 200 && (await saldo(p.pid)) === "7000/1050/5950" && (await pay(p.pid)).s === "confirmado", await saldo(p.pid));
+  await hook(refEv("evt_par1_b", "pi_par1"));
+  await hook({ id: "evt_par1_c", type: "refund.updated", account: "acct_1", data: { object: { id: r.id, charge: "ch_pi_par1" } } });
+  ok("F1 o mesmo estorno por três avisos diferentes não duplica", (await saldo(p.pid)) === "7000/1050/5950", await saldo(p.pid));
+  const rr = await approveRefund(p, "par1");
+  const tot = await act(U.client, { action: "refund", refund_id: rr });
+  const res = (await stripeCalls()).refunds.filter((x) => x.payment_intent === "pi_par1");
+  ok("F2 reembolso total depois de um parcial devolve o RESTANTE (7000) e não reaproveita o parcial como se fosse total", tot.status === 200 && res.length === 2 && res[1].amount === 7000 && res.reduce((a, x) => a + x.amount, 0) === 10000, JSON.stringify(res.map((x) => x.amount)));
+  ok("F2 livro fecha em zero e o pagamento fica estornado", (await saldo(p.pid)) === "0/0/0" && (await pay(p.pid)).s === "estornado", await saldo(p.pid));
+  await hook(refEv("evt_par1_tarde", "pi_par1"));
+  ok("F2 aviso atrasado depois do fechamento não muda o livro", (await saldo(p.pid)) === "0/0/0");
+}
+{ // cancelamento (settleSource) depois de parcial
+  await reset();
+  const p = await confirmed("par2");
+  await refundCtl({ pi: "pi_par2", amount: 4000 }); await hook(refEv("evt_par2_a", "pi_par2"));
+  await c.query("set session_replication_role = replica"); await c.query(`update reservations set status = 'reembolso_pendente' where id = $1`, [p.res]); await c.query("set session_replication_role = origin");
+  const x = await act(U.client, { action: "refund_cancelled", kind: "reserva", source_id: p.res });
+  const res = (await stripeCalls()).refunds.filter((y) => y.payment_intent === "pi_par2");
+  ok("F3 cancelamento depois de parcial devolve o restante (6000) e zera o livro", x.body.refunded === 1 && res.reduce((a, y) => a + y.amount, 0) === 10000 && (await saldo(p.pid)) === "0/0/0", JSON.stringify([x.body, res.map((y) => y.amount), await saldo(p.pid)]));
+}
+{ // Pix: cobrança py_… e reembolso pyr_… (identificadores reais do Stripe para meios que não são cartão)
+  await reset();
+  const p = await mk("pix1", { ref: "cs_pix1" });
+  await sess("cs_pix1", { status: "complete", payment_status: "paid", payment_intent: "pi_pix1", method: "pix", fee: 119 });
+  await hook(whPaid("evt_pix1", "cs_pix1", p.pid));
+  const r = await refundCtl({ pi: "pi_pix1", amount: 2500 });
+  const w = await hook({ id: "evt_pix1_r", type: "charge.refunded", account: "acct_1", data: { object: { id: "py_pi_pix1", amount: 10000, amount_refunded: 2500 } } });
+  ok("F3b estorno parcial de Pix (py_/pyr_) é lançado com a comissão devolvida (fr_)", /^pyr_/.test(r.id) && w.status === 200 && (await saldo(p.pid)) === "7500/1125/6375", JSON.stringify([r.id, w.status, await saldo(p.pid)]));
+  const rr = await approveRefund(p, "pix1"); const tot = await act(U.client, { action: "refund", refund_id: rr });
+  ok("F3b reembolso total do Pix depois do parcial fecha em zero", tot.status === 200 && (await saldo(p.pid)) === "0/0/0", JSON.stringify([tot, await saldo(p.pid)]));
+}
+{ // sem prova de movimentação, falho e pendente
+  await reset();
+  const p = await confirmed("prova1"); const base = await saldo(p.pid);
+  const r = await refundCtl({ pi: "pi_prova1", amount: 2000, no_txn: true });
+  const w = await hook(refEv("evt_prova1_a", "pi_prova1"));
+  ok("F4 estorno sem balance_transaction: nada lançado e divergência visível", w.status === 200 && (await saldo(p.pid)) === base && (await diverg(r.id)).includes("sem_balance_transaction"), JSON.stringify(await diverg(r.id)));
+  await t.ctl("refund_set", { id: r.id, balance_transaction: "txn_re_prova0000" });
+  await hook(refEv("evt_prova1_b", "pi_prova1"));
+  ok("F4 quando a transação aparece, o estorno é lançado", (await saldo(p.pid)) === "8000/1200/6800", await saldo(p.pid));
+  const f = await confirmed("falho1"); const b2 = await saldo(f.pid);
+  const rf = await refundCtl({ pi: "pi_falho1", amount: 2000, status: "failed" });
+  const wf = await hook({ id: "evt_falho1_a", type: "refund.failed", account: "acct_1", data: { object: { id: rf.id, charge: "ch_pi_falho1" } } });
+  ok("F5 estorno falho: nada lançado, divergência 'estorno_falhou'", wf.status === 200 && (await saldo(f.pid)) === b2 && (await diverg(rf.id)).includes("estorno_falhou"), JSON.stringify(await diverg(rf.id)));
+}
+{ // modo LIVE com chave de teste
+  await reset();
+  const p = await mk("modo1", { ref: "cs_modo1" });
+  await sess("cs_modo1", { status: "complete", payment_status: "paid", payment_intent: "pi_modo1" });
+  const w = await hook(whPaid("evt_modo1", "cs_modo1", p.pid, { livemode: true }));
+  ok("F6 aviso LIVE com chave TEST é rejeitado e não confirma nada", w.body.rejected === true && (await pay(p.pid)).s === "pendente");
+  await sess("cs_modo1", { livemode: true });
+  const w2 = await hook(whPaid("evt_modo2", "cs_modo1", p.pid));
+  ok("F6 aviso TEST cuja sessão relida é LIVE também é rejeitado", w2.body.rejected === true && (await pay(p.pid)).s === "pendente");
+}
+{ // contestação: ciclo, ordem, movimento comprovado, comissão intocada
+  await reset();
+  const p = await confirmed("disp1"); const base = await ledger(p.pid);
+  const dsp = (o) => t.ctl("dispute", { id: "dp_e2e1", account: "acct_1", charge: "ch_pi_disp1", amount: 10000, ...o });
+  const dev = (id, type = "charge.dispute.created") => hook({ id, type, account: "acct_1", data: { object: { id: "dp_e2e1", charge: "ch_pi_disp1" } } });
+  const st = async () => (await one(`select status from payment_disputes where stripe_dispute_id='dp_e2e1'`))?.status;
+  await dsp({ status: "needs_response" }); await dev("evt_dp1");
+  ok("F7 contestação aberta: registrada, sem NENHUM lançamento (não há movimento comprovado)", (await st()) === "needs_response" && JSON.stringify(await ledger(p.pid)) === JSON.stringify(base), String(await st()));
+  await dsp({ status: "under_review", balance_transactions: [{ id: "txn_dp_w0000", reporting_category: "dispute", net: -10000 }] }); await dev("evt_dp2", "charge.dispute.funds_withdrawn"); await dev("evt_dp2b", "charge.dispute.updated");
+  ok("F7 retirada comprovada por transação real entra uma única vez", (await q(`select 1 from ledger_entries where payment_id=$1 and stripe_object_id='txn_dp_w0000'`, [p.pid])).length === 1);
+  await dsp({ status: "won", balance_transactions: [{ id: "txn_dp_w0000", reporting_category: "dispute", net: -10000 }, { id: "txn_dp_r0000", reporting_category: "dispute_reversal", net: 10000 }] }); await dev("evt_dp3", "charge.dispute.closed");
+  await dsp({ status: "under_review" }); await dev("evt_dp_velho", "charge.dispute.updated");
+  ok("F7 disputa ganha não regride com aviso antigo; comissão da plataforma intocada; retirada e devolução se anulam", (await st()) === "won" && (await soma(p.pid, "plataforma")) === 1500 && (await one(`select coalesce(sum(amount_cents),0)::int s from ledger_entries where payment_id=$1 and stripe_object_id like 'txn_dp_%'`, [p.pid])).s === 0);
+}
+{ // aviso PERDIDO: a rotina diária encontra sozinha
+  await reset();
+  const p = await confirmed("perd1"); await refundCtl({ pi: "pi_perd1", amount: 1000 });
+  await t.ctl("dispute", { id: "dp_e2e2", account: "acct_1", charge: "ch_pi_perd1", amount: 10000, status: "needs_response" });
+  const r1 = await reconcile();
+  ok("F8 rotina de conciliação lança o estorno e registra a disputa cujos avisos nunca chegaram", r1.status === 200 && (await saldo(p.pid)) === "9000/1350/7650" && (await one(`select count(*)::int n from payment_disputes where stripe_dispute_id='dp_e2e2'`)).n === 1, JSON.stringify([r1.body, await saldo(p.pid)]));
+  const antes = await one(`select count(*)::int n from ledger_entries`); const r2 = await reconcile();
+  ok("F8 repetir a rotina no mesmo dia não relê nem duplica", r2.status === 200 && r2.body.status === "em_dia" && (await one(`select count(*)::int n from ledger_entries`)).n === antes.n, JSON.stringify(r2.body));
+  ok("F8 conciliação sem segredo correto -> 401", (await post({ "x-cron-secret": "errado" }, { action: "reconcile" })).status === 401);
 }
 
 const dbErr = t.shim.log.errors.filter((e) => !/queda simulada|duplicate key|ambígua|pedido de reembolso em andamento/i.test(e));

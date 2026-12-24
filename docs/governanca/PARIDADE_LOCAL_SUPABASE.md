@@ -2,6 +2,8 @@
 
 Regra do proprietário: as 232 migrations aplicarem sem erro **não** prova paridade com o Supabase. Esta página diz exatamente onde há prova e onde não há.
 
+> **Atualização de 24/12/2026: resolvido pelo CI.** O workflow `validacao-integrada` (job `pilha`) sobe o Supabase REAL (GoTrue, PostgREST, Storage, pg_cron, Vault, Postgres 17) em Docker no GitHub e prova JWT, RLS, MFA, Storage, backup e restauração a cada PR. O banco hospedado foi comparado de novo: 3.069 objetos iguais aos do repositório até a 0230, 1 diferença textual já aceita. Continua sem prova: Realtime ao vivo, Edge Functions contra o PostgREST real e o Stripe real. O texto abaixo descreve o ambiente do executor.
+
 ## 1. Tentativa de obter PostgREST e GoTrue reais (sem contornar bloqueios)
 | Via | Resultado (evidência desta sessão) |
 |---|---|

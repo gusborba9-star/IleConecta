@@ -44,10 +44,10 @@ const A = await seedPay();
 let x = await svc((c) => rec(c, A.id, "re_a10000")); ok("estorno parcial concluído é lançado", x.rows?.[0].r === "registrado", x.err);
 ok("parcial: bruto e casa debitados do valor real, sem tocar na comissão", (await sum(A.id, "bruto")) === -4000 && (await sum(A.id, "casa")) === -4000 && (await sum(A.id, "plataforma")) === 0);
 x = await svc((c) => rec(c, A.id, "re_a10000")); ok("repetição do mesmo estorno não duplica", x.rows?.[0].r === "ja_registrado" && (await sum(A.id, "bruto")) === -4000);
-x = await svc((c) => frec(c, A.id, "fre_a10000", 600)); ok("comissão devolvida de fato é lançada (plataforma devolve, casa recebe)", x.rows?.[0].r === "registrado" && (await sum(A.id, "plataforma")) === -600 && (await sum(A.id, "casa")) === -3400, x.err);
-x = await svc((c) => frec(c, A.id, "fre_a10000", 600)); ok("repetição da devolução de comissão não duplica", x.rows?.[0].r === "ja_registrado");
+x = await svc((c) => frec(c, A.id, "fr_a10000", 600)); ok("comissão devolvida de fato é lançada (plataforma devolve, casa recebe)", x.rows?.[0].r === "registrado" && (await sum(A.id, "plataforma")) === -600 && (await sum(A.id, "casa")) === -3400, x.err);
+x = await svc((c) => frec(c, A.id, "fr_a10000", 600)); ok("repetição da devolução de comissão não duplica", x.rows?.[0].r === "ja_registrado");
 x = await svc((c) => rec(c, A.id, "re_a_big0000", 7000)); ok("estorno que passaria do valor pago NÃO é lançado", x.rows?.[0].r === "excede_pago" && (await sum(A.id, "bruto")) === -4000);
-x = await svc((c) => frec(c, A.id, "fre_a_big0000", 1000)); ok("devolução de comissão acima da comissão NÃO é lançada", x.rows?.[0].r === "excede_comissao");
+x = await svc((c) => frec(c, A.id, "fr_a_big0000", 1000)); ok("devolução de comissão acima da comissão NÃO é lançada", x.rows?.[0].r === "excede_comissao");
 const Z = await seedPay(); x = await svc((c) => rec(c, Z.id, "re_a10000", 4000, "live")); ok("mesmo id em outro modo é outro movimento", x.rows?.[0].r === "registrado" && (await sv("select count(*)::int n from ledger_entries where stripe_object_id='re_a10000'")).rows[0].n === 4);
 // ---- fechamento por estorno total depois de parcial: lança só o que falta ----
 await sv("update payments set status='confirmado' where id=$1", [A.id]);
@@ -59,17 +59,17 @@ const B = await seedPay(); const done2 = await svc((c) => q(c, "select complete_
 ok("fechamento total sem parcial lança integral (bruto -10000, plataforma -1500, casa -8500)", !done2.err && (await sum(B.id, "bruto")) === -10000 && (await sum(B.id, "plataforma")) === -1500 && (await sum(B.id, "casa")) === -8500, done2.err);
 // ---- parcial + comissão devolvida + restante via fechamento: total fecha ----
 const C = await seedPay();
-await svc((c) => rec(c, C.id, "re_c10000", 3000)); await svc((c) => frec(c, C.id, "fre_c10000", 450));
+await svc((c) => rec(c, C.id, "re_c10000", 3000)); await svc((c) => frec(c, C.id, "fr_c10000", 450));
 const done3 = await svc((c) => q(c, "select complete_cancel_refund($1) r", [C.id]));
 ok("parcial + comissão + fechamento: bruto -10000, plataforma -1500, casa -8500", !done3.err && (await sum(C.id, "bruto")) === -10000 && (await sum(C.id, "plataforma")) === -1500 && (await sum(C.id, "casa")) === -8500, done3.err);
 ok("fechamento não deixa linhas de valor zero", (await sv("select count(*)::int n from ledger_entries where payment_id=$1 and amount_cents=0", [C.id])).rows[0].n === 0);
 // estorno que chega depois do fechamento
 x = await svc((c) => rec(c, C.id, "re_c_late0000", 1000)); ok("estorno depois do pagamento encerrado não lança de novo", x.rows?.[0].r === "pagamento_encerrado");
-x = await svc((c) => frec(c, C.id, "fre_c_late0000", 100)); ok("devolução de comissão depois de encerrado não lança de novo", x.rows?.[0].r === "pagamento_encerrado");
+x = await svc((c) => frec(c, C.id, "fr_c_late0000", 100)); ok("devolução de comissão depois de encerrado não lança de novo", x.rows?.[0].r === "pagamento_encerrado");
 // ---- estorno junto com a comissão devolvida; casa nunca fica negativa; total vai para o fechamento ----
 const G = await seedPay();
 x = await svc((c) => rec(c, G.id, "re_g10000", 9000)); ok("estorno maior que a parte da casa SEM comissão devolvida não é lançado ('aguarda_comissao')", x.rows?.[0].r === "aguarda_comissao" && (await sum(G.id, "bruto")) === 0);
-x = await svc((c) => rec(c, G.id, "re_g10000", 9000, "test", ["fre_g10000", 1350])); ok("o mesmo estorno COM a devolução da comissão entra junto", x.rows?.[0].r === "registrado" && (await sum(G.id, "bruto")) === -9000 && (await sum(G.id, "plataforma")) === -1350 && (await sum(G.id, "casa")) === -7650);
+x = await svc((c) => rec(c, G.id, "re_g10000", 9000, "test", ["fr_g10000", 1350])); ok("o mesmo estorno COM a devolução da comissão entra junto", x.rows?.[0].r === "registrado" && (await sum(G.id, "bruto")) === -9000 && (await sum(G.id, "plataforma")) === -1350 && (await sum(G.id, "casa")) === -7650);
 x = await svc((c) => rec(c, G.id, "re_g_total0", 1000)); ok("estorno que zera o saldo restante vira 'total' (fechamento lança o restante)", x.rows?.[0].r === "total" && (await sum(G.id, "bruto")) === -9000);
 const done4 = await svc((c) => q(c, "select complete_cancel_refund($1) r", [G.id]));
 ok("fechamento do total: bruto -10000, plataforma -1500, casa -8500, sem linha zerada", !done4.err && (await sum(G.id, "bruto")) === -10000 && (await sum(G.id, "plataforma")) === -1500 && (await sum(G.id, "casa")) === -8500 && (await sv("select count(*)::int n from ledger_entries where payment_id=$1 and amount_cents=0", [G.id])).rows[0].n === 0, done4.err);
@@ -90,12 +90,12 @@ for (const [n, f] of [["valor zero", (c) => rec(c, D.id, "re_z10000", 0)], ["val
 ok("id de comissão inválido recusado", !!(await svc((c) => frec(c, D.id, "re_naoefee0000"))).err);
 for (const role of ["anon", "authenticated"]) {
   ok(`${role} não lança estorno`, !!(await as(role, "", (c) => rec(c, D.id, "re_hack0000"))).err);
-  ok(`${role} não lança comissão`, !!(await as(role, "", (c) => frec(c, D.id, "fre_hack0000"))).err);
+  ok(`${role} não lança comissão`, !!(await as(role, "", (c) => frec(c, D.id, "fr_hack0000"))).err);
   ok(`${role} não grava contestação`, !!(await as(role, "", (c) => q(c, "select payment_dispute_upsert('test','dp_hack','ch_1',null,'acct_1','needs_response','fraudulent',1,'brl',null,null,'{}')"))).err);
   ok(`${role} não lê contestações`, !!(await as(role, "", (c) => q(c, "select 1 from payment_disputes"))).err);
 }
 // ---- totais conferíveis (Stripe x livro) ----
-const T = await seedPay(); await svc((c) => rec(c, T.id, "re_t10000", 2500, "test", ["fre_t10000", 375]));
+const T = await seedPay(); await svc((c) => rec(c, T.id, "re_t10000", 2500, "test", ["fr_t10000", 375]));
 const tt = (await svc((c) => q(c, "select * from ledger_refund_totals($1,'test')", [T.id]))).rows?.[0];
 ok("totais de estorno e de comissão devolvida batem com o que foi lançado", Number(tt?.refunded_cents) === 2500 && Number(tt?.fee_refunded_cents) === 375, JSON.stringify(tt));
 ok("totais ignoram outro modo", Number((await svc((c) => q(c, "select * from ledger_refund_totals($1,'live')", [T.id]))).rows?.[0].refunded_cents) === 0);
@@ -126,8 +126,8 @@ const PV = await seedPay();
 const noTx = async (rs, fs) => (await svc((c) => q(c, "select ledger_record_refunds($1,'test',$2::jsonb,$3::jsonb) r", [PV.id, JSON.stringify(rs), JSON.stringify(fs)]))).rows?.[0]?.r;
 ok("estorno SEM balance_transaction: nada lançado", (await noTx([{ id: "re_e10000", amount: 4000 }], [])) === "sem_balance_transaction" && (await sum(PV.id, "bruto")) === 0);
 ok("estorno com balance_transaction inválida (não txn_): nada lançado", (await noTx([{ id: "re_e10000", balance_tx: "re_e10000", amount: 4000 }], [])) === "sem_balance_transaction" && (await noTx([{ id: "re_e10000", balance_tx: "", amount: 4000 }], [])) === "sem_balance_transaction");
-ok("devolução de comissão SEM balance_transaction: nada lançado (nem o estorno que veio junto)", (await noTx([{ id: "re_e10000", balance_tx: "txn_e10000", amount: 4000 }], [{ id: "fre_e10000", amount: 600 }])) === "sem_balance_transaction" && (await sum(PV.id, "bruto")) === 0 && (await sum(PV.id, "plataforma")) === 0);
-ok("com as duas evidências: lança", (await noTx([{ id: "re_e10000", balance_tx: "txn_e10000", amount: 4000 }], [{ id: "fre_e10000", balance_tx: "txn_fe10000", amount: 600 }])) === "registrado" && (await sum(PV.id, "bruto")) === -4000);
+ok("devolução de comissão SEM balance_transaction: nada lançado (nem o estorno que veio junto)", (await noTx([{ id: "re_e10000", balance_tx: "txn_e10000", amount: 4000 }], [{ id: "fr_e10000", amount: 600 }])) === "sem_balance_transaction" && (await sum(PV.id, "bruto")) === 0 && (await sum(PV.id, "plataforma")) === 0);
+ok("com as duas evidências: lança", (await noTx([{ id: "re_e10000", balance_tx: "txn_e10000", amount: 4000 }], [{ id: "fr_e10000", balance_tx: "txn_fe10000", amount: 600 }])) === "registrado" && (await sum(PV.id, "bruto")) === -4000);
 ok("a balance_transaction fica gravada em cada lançamento", (await sv("select count(*)::int n from ledger_entries where payment_id=$1 and note <> 'conf' and balance_transaction_id like 'txn_%'", [PV.id])).rows[0].n === 4);
 // ---- cursor da conciliação diária ----
 const claim = async (h = 20, lease = 120) => (await svc((c) => q(c, "select payments_reconcile_claim('payments-reconcile',$1,$2) r", [lease, h]))).rows[0].r;

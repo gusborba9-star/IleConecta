@@ -106,13 +106,51 @@ test("adaptador: checkout na conta da casa com chave de idempotência", async ()
 test("adaptador: reembolso reaproveita devolução existente (sem duplicar)", async () => {
   let created = 0;
   const { a } = adapterWith({
-    "GET /v1/checkout/sessions/cs_1": { body: { id: "cs_1", payment_intent: "pi_1" } },
-    "GET /v1/refunds": { body: { data: [{ id: "re_old", status: "succeeded" }] } },
+    "GET /v1/checkout/sessions/cs_1": { body: { id: "cs_1", payment_intent: "pi_1", amount_total: 10000 } },
+    "GET /v1/refunds": { body: { data: [{ id: "re_old", status: "succeeded", amount: 10000 }] } },
     "POST /v1/refunds": () => { created++; return { body: { id: "re_new", status: "succeeded" } }; },
   });
   const r = await a.refund({ ref: "cs_1", account: "acct_1", correlation: { payment_id: "p1" }, idempotencyKey: "k" });
   assert.deepEqual(r, { refundRef: "re_old", status: "succeeded", reused: true });
   assert.equal(created, 0);
+});
+
+/** Mundo mínimo do reembolso: devolve o adaptador e o que foi criado. */
+function refundWorld({ total = 10000, refunds = [], hasMore = false, newStatus = "succeeded" }) {
+  const sent = [];
+  const { a } = adapterWith({
+    "GET /v1/checkout/sessions/cs_1": { body: { id: "cs_1", payment_intent: "pi_1", amount_total: total } },
+    "GET /v1/refunds": { body: { data: refunds, has_more: hasMore } },
+    "POST /v1/refunds": (init) => { sent.push(init.body); return { body: { id: "re_new", status: newStatus } }; },
+  });
+  return { sent, run: () => a.refund({ ref: "cs_1", account: "acct_1", correlation: { payment_id: "p1" }, idempotencyKey: "k" }) };
+}
+
+test("adaptador: reembolso PARCIAL anterior não conta como total — devolve o restante", async () => {
+  const w = refundWorld({ refunds: [{ id: "re_p", status: "succeeded", amount: 3000 }] });
+  assert.deepEqual(await w.run(), { refundRef: "re_new", status: "succeeded", reused: false });
+  assert.equal(w.sent.length, 1);
+  assert.ok(!/(^|&)amount=/.test(w.sent[0]), "sem amount: o Stripe devolve exatamente o que falta");
+});
+
+test("adaptador: parciais que somam o total são reaproveitados; um pendente mantém o estado pendente", async () => {
+  const cheio = refundWorld({ refunds: [{ id: "re_a", status: "succeeded", amount: 3000 }, { id: "re_b", status: "succeeded", amount: 7000 }] });
+  assert.deepEqual(await cheio.run(), { refundRef: "re_a", status: "succeeded", reused: true });
+  const espera = refundWorld({ refunds: [{ id: "re_a", status: "succeeded", amount: 3000 }, { id: "re_b", status: "pending", amount: 7000 }] });
+  assert.deepEqual(await espera.run(), { refundRef: "re_a", status: "pending", reused: true });
+  const resto = refundWorld({ refunds: [{ id: "re_a", status: "pending", amount: 3000 }] });
+  assert.deepEqual(await resto.run(), { refundRef: "re_new", status: "pending", reused: false }, "o restante saiu, mas o parcial ainda não: não fecha");
+  assert.equal(cheio.sent.length + espera.sent.length, 0);
+});
+
+test("adaptador: parcial falho não abate nada; sem valor pago ou com lista incompleta não presume", async () => {
+  const falho = refundWorld({ refunds: [{ id: "re_f", status: "failed", amount: 3000 }] });
+  assert.equal((await falho.run()).refundRef, "re_new");
+  for (const cfg of [{ total: null, refunds: [{ id: "re_a", status: "succeeded", amount: 3000 }] }, { refunds: [{ id: "re_a", status: "succeeded" }] }, { refunds: [], hasMore: true }]) {
+    const w = refundWorld(cfg);
+    await assert.rejects(w.run());
+    assert.equal(w.sent.length, 0, "nada é criado sem prova");
+  }
 });
 
 test("adaptador: reembolso ignora devolução falha/cancelada e cria com correlação", async () => {

@@ -9,7 +9,7 @@ Base: `main` após a #423; banco hospedado = schema da migration **0230** (77 mi
 |---|---|---|---|---|---|---|
 | 0231 | `house_is_hidden` (casa de conta excluída some da rede) | **correção funcional latente** (privacidade; hoje compensada por outras regras) | recomendada antes do lançamento; não urgente | nada | `0231_rollback.sql` | `verify_0231`, `verify_cadeia` |
 | 0232 | `referral_on_first_login` (limite mensal de indicação sem corrida) | **correção funcional** (regra comercial; risco médio-baixo de extrapolar o limite sob simultaneidade) | recomendada antes de divulgar indicação | nada | `0232_rollback.sql` | `verify_0232`, `verify_cadeia` |
-| 0233 | `health_cron` leve | **desempenho/carga** (1,8 s × 4.337 chamadas) | **adiável** | nada; **decisão do proprietário sobre retenção do histórico do cron** | `0233_rollback.sql` | `verify_0233` |
+| 0233 | `health_cron` leve | **desempenho/carga** (1,8 s × 4.337 chamadas) | **substituída pela 0241 — não aplicar** | nada (a retenção do histórico é proposta separada e adiada; não bloqueia) | `0233_rollback.sql` | `verify_0233` |
 | 0234 | agendador de rotinas (timeout 30 s, minutos distintos, resultado rastreado) e reagendamento de 8 rotinas | **confiabilidade** (32 de 186 respostas expiravam; "succeeded" sem resposta) | recomendada antes do lançamento | **sobe junto da 0235** | `0234_rollback.sql` (restaura as 8 definições hospedadas) | `verify_0234`, `verify_idempotencia_rotinas`, 37 testes |
 | 0235 | idempotência: `sec_event_push`, `account_deletions_due`, `anonymize_account_and_queue`, `platform_auto_attempt_begin`, `platform_auto_attempt_resumed` | **correção funcional/financeira** (efeito em dobro; cobrança automática) | recomendada antes de cobrar de verdade | 0234 (junto); as funções do G2 usam a RPC nova e toleram sua ausência | `0235_rollback.sql` | `verify_idempotencia_rotinas` 52/52 |
 | 0236 | 18 índices de chaves estrangeiras | **desempenho** (sem impacto hoje) | **adiável** | nada | `0236_rollback.sql` | `verify_0236_0237` |
@@ -27,21 +27,30 @@ Hashes (16 primeiros hex do sha256; conferidos por `tests/plano-promocao-hashes.
 | 0235 | `1e9ee41d2d66b95e` | `a6a136b7199f8797` |
 | 0236 | `dd45822a6537ec1d` | `25ffc7bd612bc420` |
 | 0237 | `56c6e83489e8bdb9` | `62bc722cde02bf9b` |
+| 0238 | `f592aebaeae61c4d` | `8ecbe875e188ff97` |
+| 0239 | `4479c7336e7c654c` | `8415d8e4ec057a1e` |
+| 0240 | `3d1511096d4dfce1` | `a7eca88b17e595b6` |
+| 0241 | `bbe936baa60a82be` | `de4c095336fe022c` |
+| 0242 | `dc2163d8f7c85722` | `2e9413367c7f782b` |
+**0239 e 0242 corrigidas em 24/12/2026, antes de qualquer aplicação hospedada:** os identificadores reais do Stripe são `re_…`/`pyr_…` (reembolso de cartão / de Pix e outros meios) e `fr_…` (devolução de comissão). A versão anterior só aceitava `re_…` e `fre_…` (prefixo que não existe) e recusaria todo estorno parcial com comissão e todo estorno de Pix. Evidência: objetos reais do Stripe TEST. Use só os hashes acima.
 (O hash de 0235 que constava em `PACOTE_PROMOCAO_0234.md` estava defasado; corrigido.)
 
-## 2. As sete funções de borda à frente do hospedado
-Hospedada = versão no Supabase hoje; repositório = pasta `supabase/functions/<slug>` da `main` (hash do conjunto de arquivos e commit que a alterou). `payments` (37), `video` (16) e `send-email` (7) estão idênticas; `stripe-check` e `asaas-sandbox-check` são inertes (exclusão depende de autorização).
+## 2. As nove funções de borda à frente do hospedado (conferido em 24/12/2026, fonte a fonte)
+Hospedada = versão no Supabase hoje; repositório = pasta `supabase/functions/<slug>` da `main` (hash do conjunto de arquivos e commit que a alterou). Só `send-email` (7) está idêntica; `stripe-check` e `asaas-sandbox-check` são inertes (exclusão depende de autorização).
 | Função | Hospedada | Repositório (commit; hash do conjunto) | O que mudou | Migration exigida | Compatível com o schema 0230? | Risco funcional | Segurança | Precisa promover? |
 |---|---|---|---|---|---|---|---|---|
-| `account-recovery` | v10 | #420 `f8731d3`; `e54df5a1…` | link de confirmação derivado do pedido por HMAC; chaves de idempotência estáveis | **0235** (aviso de segurança idempotente por pedido) | **sim**: no 0230 `sec_event_push` ignora o `req` extra | baixo; sem 0235 o aviso pode duplicar numa repetição (como hoje) | melhora | sim, **após 0234+0235** |
+| `payments` | v37 | `c05c5c68…` | fechamento financeiro do Connect (parciais, disputas, conciliação); prova de modo; **reembolso total depois de parcial devolve o restante** (24/12: a versão hospedada trata um parcial feito no painel do Stripe como se fosse o total) | **0242** | não: exige a 0242 (P8) | **o mais sensível** | melhora | **sim, P8** |
+| `video` | v16 | `b30b4dcc…` | relatório de conclusão da rotina | nenhuma (0241 aproveita) | sim | baixo | neutra | sim, P7 |
+| `account-recovery` | v10 | #420 `f8731d3`; `1aab49d9…` | link de confirmação derivado do pedido por HMAC; chaves de idempotência estáveis | **0235** (aviso de segurança idempotente por pedido) | **sim**: no 0230 `sec_event_push` ignora o `req` extra | baixo; sem 0235 o aviso pode duplicar numa repetição (como hoje) | melhora | sim, **após 0234+0235** |
 | `platform-billing` | v40 | #420 `f8731d3`; `7744dda8…` | busca do PaymentIntent anterior antes de recobrar; baixa adiada em falha passageira | **0235** (`platform_auto_attempt_resumed`, guarda da tentativa N+1) | **sim**: sem a RPC assume "retomada" (conservador) | **o mais sensível (cobrança)**; isolado, sem 0235, faz uma busca extra no Stripe por tentativa e, se a busca falhar, **não cobra naquela rodada** (atraso, nunca dobro) | neutra | sim, **após 0235 e após a validação Stripe TESTE** |
-| `purge-files` | v15 | #419+#420 `f8731d3`; `96fee48c…` | `runPurge` extraído; segredo em tempo constante | nenhuma | sim | baixo | melhora | sim (independente) |
-| `support-admin` | v18 | #419 `6212f50`; `0b75855c…` | segredo em tempo constante | nenhuma | sim | baixo | melhora | sim (independente) |
-| `push-notify` | v20 | #419 `6212f50`; `0798aef5…` | idem | nenhuma | sim | baixo | melhora | sim (independente) |
-| `assistant-chat` | v64 | #411 `bc7eaba`; `dfd68723…` | prefixo estável para cache do provedor | nenhuma | sim | baixo (só custo; `PLANO_PUBLICACAO_ASSISTANT_CHAT.md`) | neutra | opcional/econômica |
-| `conecta` | v39 | #398 `c6ab71a`; `f635f9ad…` | base de conhecimento "Visitas e interesse" | nenhuma | sim | baixo (assistente de apoio desatualizada) | neutra | opcional |
+| `purge-files` | v15 | #419+#420 `f8731d3`; `cf92cf7e…` | `runPurge` extraído; segredo em tempo constante | nenhuma | sim | baixo | melhora | sim (independente) |
+| `support-admin` | v18 | #419 `6212f50`; `9b7f49f0…` | segredo em tempo constante | nenhuma | sim | baixo | melhora | sim (independente) |
+| `push-notify` | v20 | #419 `6212f50`; `98e7c324…` | idem | nenhuma | sim | baixo | melhora | sim (independente) |
+| `assistant-chat` | v64 | #411 `bc7eaba`; `9ed66de9…` | prefixo estável para cache do provedor | nenhuma | sim | baixo (só custo; `PLANO_PUBLICACAO_ASSISTANT_CHAT.md`) | neutra | opcional/econômica |
+| `conecta` | v39 | #398 `c6ab71a`; `4025d787…` | base de conhecimento "Visitas e interesse" | nenhuma | sim | baixo (assistente de apoio desatualizada) | neutra | opcional |
 
-**Publicação isolada que causaria incompatibilidade:** nenhuma das sete quebra contra o schema 0230. Duas ficam **abaixo do desenho** sem a 0235 (`account-recovery`, `platform-billing`); por isso entram **depois** das migrations. Nenhuma migration exige função nova (a 0234 usa as mesmas chamadas). Sentido inverso: a 0235 sobre as funções atuais é compatível (pré-flight da #420).
+**Versão exata do cliente (24/12/2026):** todas as funções importavam `supabase-js@2` flutuante (cada publicação poderia trazer outra versão); agora `2.118.0` exata (`payments` e `platform-billing` seguem em `2.45.4`).
+**Publicação isolada que causaria incompatibilidade:** fora a `payments` (exige a 0242), nenhuma quebra contra o schema 0230. Duas ficam **abaixo do desenho** sem a 0235 (`account-recovery`, `platform-billing`); por isso entram **depois** das migrations. Nenhuma migration exige função nova (a 0234 usa as mesmas chamadas). Sentido inverso: a 0235 sobre as funções atuais é compatível (pré-flight da #420).
 **Integração com a #425 (fechamento técnico, migrations 0238–0242):** os hashes de `account-recovery`, `platform-billing`, `purge-files` e `support-admin` acima são os do repositório DEPOIS da #425 (a #425 alterou essas quatro funções e a `payments`; `push-notify`, `assistant-chat` e `conecta` seguem iguais). O plano de 0231–0237 continua válido e independente (`verify_cadeia_0231_0237`); as migrations 0238–0242 e a publicação das funções alteradas por elas formam um pacote à parte, que exige autorização específica (ordem definitiva em §6: as cinco funções antes; 0241 → `payments` → 0242 numa janela única).
 Código de retorno (o que está hoje no hospedado): `account-recovery` e `platform-billing` = repositório em `6212f50`; `purge-files`, `support-admin`, `push-notify` = `4685878`; `assistant-chat` = `025fe9f`; `conecta` = `a2b2311`. Antes de publicar, **salvar a fonte hospedada** (`get_edge_function`) como instantâneo; a reversão é republicar essa fonte.
 
@@ -71,9 +80,9 @@ Ordem sugerida: **G1 → G2 → (G3) → G4**; G5 em qualquer momento após o ex
 - **Sucesso:** 0 anomalias por timeout em 24 h; 6 rotinas ok; funções idênticas ao repositório; nenhuma cobrança duplicada (nenhuma é esperada com a cobrança real desligada).
 - **Reversão:** `0235_rollback.sql`, depois `0234_rollback.sql`; republicar as fontes salvas das 3 funções (ordem inversa).
 
-### G3 — 0233 (saúde do cron leve) — **condicionada à sua decisão**
+### G3 — 0233 (saúde do cron leve) — **SUBSTITUÍDA pela 0241 (23/12/2026): não aplicar** (a 0241 redefine `health_cron()`; aplicar a 0233 depois dela seria regressão; independe da retenção do histórico — `PREPARACAO_P2_JANELA_HOMOLOGACAO.md` §3.2a)
 - **Decisão pendente:** por quanto tempo reter o histórico do cron. A migration não apaga histórico; a decisão define se haverá limpeza posterior.
-- **Pré-requisitos:** export; decisão registrada. **Pré-check:** definição antiga de `health_cron`. **Validação:** `health_cron()` com o mesmo formato e mais rápida (alvo < 0,5 s; hoje 1,8 s); cartão "Saúde da plataforma" sem erro. **Sucesso:** formato idêntico, tempo menor. **Reversão:** `0233_rollback.sql`. **Natureza:** adiável.
+- **Não há o que aplicar nem reverter.** A 0241 (P8) entrega a mesma leitura leve e mais; o arquivo fica no repositório só por histórico. **Proibido** aplicar a 0233 depois da 0241 e rodar `0233_rollback.sql` com a 0241 ativa. Verificação (somente leitura): `pg_get_functiondef('public.health_cron()'::regprocedure) like '%cron_edge_runs%'` = true depois da 0241. Mecanismo de bloqueio e alternativas: `PREPARACAO_P2_JANELA_HOMOLOGACAO.md` §3.2a.
 
 ### G4 — 0236 + 0237 (desempenho; baixa prioridade)
 - **Pré-requisitos:** export **incluindo `house_rewards`** (a 0236 indexa essa tabela); autorização. **Recomendação do CTO: adiar até ~30 dias de tráfego** (a maior tabela tem 34 linhas; promover hoje não traz benefício mensurável).
@@ -90,7 +99,7 @@ Sem migration. Pré-requisito: autorização e instantâneo das fontes. Validaç
 Aplicar/publicar; planos pagos (backup gerenciado, fim da pausa); pagamentos reais; teste de vídeo em 3 dispositivos; parecer jurídico; teto de IA no OpenRouter; homologação com PostgREST/GoTrue reais.
 
 ## 6. SEQUÊNCIA DEFINITIVA de promoção (0231–0242, #424 + #425) — substitui a ordem sugerida do §4
-**Sequência canônica (igual nos 4 documentos):** P0 merge #424 → P1 merge #425 → P2 preparação (export, fontes salvas, segredo `edge_base_url`) → P3 validador Stripe TEST da cobrança automática (V1) → P4 migrations 0231+0232 → P5 migrations 0238+0239+0240 → P6 migrations 0234+0235 → P7 funções `purge-files`, `account-recovery`, `support-admin`, `video`, `platform-billing` → P8 JANELA ÚNICA sem espera de rotina: migration 0241 → migration 0242 → publicar `payments` → P9 homologação Stripe TEST Connect (H2) → P10 segundo fator (MFA) → P11 migrations 0236+0237.
+**Sequência canônica (igual nos 4 documentos):** P0 merge #424 → P1 merge #425 → P1b merge da PR única de fechamento #429 → P2 preparação (export, fontes salvas, segredo `edge_base_url`) → P3 validador Stripe TEST da cobrança automática (V1) → P4 migrations 0231+0232 → P5 migrations 0238+0239+0240 → P6 migrations 0234+0235 → P7 funções `purge-files`, `account-recovery`, `support-admin`, `video`, `platform-billing` → P8 JANELA ÚNICA sem espera de rotina: migration 0241 → migration 0242 → publicar `payments` → P9 homologação Stripe TEST Connect (H2) → P10 segundo fator (MFA) → P11 migrations 0236+0237.
 
 **Estado:** tudo implementado e provado em banco descartável e com o código Edge real contra o banco real (`verify_cadeia_0231_0242`, `verify_edge_x_banco`, `verify_0238`…`verify_0242`, `verify_rollback_0238_0242`, `backup_restore_local`). **Nada aplicado nem publicado; nenhum teste Stripe foi executado.** Cada etapa é uma autorização separada do proprietário. Os grupos G1–G5 do §4 dizem O QUE cada migration/função faz; esta seção diz EM QUE ORDEM (se algo do §4 divergir, vale esta seção).
 
@@ -114,6 +123,9 @@ Aplicar/publicar; planos pagos (backup gerenciado, fim da pausa); pagamentos rea
 | Se falhar | **não aplicar 0234/0235 nem publicar `platform-billing`**; me avisar (o log não tem o segredo) | desativar `payments-reconcile`, não ligar cobrança, reverter a 0242 se houver lançamento errado |
 Nenhum dos dois substitui a **cobrança real mínima** exigida antes de ligar `payments_enabled`.
 
+**Roteiro executável único (24/12/2026): `FECHAMENTO_TECNICO_2026-12-24.md` §5.** Esta seção guarda o detalhe e o porquê de cada etapa.
+**Andamento (23/12/2026, 21:36 UTC): P0 e P1 CONCLUÍDOS** (merges da #424 e da #425; `main` = `66dba2d`, produção no mesmo SHA). Próximo: P2. Preparação consolidada, auditoria de dependências e inventário Vercel: `PREPARACAO_P2_JANELA_HOMOLOGACAO.md`.
+
 ### 6.3 Sequência exata (cada linha: pronto antes → confirmação → PARE/reverta se)
 | # | Etapa | Antes (preparado) | Confirmação objetiva | PARE e reverta se |
 |---|---|---|---|---|
@@ -123,7 +135,7 @@ Nenhum dos dois substitui a **cobrança real mínima** exigida antes de ligar `p
 | P3 | **V1** (validador prévio) | P1 concluído; ambiente `stripe-teste` e segredo criados pelo proprietário | 20/20 PASS e modo TESTE confirmado | qualquer FAIL → parar aqui |
 | P4 | **0231 → 0232** (G1) | P2 | impressão digital = repositório até 0232 | diferença além das 2 funções → reverter 0232, 0231 |
 | P5 | **0238 → 0239 → 0240** (aditivas; cada uma aplica sozinha) | P4 estável | 57 e 49 linhas dos livros com checksum idêntico e `mode='desconhecido'`; UPDATE/DELETE/TRUNCATE nos livros recusados; `mfa_enforcement` desligada; dono continua admin **sem** aal2 | checksum/contagem mudou → reverter 0240, 0239, 0238 (arquivam, não apagam) |
-| P6 | **0234 → 0235** (mesma janela; 0233 só se o proprietário decidir a retenção) | **P3 verde** | `comparar_cron.mjs` das 38 rotinas igual; `admin_cron_edge_status()` com 6 rotinas | nome/agenda diferente → reverter 0235, 0234 |
+| P6 | **0234 → 0235** (mesma janela; **a 0233 não entra: foi substituída pela 0241**, ver `PREPARACAO_P2_JANELA_HOMOLOGACAO.md` §3.2a) | **P3 verde** | `comparar_cron.mjs` das 38 rotinas igual; `admin_cron_edge_status()` com 6 rotinas | nome/agenda diferente → reverter 0235, 0234 |
 | P7 | **Funções, uma por vez** (`deploy-functions`, a partir da `main`): `purge-files` → `account-recovery` → `support-admin` → `video` → `platform-billing`; esperar uma rodada das rotinas entre elas | P5 e P6 concluídos; fonte anterior salva; V1 verde (para `platform-billing`) | `comparar.mjs funcao` igual ao repositório; 401/403 sem segredo; sem anomalia nova em 1 rodada | 5xx novo ou anomalia → republicar a fonte salva |
 | P8 | **JANELA ÚNICA (um operador, sem esperar rotina entre os três):** **0241 → 0242 → publicar `payments`** | pré-checks abaixo | pós-checks abaixo | qualquer pós-check falho → reverter na ordem inversa (republicar o `payments` anterior, 0242, 0241) |
 | P9 | **H2** — registrar o endpoint Connect TEST e executar a tabela de cenários | P8 concluído e estável; chave TEST autorizada | todas as linhas da tabela com o esperado | lançamento sem `balance_transaction`, duplicado ou de outro modo → **bloqueia a abertura pública** |
@@ -148,4 +160,4 @@ Entre P4 e P8: ≥ 1 h de rotinas sem anomalia (`cron_edge_anomalies` sem linha 
 
 ### 6.5 O que ainda IMPEDE a abertura pública
 **Impede:** (a) P4–P8 não executadas; (b) V1 e H2 não executadas; (c) segundo fator real testado (P10); (d) backup com RPO definido e prova de restauração hospedada (`PLANO_DE_REVERSAO_E_INCIDENTES.md`); (e) decisões do proprietário pendentes (retenção do histórico do cron, Termos/parecer jurídico, preços); (f) cobrança real mínima antes de ligar `payments_enabled`.
-**Não impede:** P11 (0236/0237), contenção dos 181 Previews antigos (preparada, só com autorização), `assistant-chat`/`conecta`.
+**Não impede:** P11 (0236/0237), contenção dos previews antigos (preparada, só com autorização), `assistant-chat`/`conecta`.

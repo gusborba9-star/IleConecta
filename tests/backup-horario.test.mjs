@@ -17,7 +17,7 @@ test("workflow do backup: segredos só como variável de ambiente do passo final
   assert.doesNotMatch(antes, /secrets\./, "nenhum segredo antes do passo final");
   assert.match(y, /--selftest/);
   assert.match(y, /postgresql-client-17/, "cliente 17 (o projeto é PG17)");
-  assert.match(y, /npm ci --prefix scripts\/backup --ignore-scripts/, "dependências S3 instaladas de forma travada e sem scripts");
+  assert.match(y, /npm ci --prefix scripts\/backup --omit=dev --ignore-scripts/, "dependências S3 só de produção, travadas e sem scripts");
   assert.ok(y.indexOf("npm ci --prefix scripts/backup") < y.indexOf("Executar o backup"), "instala antes de executar");
   assert.match(y, /BACKUP_DEST_SECRET_ACCESS_KEY: \$\{\{ secrets\./, "segredo do destino só vindo de secrets");
 });

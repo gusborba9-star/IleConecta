@@ -1,5 +1,5 @@
 -- 0242 — Stripe Connect (cobranças diretas): fechamento financeiro.
--- 1) Estorno PARCIAL concluído e devolução de comissão (application fee) viram lançamento, um por objeto real do Stripe (re_ / fre_), juntos e conferidos.
+-- 1) Estorno PARCIAL concluído e devolução de comissão (application fee) viram lançamento, um por objeto real do Stripe (re_ de cartão, pyr_ de Pix e outros meios; fr_ da comissão), juntos e conferidos.
 -- 2) O fechamento por estorno total (complete_refund / complete_cancel_refund) JÁ lança só o que falta: payment_recorded_amounts() soma o livro. O estorno que
 --    zeraria o saldo restante NÃO é lançado aqui ('total'): quem fecha o pagamento é o fechamento, que lança o restante uma única vez.
 -- 3) Contestação: ciclo operacional persistido (payment_disputes); movimento de dinheiro só entra no livro quando provado por transação real (balance transaction).
@@ -39,8 +39,8 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- ---------- estornos parciais concluídos e comissão devolvida (um conjunto por vez, numa única transação) ----------
--- p_refunds: [{id:"re_…", balance_tx:"txn_…", amount: cents}] — SÓ estornos com status succeeded no Stripe.
--- p_fee_refunds: [{id:"fre_…", balance_tx:"txn_…", amount: cents}] — devoluções de comissão (application fee) reais.
+-- p_refunds: [{id:"re_…" ou "pyr_…", balance_tx:"txn_…", amount: cents}] — SÓ estornos com status succeeded no Stripe.
+-- p_fee_refunds: [{id:"fr_…", balance_tx:"txn_…", amount: cents}] — devoluções de comissão (application fee) reais.
 -- Estorno e devolução de comissão entram JUNTOS (o saldo da casa só fica coerente com os dois), conferindo o estado final:
 --   'total'            o estorno zera o saldo restante: NÃO lança aqui; quem fecha é complete_refund/complete_cancel_refund (lança o restante uma vez);
 --   'excede_pago'      mais do que resta pago; 'excede_comissao' mais do que resta de comissão;
@@ -54,11 +54,11 @@ begin
   if p_mode not in ('test','live') then raise exception 'Modo inválido.'; end if;
   if jsonb_typeof(coalesce(p_refunds, '[]')) <> 'array' or jsonb_typeof(coalesce(p_fee_refunds, '[]')) <> 'array' then raise exception 'Formato inválido.'; end if;
   for x in select * from jsonb_to_recordset(coalesce(p_refunds, '[]')) as t(id text, balance_tx text, amount bigint) loop
-    if x.id is null or x.id !~ '^re_[A-Za-z0-9_]{4,}$' then raise exception 'Estorno sem identificador do provedor.'; end if;
+    if x.id is null or x.id !~ '^(re|pyr)_[A-Za-z0-9_]{4,}$' then raise exception 'Estorno sem identificador do provedor.'; end if;
     if x.amount is null or x.amount <= 0 then raise exception 'Valor de estorno inválido.'; end if;
   end loop;
   for x in select * from jsonb_to_recordset(coalesce(p_fee_refunds, '[]')) as t(id text, balance_tx text, amount bigint) loop
-    if x.id is null or x.id !~ '^fre_[A-Za-z0-9_]{4,}$' then raise exception 'Devolução de comissão sem identificador do provedor.'; end if;
+    if x.id is null or x.id !~ '^fr_[A-Za-z0-9_]{4,}$' then raise exception 'Devolução de comissão sem identificador do provedor.'; end if;
     if x.amount is null or x.amount <= 0 then raise exception 'Valor de devolução de comissão inválido.'; end if;
   end loop;
   -- PROVA DE MOVIMENTAÇÃO: o id do estorno sozinho não prova nada. Cada estorno e cada devolução de comissão precisam de uma balance_transaction real (txn_…).

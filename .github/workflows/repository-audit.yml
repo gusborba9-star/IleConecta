@@ -2,7 +2,7 @@ name: Repository audit
 
 on:
   pull_request:
-    branches: [main, cto/repository-audit-vercel-foundation]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -25,7 +25,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
       - name: Record toolchain
         run: |
           node --version
@@ -93,6 +93,14 @@ jobs:
         id: audit
         continue-on-error: true
         run: npm audit --omit=dev
+      - name: Audit build and development dependencies (high or critical)
+        id: audit_dev
+        continue-on-error: true
+        run: npm audit --audit-level=high
+      - name: Audit backup dependencies (production only, as installed by the backup workflow)
+        id: audit_backup
+        continue-on-error: true
+        run: npm audit --omit=dev --prefix scripts/backup
       - name: Fail the job if any required check failed
         if: always()
         env:
@@ -104,6 +112,8 @@ jobs:
           DOMAIN_TESTS: ${{ steps.domain_tests.outcome }}
           E2E_TESTS: ${{ steps.e2e_tests.outcome }}
           AUDIT: ${{ steps.audit.outcome }}
+          AUDIT_DEV: ${{ steps.audit_dev.outcome }}
+          AUDIT_BACKUP: ${{ steps.audit_backup.outcome }}
         run: |
           {
             echo "## Repository audit results"
@@ -117,8 +127,10 @@ jobs:
             echo "| Domain tests | $DOMAIN_TESTS |"
             echo "| Browser integration tests | $E2E_TESTS |"
             echo "| npm audit --omit=dev | $AUDIT |"
+            echo "| npm audit (build/dev, high+) | $AUDIT_DEV |"
+            echo "| npm audit (backup) | $AUDIT_BACKUP |"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$CLEAN_INSTALL" != "success" ] || [ "$BUILD" != "success" ] || [ "$LINT" != "success" ] || [ "$TYPESCRIPT" != "success" ] || [ "$DOMAIN_TESTS" != "success" ] || [ "$E2E_TESTS" != "success" ] || [ "$AUDIT" != "success" ]; then
+          if [ "$CLEAN_INSTALL" != "success" ] || [ "$BUILD" != "success" ] || [ "$LINT" != "success" ] || [ "$TYPESCRIPT" != "success" ] || [ "$DOMAIN_TESTS" != "success" ] || [ "$E2E_TESTS" != "success" ] || [ "$AUDIT" != "success" ] || [ "$AUDIT_DEV" != "success" ] || [ "$AUDIT_BACKUP" != "success" ]; then
             echo "One or more required repository checks failed. See individual step logs and summary."
             exit 1
           fi

@@ -1,7 +1,7 @@
 // Recuperação de acesso (público, sem login): recebe o formulário "Perdi o acesso à minha conta", confirma o link
 // de troca de e-mail e roda a fila de e-mails. Deploy SEM verificação de JWT (o visitante não está logado);
 // a defesa está no core.js: limites, resposta e tempo uniformes, palavras fixas, sem dados da conta na resposta.
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { reportRun, runIdOf } from "./cronReport.js";
 import { createRecovery } from "./core.js";
 

@@ -7,7 +7,7 @@ returns boolean language plpgsql security definer set search_path = public as $$
 declare c public.platform_charges; n int;
 begin
   if p_mode not in ('test','live') then raise exception 'Modo inválido.'; end if;
-  if p_object_id is null or p_object_id !~ '^re_[A-Za-z0-9_]{4,}$' then raise exception 'Estorno sem identificador do provedor.'; end if;
+  if p_object_id is null or p_object_id !~ '^(re|pyr)_[A-Za-z0-9_]{4,}$' then raise exception 'Estorno sem identificador do provedor.'; end if;
   if p_amount_cents is null or p_amount_cents <= 0 then raise exception 'Valor de estorno inválido.'; end if;
   select * into c from public.platform_charges where id = p_charge for update;
   if not found then raise exception 'Fatura inexistente.'; end if;

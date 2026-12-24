@@ -30,8 +30,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-client-17 age rclone
           echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
-      - name: Dependências da cópia dos bytes do Storage (isoladas do app, versões fixas)
-        run: npm ci --prefix scripts/backup --ignore-scripts
+      - name: Dependências da cópia dos bytes do Storage (isoladas do app, versões exatas, só produção, sem o emulador de testes)
+        run: npm ci --prefix scripts/backup --omit=dev --ignore-scripts
       - name: Autoteste (sem rede e sem segredos)
         run: node scripts/backup/backup_horario.mjs --selftest
       - name: Executar o backup

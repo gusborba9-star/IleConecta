@@ -11,4 +11,5 @@ union all select 'eventos Stripe sem processar = 0', (select count(*) from publi
 union all select 'nenhuma divergência financeira nova nos últimos 30 min', not exists (select 1 from public.ledger_divergencias where detected_at > now() - interval '30 minutes'), (select count(*)::text from public.ledger_divergencias where detected_at > now() - interval '30 minutes')
 union all select 'livros-razão: contagem (no hospedado esperado: pelo menos 57 e 49; conferir o detalhe)', true, (select count(*)::text from public.ledger_entries) || ' / ' || (select count(*)::text from public.platform_ledger_entries)
 union all select 'rotinas ativas do pg_cron (baseline 38 + payments-reconcile = 39 se a 0234 não removeu nenhuma)', true, (select count(*)::text from cron.job where active)
+union all select 'a 0242 aplicada é a corrigida: aceita os identificadores reais do Stripe (re_, pyr_ e fr_)', position('^(re|pyr)_' in pg_get_functiondef('public.ledger_record_refunds(uuid,text,jsonb,jsonb)'::regprocedure)) > 0 and position('^fr_' in pg_get_functiondef('public.ledger_record_refunds(uuid,text,jsonb,jsonb)'::regprocedure)) > 0, null
 order by 1;
