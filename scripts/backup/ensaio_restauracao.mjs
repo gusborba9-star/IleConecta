@@ -7,7 +7,6 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
-import { conferirMetadados, criarCliente } from "./storage_bytes.mjs";
 
 const LOCAL = /^(https?|postgres(ql)?):\/\/([^@/]*@)?(127\.0\.0\.1|localhost)[:/]/;
 export const alvoLocal = (u) => LOCAL.test(String(u ?? ""));
@@ -67,7 +66,8 @@ async function ensaio(E) {
     ["histórico de migrations", n(/^insert into supabase_migrations/gm), "select count(*) from supabase_migrations.schema_migrations"]]) { const v = Number(psql(q)); ok("B7", `${nome}: ${esp} no backup, ${v} no restaurado`, esp > 0 && v === esp); }
   ok("B7", "rotinas voltaram desligadas", psql("select count(*) from cron.job where active") === "0");
   ok("B7", "RLS: mesmas tabelas protegidas que no esquema copiado", Number(psql("select count(*) from pg_class where relnamespace='public'::regnamespace and relkind='r' and relrowsecurity")) === (readFileSync(p("schema"), "utf8").match(/^ALTER TABLE public\.\S+ ENABLE ROW LEVEL SECURITY;$/gm) ?? []).length);
-  // 5) arquivos × registros
+  // 5) arquivos × registros (importado só aqui: o cliente S3 não existe onde só rodam os testes unitários)
+  const { conferirMetadados, criarCliente } = await import("./storage_bytes.mjs");
   const obj = JSON.parse(psql("select coalesce(json_agg(json_build_object('bucket_id',bucket_id,'name',name,'size',(metadata->>'size')::bigint)),'[]') from storage.objects"));
   const cm = await conferirMetadados({ alvo: criarCliente({ endpoint: E.RESTAURAR_S3_ENDPOINT, accessKeyId: E.RESTAURAR_S3_ACCESS_KEY_ID, secretAccessKey: E.RESTAURAR_S3_SECRET_ACCESS_KEY, region: E.RESTAURAR_S3_REGION || "us-east-1" }), linhas: obj });
   ok("B9", "cada registro abre no armazenamento com o tamanho certo", cm.ok === obj.length && !cm.faltando.length && !cm.tamanhoDiferente.length, `${cm.ok}/${obj.length}`);
