@@ -3,12 +3,12 @@
 // Pré-requisito: npm ci --prefix scripts/backup   (dependências isoladas do app)
 import { createRequire } from "node:module";
 import { randomBytes, createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync, spawn } from "node:child_process";
 import { freshDb, connect } from "./pgbase.mjs";
-import { criarCliente, copiar, verificar, restaurar, conferirMetadados, destinoDeRemote } from "../../scripts/backup/storage_bytes.mjs";
+import { criarCliente, copiar, verificar, restaurar, conferirMetadados, destinoDeRemote, cifradorAge, decifradorAge, paraLog } from "../../scripts/backup/storage_bytes.mjs";
 import { PutObjectCommand, GetObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from "../../scripts/backup/node_modules/@aws-sdk/client-s3/dist-cjs/index.js";
 const S3rver = createRequire(new URL("../../scripts/backup/package.json", import.meta.url))("s3rver");
 let bad = 0, total = 0; const ok = (n, c, d = "") => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}${d ? " — " + String(d).slice(0, 220) : ""}`); if (!c) bad++; };
@@ -93,12 +93,36 @@ const cm2 = await conferirMetadados({ alvo, linhas: [...linhas.map((l) => ({ ...
 ok("a conferência acusa linha sem bytes e tamanho divergente", cm2.faltando.includes("docs/fantasma.txt") && cm2.tamanhoDiferente.includes("docs/vazio.txt"));
 ok("credenciais nunca aparecem nos relatórios", !JSON.stringify([m1, m3, r, cm]).includes("S3RVER"));
 
+// ---- cifrado: é assim que a linha de comando grava (chave pública no runner; a privada só na restauração) ----
+const par = spawnSync("age-keygen", [], { encoding: "utf8" }), pub = /public key: (age1\S+)/.exec(par.stdout + par.stderr)[1], chaveArq = join(base, "chave.txt"); writeFileSync(chaveArq, par.stdout);
+{
+  const lidos = [], srcE = { send: (c) => { if (c.constructor.name === "GetObjectCommand") lidos.push(c.input.Key); return src.send(c); } };
+  const rod = (h, s = srcE) => copiar({ src: s, dst, destinoBucket: B, prefixo: "cif", agora: new Date(T0.getTime() + h * 3600e3), cifrar: cifradorAge(pub) });
+  const segredo = Buffer.from("laudo confidencial da casa ".repeat(500)); await put(src, "docs", "laudo.txt", segredo);
+  const e1 = await rod(10), n = e1.resumo.copiados, bruto = await get(dstRaw, B, "cif/storage/docs/laudo.txt.age");
+  ok("cifrado: tudo copiado e nada legível no destino", e1.resumo.falhas === 0 && n === 6 && !bruto.includes("confidencial") && bruto.subarray(0, 21).toString() === "age-encryption.org/v1");
+  const ve = await verificar({ src, dst, destinoBucket: B, prefixo: "cif", manifesto: e1.manifesto }); ok("cifrado: verificação sem a chave privada, 0 problemas", ve.conferidos === n && !ve.problemas.length, JSON.stringify(ve));
+  lidos.length = 0; const e2 = await rod(11); ok("cifrado: rodada sem mudança não baixa nada da origem", e2.resumo.ignorados === n && lidos.length === 0, JSON.stringify(e2.resumo));
+  const troca = randomBytes(7000); await put(src, "docs", "laudo.txt", troca);
+  const e3 = await rod(12); lidos.length = 0; const e4 = await rod(13);
+  ok("arquivo trocado na origem vira versão UMA vez e não é baixado de novo a cada hora", e3.resumo.versoes === 1 && e4.resumo.versoes === 0 && e4.resumo.ignorados === n && lidos.length === 0, JSON.stringify([e3.resumo, e4.resumo, lidos]));
+  const semChave = await restaurar({ dst, destinoBucket: B, prefixo: "cif", alvo, manifesto: e4.manifesto }).catch((e) => e.message); ok("sem a chave privada a restauração é recusada com clareza", /chave privada/.test(semChave));
+  const re = await restaurar({ dst, destinoBucket: B, prefixo: "cif", alvo, manifesto: e4.manifesto, incluirVersoes: true, decifrar: decifradorAge(chaveArq) });
+  ok("cifrado: restaura bytes idênticos, com a versão mais recente", re.restaurados === n && !re.problemas.length && sha(await get(alvo, "docs", "laudo.txt")) === sha(troca) && (await get(alvo, "docs", "vazio.txt")).length === 0, JSON.stringify(re));
+  const outra = spawnSync("age-keygen", [], { encoding: "utf8" }).stdout, oArq = join(base, "outra.txt"); writeFileSync(oArq, outra);
+  const rx = await restaurar({ dst, destinoBucket: B, prefixo: "cif", alvo, manifesto: e4.manifesto, decifrar: decifradorAge(oArq) }); ok("chave privada errada: nada restaurado, tudo acusado", rx.restaurados === 0 && rx.problemas.length === n);
+  ok("identificação para log não revela o nome", !/laudo/.test(paraLog("docs", "laudo.txt")));
+}
+
 // linha de comando que o workflow usa (backup + verificação), contra os mesmos servidores
 {
-  const envC = { ...process.env, BACKUP_RCLONE_REMOTE: "DEST:bkp/cli", BACKUP_DEST_ENDPOINT: "http://127.0.0.1:47802", BACKUP_DEST_ACCESS_KEY_ID: "S3RVER", BACKUP_DEST_SECRET_ACCESS_KEY: "S3RVER", BACKUP_S3_ENDPOINT: "http://127.0.0.1:47801", BACKUP_S3_ACCESS_KEY_ID: "S3RVER", BACKUP_S3_SECRET_ACCESS_KEY: "S3RVER" };
+  const envC = { ...process.env, BACKUP_AGE_RECIPIENT: pub, BACKUP_RCLONE_REMOTE: "DEST:bkp/cli", BACKUP_DEST_ENDPOINT: "http://127.0.0.1:47802", BACKUP_DEST_ACCESS_KEY_ID: "S3RVER", BACKUP_DEST_SECRET_ACCESS_KEY: "S3RVER", BACKUP_S3_ENDPOINT: "http://127.0.0.1:47801", BACKUP_S3_ACCESS_KEY_ID: "S3RVER", BACKUP_S3_SECRET_ACCESS_KEY: "S3RVER" };
   const rodar = (env) => new Promise((res) => { const p = spawn("node", ["scripts/backup/storage_bytes.mjs", "backup"], { env }); let stdout = "", stderr = ""; p.stdout.on("data", (d) => (stdout += d)); p.stderr.on("data", (d) => (stderr += d)); p.on("close", (status) => res({ status, stdout, stderr })); });   // assíncrono: os servidores S3 vivem neste processo
   const c1 = await rodar(envC);
   ok("CLI do workflow: copia, verifica e sai com 0, sem imprimir credenciais", c1.status === 0 && /verificação: \d+ conferidos, 0 problema/.test(c1.stdout) && !/S3RVER/.test(c1.stdout + c1.stderr), c1.stdout + c1.stderr);
+  await put(dstRaw, B, "cli/storage/docs/novo.txt.age", Buffer.alloc((await get(dstRaw, B, "cli/storage/docs/novo.txt.age")).length));
+  const cx = await rodar(envC); ok("CLI: arquivo corrompido no backup reprova SEM mostrar nomes (o log do repositório é público)", cx.status === 1 && /ETag difere: 1 arquivo/.test(cx.stdout) && !/novo\.txt|laudo|casa-1/.test(cx.stdout + cx.stderr), cx.stdout);
+  const cs = await rodar({ ...envC, BACKUP_AGE_RECIPIENT: "" }); ok("CLI sem chave pública: recusa (nunca envia arquivo aberto)", cs.status === 1 && /só saem cifrados/.test(cs.stdout));
   const c2 = await rodar({ ...envC, BACKUP_DEST_ENDPOINT: "http://127.0.0.1:1" });
   ok("CLI com destino inacessível: falha (exit 1) com mensagem clara", c2.status === 1 && /::error::/.test(c2.stdout), c2.stdout.slice(0, 160));
 }

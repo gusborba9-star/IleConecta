@@ -6,7 +6,8 @@ const y = readFileSync(".github/workflows/backup-horario.yml", "utf8").replace(/
 test("workflow do backup: agendado, nunca em PR, só main, desligado por padrão, permissões mínimas", () => {
   assert.match(y, /schedule:\s+- cron: "17 \* \* \* \*"/);
   assert.doesNotMatch(y, /pull_request|push:/);
-  assert.match(y, /if: github\.ref == 'refs\/heads\/main' && vars\.BACKUP_ATIVO == 'true'/);
+  assert.match(y, /if: github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'workflow_dispatch' \|\| vars\.BACKUP_ATIVO == 'true'\)/, "à mão roda antes de ligar o agendamento");
+  assert.match(y, /BACKUP_EXIGIR_COMPLETO: "true"/); assert.match(y, /RCLONE_CONFIG_DEST_NO_CHECK_BUCKET: "true"/); assert.match(y, /RCLONE_CONFIG_DEST_REGION:/);
   assert.match(y, /permissions:\s+contents: read/);
   assert.match(y, /environment: backup/);
   assert.match(y, /persist-credentials: false/);
@@ -28,4 +29,10 @@ test("autoteste do script de backup passa (sem rede, sem segredos)", () => {
 test("sem configuração o script não faz nada e sai com 0", () => {
   const r = spawnSync("node", ["scripts/backup/backup_horario.mjs"], { encoding: "utf8", env: { PATH: process.env.PATH } });
   assert.equal(r.status, 0); assert.match(r.stdout, /NAO_CONFIGURADO/);
+});
+test("no workflow, falta de configuração ou dos arquivos do Storage reprova: cópia parcial nunca termina verde", () => {
+  const go = (env) => spawnSync("node", ["scripts/backup/backup_horario.mjs"], { encoding: "utf8", env: { PATH: process.env.PATH, BACKUP_EXIGIR_COMPLETO: "true", ...env } });
+  const nada = go({}); assert.equal(nada.status, 1); assert.match(nada.stdout, /::error::Backup NÃO executado/);
+  const semArquivos = go({ BACKUP_DB_URL: "postgresql://u:SENHA@127.0.0.1:1/x", BACKUP_AGE_RECIPIENT: "age1" + "q".repeat(58), BACKUP_RCLONE_REMOTE: "DEST:b" });
+  assert.equal(semArquivos.status, 1); assert.match(semArquivos.stdout, /BACKUP_S3_ENDPOINT/); assert.doesNotMatch(semArquivos.stdout, /SENHA/);
 });

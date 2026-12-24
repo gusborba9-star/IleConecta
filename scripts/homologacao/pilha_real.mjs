@@ -161,7 +161,7 @@ async function conferir(quando) {
 }
 
 async function restaurar() {
-  const t0 = Date.now(), env = { ...E, RESTAURAR_DB_URL: DB, RESTAURAR_S3_ENDPOINT: E.PILHA_S3_URL, RESTAURAR_S3_ACCESS_KEY_ID: E.PILHA_S3_KEY, RESTAURAR_S3_SECRET_ACCESS_KEY: E.PILHA_S3_SECRET, RESTAURAR_S3_REGION: E.PILHA_S3_REGION };
+  const t0 = Date.now(), env = { ...E, RESTAURAR_DB_URL: DB, RESTAURAR_S3_ENDPOINT: E.PILHA_S3_URL, RESTAURAR_S3_ACCESS_KEY_ID: E.PILHA_S3_KEY, RESTAURAR_S3_SECRET_ACCESS_KEY: E.PILHA_S3_SECRET, RESTAURAR_S3_REGION: E.PILHA_S3_REGION, BACKUP_AGE_KEY_FILE: E.PILHA_AGE_KEY };
   const adm = DB.replace("//postgres:", "//supabase_admin:"); cmd("psql", ["-X", "-q", "-d", adm], "alter system set cron.launch_active_jobs = off;\nselect pg_reload_conf();");
   ok("o projeto novo está vazio", psql("select count(*) from auth.users") === "0" && psql("select count(*) from pg_tables where schemaname='public'") === "0");
   const R = join(DIR, "baixado"); mkdirSync(R, { recursive: true });
