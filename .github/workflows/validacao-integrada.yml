@@ -80,9 +80,11 @@ jobs:
       - name: Fumaça da API real
         run: SUPABASE_URL="$PILHA_API_URL" SUPABASE_ANON_KEY="$PILHA_ANON_KEY" node scripts/homologacao/smoke_api_real.mjs
       - run: node scripts/homologacao/pilha_real.mjs conferir antes
-      - name: Backup com o script de produção
+      - name: Papel só de leitura do backup - o que ele consegue e o que não consegue
+        run: node scripts/homologacao/pilha_real.mjs papel
+      - name: Backup com o script de produção e o papel só de leitura
         run: |
-          BACKUP_DB_URL="$PILHA_DB_URL" BACKUP_S3_ENDPOINT="$PILHA_S3_URL" BACKUP_S3_ACCESS_KEY_ID="$PILHA_S3_KEY" BACKUP_S3_SECRET_ACCESS_KEY="$PILHA_S3_SECRET" BACKUP_S3_REGION="$PILHA_S3_REGION" \
+          BACKUP_EXIGIR_SOMENTE_LEITURA=true BACKUP_DB_URL="$(cat "$PILHA_DIR/url_backup.txt")" BACKUP_S3_ENDPOINT="$PILHA_S3_URL" BACKUP_S3_ACCESS_KEY_ID="$PILHA_S3_KEY" BACKUP_S3_SECRET_ACCESS_KEY="$PILHA_S3_SECRET" BACKUP_S3_REGION="$PILHA_S3_REGION" \
             node scripts/backup/backup_horario.mjs
       - name: Destruir a pilha 1 e subir a pilha 2 (projeto novo e vazio)
         run: |

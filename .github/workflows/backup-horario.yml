@@ -52,6 +52,8 @@ jobs:
           RCLONE_CONFIG_DEST_REGION: ${{ secrets.BACKUP_DEST_REGION }}
           RCLONE_CONFIG_DEST_NO_CHECK_BUCKET: "true"   # credencial restrita a um bucket não pode verificar/criar bucket (R2 devolve 403)
           BACKUP_EXIGIR_COMPLETO: "true"
+          BACKUP_EXIGIR_SOMENTE_LEITURA: "true"
+          PGSSLMODE: require
           BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
           BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
           BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}

@@ -162,6 +162,29 @@ async function conferir(quando) {
   const imut = cmd("psql", ["-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", DB], "delete from public.ledger_entries;"); ok("livro-razão restaurado continua imutável", !imut.ok && /imutável/.test(imut.err));
 }
 
+/** O papel do backup contra a pilha real: cria pelo roteiro oficial, como `postgres`, e tenta tudo o que ele NÃO pode fazer. */
+async function papel() {
+  const { A } = ler(), senha = randomBytes(24).toString("base64url"), { verificador } = await import("../backup/senha_papel_backup.mjs"), { SQL_EXCESSOS } = await import("../backup/backup_horario.mjs");
+  const linha = psql(readFileSync(join(raiz, "supabase/ops/papel_backup_leitura.sql"), "utf8")); ok("roteiro cria o papel como postgres, sem superusuário, e a conferência passa", linha === "t|t|t", linha);
+  psql(`alter role backup_leitura password '${verificador(senha)}'`);
+  const url = DB.replace(/\/\/[^@]*@/, `//backup_leitura:${senha}@`); writeFileSync(join(DIR, "url_backup.txt"), url, { mode: 0o600 });
+  const q = (sql) => { const r = cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", url], sql); return { ...r, out: r.out.trim() }; }, W = "set default_transaction_read_only = off;\n";   // o papel pode desligar essa barreira: os testes a desligam
+  ok("entra com a senha (verificador SCRAM gerado fora do banco)", q("select current_user").out === "backup_leitura", q("select 1").err);
+  ok("vê todas as rotinas, pagamentos e contas (sem filtro de RLS)", ["cron.job", "public.payments", "public.ledger_entries", "auth.users", "storage.objects"].every((t) => q(`select count(*) from ${t}`).out === psql(`select count(*) from ${t}`)));
+  ok("trava do script: aceita este papel e recusa o postgres", q(SQL_EXCESSOS).ok && q(SQL_EXCESSOS).out === "" && /papel privilegiado/.test(psql(SQL_EXCESSOS)), q(SQL_EXCESSOS).out);
+  const nega = (n, sql) => { const r = q(W + "begin;\n" + sql + ";\nrollback;"); ok(`negado: ${n}`, !r.ok && /permission denied|must be|Only roles|not permitted/i.test(r.err), r.ok ? "PERMITIDO" : r.err.trim().split("\n")[0].slice(0, 160)); };
+  nega("inserir", `insert into public.houses(id) values ('${A}')`); nega("alterar", "update public.houses set plan='maximo'"); nega("apagar", "delete from public.payments"); nega("esvaziar", "truncate public.notifications");
+  nega("alterar contas do Auth", "update auth.users set email='x@x.x'"); nega("apagar registro de arquivo", "delete from storage.objects"); nega("mudar tabela", "alter table public.houses add column x int"); nega("remover tabela", "drop table public.houses");
+  nega("desligar RLS", "alter table public.payments disable row level security"); nega("criar tabela", "create table public.x(i int)"); nega("criar função", "create function public.x() returns int language sql as 'select 1'");
+  nega("virar postgres", "set role postgres"); nega("virar service_role", "set role service_role"); nega("criar papel", "create role x"); nega("dar a si administração", "alter role backup_leitura createrole"); nega("dar-se escrita", "grant pg_write_all_data to backup_leitura");
+  nega("ler segredo do cofre em claro", "select decrypted_secret from vault.decrypted_secrets"); nega("CPF/CNPJ pela função do sistema", "select public.tax_id_key()"); nega("rodar programa no servidor", "copy (select 1) to program 'true'"); nega("ler arquivo do servidor", "select pg_read_file('/etc/passwd')");
+  const antes = psql("select count(*) from cron.job"), ap = q(W + "select cron.unschedule(jobid) from cron.job where username='postgres' limit 1;"); ok("não remove rotina de outro papel", psql("select count(*) from cron.job") === antes, ap.err.trim().split("\n")[0]);
+  const ag = q(W + "select cron.schedule('sonda','0 0 1 1 *','select 1');"), net = q(W + "begin; select net.http_get('http://127.0.0.1:9/'); rollback;");   // privilégio de PUBLIC dado pela plataforma: não some com GRANT/REVOKE do papel
+  console.log(`RESIDUAL agendar rotina própria: ${ag.ok ? "PERMITIDO" : "negado"} | requisição de rede pelo banco: ${net.ok ? "PERMITIDO" : "negado"} ${ag.err.slice(0, 120)} ${net.err.slice(0, 120)}`);
+  const lim = q(W + "select cron.unschedule('sonda');"); if (!lim.ok) console.log(lim.err.slice(0, 200));   // só o próprio papel remove a rotina dele
+  ok("rotinas de volta ao estado anterior", psql("select count(*) from cron.job") === antes);
+}
+
 async function restaurar() {
   const t0 = Date.now(), env = { ...E, RESTAURAR_DB_URL: DB, RESTAURAR_S3_ENDPOINT: E.PILHA_S3_URL, RESTAURAR_S3_ACCESS_KEY_ID: E.PILHA_S3_KEY, RESTAURAR_S3_SECRET_ACCESS_KEY: E.PILHA_S3_SECRET, RESTAURAR_S3_REGION: E.PILHA_S3_REGION, BACKUP_AGE_KEY_FILE: E.PILHA_AGE_KEY };
   const adm = DB.replace("//postgres:", "//supabase_admin:"); cmd("psql", ["-X", "-q", "-d", adm], "alter system set cron.launch_active_jobs = off;\nselect pg_reload_conf();");
@@ -182,5 +205,5 @@ async function restaurar() {
 }
 
 const [, , fase, arg] = process.argv;
-try { await ({ montar, semear, conferir: () => conferir(arg), restaurar }[fase])(); } catch (e) { ok(`fase ${fase} sem erro inesperado`, false, e.stack); }
+try { await ({ montar, semear, papel, conferir: () => conferir(arg), restaurar }[fase])(); } catch (e) { ok(`fase ${fase} sem erro inesperado`, false, e.stack); }
 console.log(`\n${total - bad}/${total} verificações passaram (${fase}${arg ? " " + arg : ""}, pilha REAL local do Supabase)`); process.exit(bad ? 1 : 0);
