@@ -2,6 +2,8 @@
 
 Base: `main` `66dba2d`. Origem: o `npm ci` do build de produção reportava 12 vulnerabilidades (2 críticas); a #425 trouxe para o backup mais 26 (18 críticas). Análise por camada e experimento prévio: `PREPARACAO_P2_JANELA_HOMOLOGACAO.md` §2 (PR #427).
 
+> **Complemento de 24/12/2026 (PR #429):** removidas 8 dependências que nada importava (`tailwindcss-animate` — era a #5, de outubro —, `@google/generative-ai`, `@hookform/resolvers`, `@tanstack/react-query`, `@tanstack/react-query-devtools`, `leaflet`, `react-leaflet`, `react-dropzone`: 55 pacotes a menos); `pg` declarado (versão exata, só desenvolvimento); a auditoria do CI passou a reprovar também crítica/alta de build e do backup; o CI usa Node 22.
+
 ## 1. O que mudou (e só isso)
 | Arquivo | Mudança | Por quê |
 |---|---|---|
@@ -33,7 +35,7 @@ Nenhum código de produto, migration, função Edge ou configuração hospedada 
 | Workflow do backup executável | todos os `.yml` do repositório fazem *parse*; o passo foi **simulado em cópia limpa**: `npm ci --prefix scripts/backup --omit=dev --ignore-scripts` instala sem `s3rver`, o autoteste passa e `storage_bytes.mjs` importa normalmente |
 | Interface (4 grupos Playwright) | **não rodou localmente** (sem navegador/host de download no sandbox); roda no GitHub (`ui-tests.yml`, 4 *shards*) — resultado na PR |
 | Auditoria do diff | só os arquivos da tabela §1; o lockfile do app mudou apenas vite/esbuild/typescript-eslint/minimatch/cross-spawn/seletor (conferido pacote a pacote); todos os `resolved` em `registry.npmjs.org` |
-Observação (preexistente, fora do escopo): os scripts `supabase/verify/*` usam o pacote `pg`, que **não** está declarado em `package.json`; localmente é instalado com `npm i --no-save pg`. O CI não os executa.
+Observação (preexistente, fora do escopo): os scripts `supabase/verify/*` usam o pacote `pg`, que **não** está declarado em `package.json`; **resolvido em 24/12:** declarado e executado no CI (`validacao-integrada`).
 
 ## 3. Decisão sobre o `bun.lock`: **removido**
 - **Não é lido por nada:** a Vercel usa `installCommand: "npm ci"`; todos os workflows usam `npm ci`; nenhum script menciona bun.

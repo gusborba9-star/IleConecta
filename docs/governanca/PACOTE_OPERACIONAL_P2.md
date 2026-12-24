@@ -7,7 +7,7 @@
 |---|---|---|
 | `main` | `66dba2dd957842f0fe599331f0da861363ff6b79` | `git`/API; árvore idêntica à do SHA `9339550` (8 checks verdes) |
 | Produção Vercel | `dpl_ErPVFvfikgBiEBNTkqUkuKtUTqrE` READY, SHA `66dba2d`, 4 aliases de domínio nele | `list_deployments`; `ileconecta.com.br/version.json` = `66dba2d…` |
-| PRs abertas relevantes | **#427** (preparação P2: documentação, consulta SQL somente leitura e teste; sem merge), **#428** (dependências; sem merge; **8/8 checks verdes no SHA `fb63b1a`**), **#426** (só CI; nunca integrar). As demais (#1, #2, #4, #5, #6, #139, #220, #257) são antigas e não fazem parte desta janela | API de PRs e de checks (24/12/2026) |
+| PRs abertas relevantes | **#429** (fechamento integrado: substitui #427 e #428; sem merge) e **#426** (só CI; nunca integrar). As antigas foram classificadas em `FECHAMENTO_TECNICO_2026-12-24.md` §2 | API de PRs e de checks (24/12/2026) |
 | Banco hospedado | 77 migrations, última `0230_admin_consumo_de_video_por_casa`; nada de 0231–0242 | `p2_baseline.sql` rodado em leitura (todas as linhas `ok`) |
 | Funções Edge hospedadas | `payments` v37, `platform-billing` v40, `account-recovery` v10, `purge-files` v15, `support-admin` v18, `video` v16, `conecta` v39, `assistant-chat` v64, `push-notify` v20, `send-email` v7 (+ `stripe-check`, `asaas-sandbox-check` inertes) | `list_edge_functions` |
 
@@ -18,12 +18,12 @@ Hash = 16 primeiros hex do sha256 do arquivo na `main` (conferir antes de aplica
 | P4 | `0231_casa_excluida_some_da_rede.sql` | `094aadf7ee74f6ac` | `rollback/0231_rollback.sql` | P2, P3 |
 | P4 | `0232_indicacao_limite_mensal_sem_corrida.sql` | `cacb85feb25a5447` | `rollback/0232_rollback.sql` | 0231 |
 | P5 | `0238_livros_razao_imutaveis.sql` | `f592aebaeae61c4d` | `rollback/0238_rollback.sql` (arquiva) | P4 estável |
-| P5 | `0239_conciliacao_de_estornos.sql` | `619e2abcb324fcc8` | `rollback/0239_rollback.sql` | 0238 |
+| P5 | `0239_conciliacao_de_estornos.sql` | `4479c7336e7c654c` | `rollback/0239_rollback.sql` | 0238 |
 | P5 | `0240_mfa_aal2.sql` | `3d1511096d4dfce1` | `rollback/0240_rollback.sql` (arquiva) | 0239 |
 | P6 | `0234_rotinas_de_funcoes_robustas.sql` | `1e1cddc11af2c21a` | `rollback/0234_rollback.sql` | V1 verde (P3) |
 | P6 | `0235_rotinas_sem_efeito_duplicado.sql` | `1e9ee41d2d66b95e` | `rollback/0235_rollback.sql` | 0234 |
 | P8 | `0241_rotinas_resultado_por_execucao.sql` | `bbe936baa60a82be` | `rollback/0241_rollback.sql` (recusa com a 0242 ativa) | 0234 + segredo `edge_base_url` |
-| P8 | `0242_connect_fechamento_financeiro.sql` | `23650a89ba051565` | `rollback/0242_rollback.sql` (não desfaz lançamentos) | 0234, 0238, 0241 |
+| P8 | `0242_connect_fechamento_financeiro.sql` | `dc2163d8f7c85722` | `rollback/0242_rollback.sql` (não desfaz lançamentos) | 0234, 0238, 0241 |
 | P11 | `0236_indices_de_chaves_estrangeiras.sql` / `0237_politicas_de_leitura_unicas.sql` | `dd45822a6537ec1d` / `56c6e83489e8bdb9` | `rollback/0236…`, `0237…` | ~30 dias de tráfego |
 **Fora da lista, nunca aplicada: `0233_saude_cron_leve.sql` (`f5e5ca2b3ba779fb`).** Veja §7.
 Sequência completa (canônica, idêntica nos 5 documentos): P0 ✔ → P1 ✔ → **P2** → P3 (V1) → P4 → P5 → P6 → P7 (funções) → P8 (0241 → 0242 → `payments`) → P9 (H2) → P10 (MFA) → P11.
@@ -31,12 +31,13 @@ Sequência completa (canônica, idêntica nos 5 documentos): P0 ✔ → P1 ✔ �
 ## 3. Procedimento de exportação de segurança (P2.3) e evidências a guardar
 O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é backup nem ponto de restauração**. Para o P2 vale o padrão mais forte abaixo; o plano Free **não** tem backup gerenciado nem PITR, então este arquivo é a única rede de proteção anterior às migrations.
 **Quem executa:** você (credencial do banco), ou eu mediante autorização e uma credencial de **leitura** que você forneça por canal seguro (nunca no chat). É uma leitura do hospedado: a autorização é específica porque o dump toca dados de produção, inclusive `auth`.
-**Comandos (no seu computador, `postgresql-client-17`; `$DB_URL` = *connection string* do **pooler em modo sessão**, papel de leitura; nunca colar o valor em lugar nenhum):**
-1. `pg_dump -Fc --no-owner --schema=public --schema=auth --schema=storage -f ileconecta_AAAAMMDD_HHMM.dump "$DB_URL"` — dados + estrutura (Auth e metadados do Storage incluídos; **sensível**).
-2. `pg_dump -s --schema=public --schema=storage -f ileconecta_esquema_AAAAMMDD_HHMM.sql "$DB_URL"` — estrutura, GRANT/REVOKE e políticas, para reaplicar permissões na restauração.
-3. `pg_restore -l ileconecta_….dump > lista.txt` — o índice precisa listar `public`, `auth` e `storage`.
-4. `sha256sum` dos três arquivos.
-5. Cifrar com `age -r <chave pública age1…>` antes de sair da sua máquina; a chave **privada** fica fora do GitHub (gerenciador de senhas + cópia offline).
+**Comandos (no seu computador, `postgresql-client-17` e `age`; `$DB_URL` = *connection string* do **pooler em modo sessão, papel `postgres`**; nunca colar o valor em lugar nenhum).** Um papel só de leitura **não serve**: não enxerga as rotinas (`cron.job` só mostra as do próprio papel) nem passa pela RLS, e o backup sairia incompleto (o script reprova).
+1. `pg_dump -Fc --no-owner --schema=public --schema=auth --schema=storage -f db.dump "$DB_URL"` — dados e estrutura (Auth e metadados do Storage incluídos; **sensível**).
+2. `psql -X -q -At -v ON_ERROR_STOP=1 -f scripts/backup/complementos.sql -d "$DB_URL" > complementos.sql` — **obrigatório**: 7 gatilhos em `auth.users`, 24 políticas do Storage, Realtime, privilégios padrão, 38 rotinas e histórico, que o dump não leva.
+3. `pg_dump -s --schema=public --schema=storage -f esquema.sql "$DB_URL"` — estrutura e permissões em texto, para conferência.
+4. `pg_restore -l db.dump > lista.txt` — o índice precisa listar `public`, `auth` e `storage`; `sha256sum` de todos.
+5. Cifrar com `age -r <chave pública age1…>` antes de sair da sua máquina; a chave **privada** fica fora do GitHub.
+**Alternativa:** configurar o ambiente `backup` e rodar o workflow `backup-horario` uma vez à mão: faz 1, 2, 3 e 5, copia os arquivos do Storage e confere hashes.
 **Evidências a guardar (por data, fora do projeto):** (a) os 3 arquivos (dump cifrado) + `sha256` de cada; (b) tamanho e horário; (c) contagem de linhas de `payments`, `profiles`, `houses`, `ledger_entries` (57), `platform_ledger_entries` (49), `stripe_events`, `storage.objects` — a saída do `p2_baseline.sql` cobre livros e eventos; (d) saída completa do `p2_baseline.sql`; (e) fonte de cada função hospedada (`get_edge_function`) e `comparar.mjs`/`comparar_cron.mjs` guardados; (f) exportação das 38 rotinas (`cron.job`); (g) **nomes** (nunca valores) dos segredos do cofre e dos segredos de funções; (h) lista de endpoints de webhook da Stripe (leitura) e variáveis da Vercel (só nomes/alvos); (i) o log do ensaio de restauração (§8).
 **Complemento obrigatório não coberto por dump:** segredos, funções Edge, webhooks, configuração do Auth e da Vercel **não** estão no dump — por isso (e)–(h).
 
@@ -44,8 +45,7 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 | Item | Estado atual comprovado | Evidência | Pendência | Ação necessária | Exige autorização específica? |
 |---|---|---|---|---|---|
 | `main`, deploy, produção | `66dba2d`; produção READY no mesmo SHA | git/API, `version.json` | nenhuma | reconferir no início do P2 | não (leitura) |
-| PR #427 (documentação) | aberta, 8/8 checks no último SHA | API de checks | merge só a seu critério | decidir se integra antes do P2 (não é pré-requisito técnico) | **sim** (merge) |
-| PR #428 (dependências) | aberta, sem merge; **8/8 checks verdes no SHA `fb63b1a`** (4 partes de interface, resultado final da interface, testes unitários, build/lint/TypeScript/auditoria, Vercel Preview Comments) | API de check-runs, 24/12/2026 | validar/integrar **antes do P7** | revisar e decidir | **sim** (merge) |
+| **PR única de fechamento #429** (contém #427 e #428 e as correções de 24/12) | aberta, sem merge; todos os checks verdes, inclusive banco, funções e pilha real | API de checks | integrar **antes do P2** (os scripts do backup e as migrations 0239/0242 corrigidas estão nela) | revisar e autorizar | **sim** (merge) |
 | Baseline do banco | 77 migrations, última 0230; 38 rotinas; livros 57/49; 0 eventos pendentes; 3 extensões; `health_cron` antiga | `p2_baseline.sql` (leitura, 23/12) | repetir no dia | rodar no início e no fim do P2 | não (leitura) |
 | Segredo `edge_base_url` | **ausente** | `p2_baseline.sql` → `ausente` | criar | passo P2.6 (§5) | **sim** (altera o cofre) |
 | Segredos do cofre das rotinas (5) | presentes | `p2_baseline.sql` | — | só conferir | não |
@@ -53,9 +53,9 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 | Export de segurança | **não feito** | — | gerar §3 | executar §3 | **sim** (dump do hospedado) |
 | Destino externo do backup (R2/B2/S3) | não configurado (sem evidência) | ambiente `backup` não verificável (API do GitHub 403 neste ambiente) | criar bucket privado versionado + credencial só de escrita/listagem | você cria | **sim** (credencial) |
 | Chave `age` | sem evidência de existência | — | gerar par; guardar a privada fora do GitHub | `age-keygen` no seu computador; só a pública vai ao GitHub | **sim** (cadastrar a pública como segredo) |
-| Usuário/URL de leitura do banco (pooler, sessão) | sem evidência | — | criar papel de leitura e copiar a *connection string* | Supabase → Database → Connect | **sim** |
+| URL do banco (pooler, modo sessão, papel `postgres`) | sem evidência | — | copiar a *connection string* (papel só de leitura não serve: §3) | Supabase → Database → Connect | **sim** |
 | Segredos do ambiente `backup` + variável `BACKUP_ATIVO` | **não verificáveis** (403) | — | cadastrar (nomes no `BACKUP_HORARIO_RPO.md`) | você cadastra; rodar o workflow à mão uma vez | **sim** |
-| Restauração local | provada: `backup_restore_local` 20/20; `verify_storage_bytes` 24/24 (S3 emulado) | execuções de 23/12 | — | — | não |
+| Restauração na **pilha real do Supabase** (local, dados sintéticos) | **provada de ponta a ponta**: Auth, RLS, MFA, Storage e arquivos | workflow `validacao-integrada`, job `pilha` | — | — | não |
 | Restauração **hospedada** | **nunca ensaiada**; bytes do Storage nunca copiados do real | — | ensaio em projeto/banco descartável | executar §8 | **sim** (credenciais) |
 | PITR / backup gerenciado | **não existe** (plano Free) | `PLANO_DE_REVERSAO_E_INCIDENTES.md` | decisão de plano | sua decisão (Pro + PITR) | **sim** (despesa) |
 | `SUPABASE_ACCESS_TOKEN` (publicar funções) | não verificável (403) | — | conferir no GitHub | você confere | não (conferência) |
@@ -63,7 +63,7 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 | Endpoints Stripe | 3 endpoints TEST, nenhum LIVE; nenhum recebe `refund.*`/`charge.dispute.*` | leitura de 23/12 | reler no dia do P2; ampliar só no P9 | só leitura agora | leitura: não; alterar: **sim** |
 | Fontes das funções hospedadas | versões conhecidas; fontes **não guardadas** ainda | `list_edge_functions` | salvar fonte de cada uma | `get_edge_function` por função, no P2.4 | não (leitura) |
 | 0233 nunca aplicada | regra e verificação documentadas | `PREPARACAO_P2…` §3.2a; provas locais | seguir §7 | cumprir a lista branca | não |
-| Vercel (isolamento/previews) | **fora do P2**; inventário pronto | `inventario_deployments_2026-12-23.csv` | executar depois, com autorização | `isolamento.mjs` | **sim** |
+| Vercel (isolamento/previews) | **fora do P2**; inventário pronto | `inventario_deployments.csv` | executar depois, com autorização | `isolamento.mjs` | **sim** |
 
 ## 5. `edge_base_url` — onde, como e como validar
 - **Onde:** **cofre (Vault) do Supabase de produção** (projeto `filsjhnfrpnqukedlkhf`), segredo de nome exato **`edge_base_url`**. **Não** é segredo da Vercel, do GitHub nem de função: a migration 0241 lê `vault.decrypted_secrets where name = 'edge_base_url'` (`cron_call_edge`).
@@ -83,7 +83,7 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 | P2.4 | salvar fonte de cada função hospedada e `comparar.mjs`/`comparar_cron.mjs` | arquivos guardados fora do projeto | função sem fonte guardada |
 | P2.5 | exportar `cron.job` (38) e nomes de segredos | 38 linhas | número diferente |
 | P2.6 | criar `edge_base_url` (§5) — **única alteração hospedada** | `p2_baseline.sql` → `válido` e todas as linhas `ok` | `INVÁLIDO/duplicado` → corrigir antes de seguir |
-| P2.7 | ensaio de restauração do dump em banco **descartável** (§8) | B1–B8 e B10; B9 só quando houver credencial do Storage (sem B9, os arquivos do Storage seguem desprotegidos e isso deve constar no registro) | qualquer critério exigido falha |
+| P2.7 | ensaio de restauração do dump **em projeto descartável** com `scripts/backup/restaurar_projeto.mjs` (ordem em `BACKUP_HORARIO_RPO.md`; §8) | B1–B8 e B10; B9 só quando houver credencial do Storage (sem B9, os arquivos do Storage seguem desprotegidos e isso deve constar no registro) | qualquer critério exigido falha |
 | P2.8 | repetir `p2_baseline.sql` | mesmas linhas `ok` | mudou algo |
 **Interrupção imediata:** divergência de SHA; `p2_baseline` com linha reprovada; dump que não restaura; segredo inválido/duplicado; qualquer erro novo em produção durante a janela. **Recuperação:** como o P2 só lê (exceto o segredo), reverter = apagar/corrigir o segredo e repetir a partir do P2.1.
 
@@ -111,14 +111,14 @@ Um backup só é declarado **válido** quando **todos** os itens forem comprovad
 | B9 | **Bytes do Storage** (só quando houver credencial): `storage_bytes` `verificar` sem divergência e `conferirMetadados` com 0 faltando | manifesto sha256 + conferência cruzada |
 | B10 | Recuperabilidade no tempo: tempo total do ensaio registrado (RTO observado) e idade do dump (RPO observado) | log do ensaio |
 **Alcance da declaração:** B1–B8 + B10 aprovados = backup do **banco** válido. O backup **completo** só é válido com B9 também; sem ele, os arquivos do Storage **não** estão protegidos e o registro precisa dizer isso.
-**Estado hoje (só ambiente local, dados sintéticos; nada sobre o banco real):**
-| Critério | Prova local |
+**Estado em 24/12/2026 — provado na pilha REAL do Supabase (Postgres 17, Auth, API, Storage, pg_cron), local e descartável, com dados sintéticos; nada sobre o banco de produção:**
+| Critério | Prova (workflow `validacao-integrada`, job `pilha`, a cada PR) |
 |---|---|
-| B1, B2, B3 | `verify_backup_horario` 11/11 e `backup_horario --selftest` 9/9 (dump com `public`/`auth`/`storage`, manifesto com sha256, cifrar e decifrar com `age`) |
-| B4, B5, B6 | `backup_restore_local` 20/20 (restauração sem erro, contagens de todas as tabelas, livros 57/49 com checksum) |
-| B7 | **parcial**: `backup_restore_local` compara a estrutura do restaurado com a da **origem**; a comparação com o repositório até a 0230 (`comparar.mjs banco`) ainda não foi feita sobre um banco restaurado |
-| B8 | **não provado**: nenhum teste local faz login nem leitura sob RLS no banco restaurado (só as políticas são comparadas) |
-| B9 | só com S3 **emulado** (`verify_storage_bytes` 24/24) |
-| B10 | **não provado**: o teste local mede tempo com dados sintéticos, o que não vale como RTO/RPO |
+| B1–B3 | backup feito pelo script de produção, cifrado, baixado, decifrado e com hash igual ao manifesto |
+| B4–B6 | restaurado num projeto novo **como `postgres`, sem superusuário**; conteúdo de todas as tabelas idêntico; livro imutável |
+| B7 | estrutura, permissões, políticas, gatilhos (inclusive em `auth.users`), rotinas, Realtime e privilégios padrão idênticos aos da origem, que foi montada com as migrations do repositório |
+| B8 | login com a mesma senha, o mesmo aplicativo autenticador, RLS com JWT real, conta nova criada depois da restauração |
+| B9 | arquivos reenviados pela API S3 real do Supabase; mesmos bytes, donos, tipos e datas (o **destino** externo ainda é emulado) |
+| B10 | tempo medido, mas com dados sintéticos: **não vale** como RTO |
 
-Enquanto B1–B8 e B10 não forem executados sobre o dump real, o backup é **"preparado"**, não **"válido"**. Sem PITR (plano Pro), RPO ≤ 1 h para dados financeiros **não é garantido**.
+Falta: executar com o dump, o destino e os arquivos **reais**. Até lá o backup é **"procedimento provado"**, não **"backup válido"**. Sem PITR (plano Pro), RPO ≤ 1 h para dados financeiros **não é garantido**.

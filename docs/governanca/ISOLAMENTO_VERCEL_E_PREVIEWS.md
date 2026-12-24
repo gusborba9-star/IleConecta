@@ -2,6 +2,8 @@
 
 **Estado:** procedimento **preparado e testado** (`scripts/vercel/isolamento.mjs`, `tests/vercel-isolamento.test.mjs` 8/8 com a API da Vercel simulada). **Nada foi aplicado** na Vercel; qualquer passo exige autorização explícita.
 
+> **Números vigentes (24/12/2026, `inventario_deployments.csv`):** 197 deployments = 59 de produção (1 atual) + 138 previews (104 sem a guarda da #413, 34 com). Também **46 deployments antigos de produção** são anteriores à guarda e públicos: não são propostos para exclusão (servem de retorno); quem os contém é o passo 2 (Vercel Authentication). Deployment atual de produção: `dpl_ErPVFvfikgBiEBNTkqUkuKtUTqrE`. Regerar antes de qualquer exclusão: `scripts/vercel/inventario.mjs`. Os "181" citados abaixo são a contagem de 18/12.
+
 ## 1. A "divergência": o que está documentado, o que foi observado, o que de fato vale
 | Camada | Documentado | Observado em 23/12/2026 | Conclusão |
 |---|---|---|---|
@@ -20,7 +22,7 @@
 0. `node scripts/vercel/isolamento.mjs plano` e `VERCEL_TOKEN=… node scripts/vercel/isolamento.mjs verificar` (somente leitura; mostra nomes, alvos e **host**, nunca valores; termina com código 3 enquanto não estiver isolado).
 1. **Variáveis só em production:** `AUTORIZADO_PELO_PROPRIETARIO=sim VERCEL_TOKEN=… node scripts/vercel/isolamento.mjs aplicar --passo=1 --confirmo --arquivo=vercel-envs-antes.json`. Recusa se o estado não for exatamente o esperado; grava snapshot; afeta só builds **futuros** (deployments existentes e a produção atual não mudam; a produção continua com as variáveis). Efeito nos Previews novos: modo demonstração, que a guarda de build já produz.
 2. **Vercel Authentication (Standard Protection, `all_except_custom_domains`):** `… aplicar --passo=2 --confirmo`. Segundo a documentação da Vercel, vale para deployments **existentes e futuros**, está disponível no plano Hobby e **não protege os domínios de produção** (`ileconecta.com.br`, `www`, `ile-conecta.vercel.app`). **Confirmar em UM preview antigo:** abrir sem login deve pedir login da Vercel (401/redirecionamento) — é a leitura que decide o passo 3.
-3. **Só se o passo 2 não alcançar os antigos:** excluir os 181 (irreversível). Regras: usar o inventário (`inventario_deployments.csv`); **nunca** o deployment de produção `dpl_GFhAcQMMc8V2UTU2CEEHpkeNi4wg` nem deployments que sejam alvo de domínio de produção; lotes de 20 e, depois de cada lote, conferir que a produção segue `READY` e o site abre; guardar a lista excluída.
+3. **Só se o passo 2 não alcançar os antigos:** excluir os 104 propostos (irreversível). Regras: usar o inventário (`inventario_deployments.csv`); só as linhas com `proposta_exclusao = 1`; **nunca** o deployment atual de produção (coluna `atual_producao`) nem deployments que sejam alvo de domínio de produção; lotes de 20 e, depois de cada lote, conferir que a produção segue `READY` e o site abre; guardar a lista excluída.
 4. Limpar os aliases órfãos (apontam para deployments que respondem 404) — depois do passo 3.
 **Reversão:** passo 1 → `reverter --arquivo=vercel-envs-antes.json --confirmo` (devolve os 3 alvos); passo 2 → desativar a Vercel Authentication (**reexpõe todos os deployments**); passo 3 não tem reversão (por isso vem por último).
 

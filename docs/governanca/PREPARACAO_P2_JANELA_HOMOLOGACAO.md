@@ -2,6 +2,8 @@
 
 **Natureza:** leitura, análise e preparação. **Nada hospedado foi alterado** (sem migration, função, secret, cron, webhook, Stripe, Vercel, merge ou deploy). Complementa — não substitui — `PLANO_PROMOCAO_UNICO_0231_0237.md` §6 (sequência canônica), `PLANO_DE_REVERSAO_E_INCIDENTES.md`, `HOMOLOGACAO_API_REAL_LOCAL.md`, `ISOLAMENTO_VERCEL_E_PREVIEWS.md` e `BACKUP_HORARIO_RPO.md`. Atualiza só o que mudou desde a integração das #424 e #425.
 
+> **Fotografia de 23/12/2026.** O estado vigente, o que foi corrigido depois (dependências, 0239/0242, backup) e o roteiro único estão em `FECHAMENTO_TECNICO_2026-12-24.md`. Aqui continuam valendo as dependências (§3.2), a decisão da 0233 (§3.2a) e a reversão por etapa (§3.5).
+
 ## 1. Estado confirmado (leitura, 23/12/2026)
 | Item | Confirmado |
 |---|---|
@@ -185,7 +187,7 @@ Interromper e **não avançar** ao primeiro de: `cron_edge_anomalies` com linha 
 | Decisões suas | retenção do histórico do cron (**proposta separada e adiada; não bloqueia o P2–P11**); Termos/parecer; preços; cobrança real mínima antes de `payments_enabled`; plano Pro/PITR | lançamento |
 
 ## 4. Vercel e previews — inventário de 23/12/2026
-Arquivo: `inventario_deployments_2026-12-23.csv` (id, alvo, data, estado, SHA, anterior à #413, aliases; sem valores secretos).
+Arquivo: `inventario_deployments.csv` (id, alvo, data, estado, SHA, anterior à #413, aliases; sem valores secretos).
 | Classe | Quantidade | Observação |
 |---|---|---|
 | Deployments listados (únicos) | **188** | a API lista de 28/10 a hoje (leitura em páginas de 40, sem truncamento) |
