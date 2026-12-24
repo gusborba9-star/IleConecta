@@ -1,0 +1,10 @@
+// Gera, no SEU computador, uma senha forte para o papel backup_leitura e o ALTER ROLE com o verificador SCRAM (a senha em si nunca vai ao banco nem ao log).
+import { randomBytes, pbkdf2Sync, createHmac, createHash } from "node:crypto";
+export function verificador(senha, sal = randomBytes(16), it = 4096) {
+  const s = pbkdf2Sync(senha, sal, it, 32, "sha256"), h = (k, m) => createHmac("sha256", k).update(m).digest();
+  return `SCRAM-SHA-256$${it}:${sal.toString("base64")}$${createHash("sha256").update(h(s, "Client Key")).digest("base64")}:${h(s, "Server Key").toString("base64")}`;
+}
+if (process.argv[1]?.endsWith("senha_papel_backup.mjs")) {
+  const senha = randomBytes(32).toString("base64url");
+  console.log(`1) Rode no SQL Editor do Supabase (não contém a senha):\nalter role backup_leitura password '${verificador(senha)}';\n\n2) Guarde no gerenciador de senhas e use SÓ dentro do segredo BACKUP_DB_URL:\n${senha}\n\n3) BACKUP_DB_URL = postgresql://backup_leitura.REF-DO-PROJETO:SENHA@HOST-DO-SESSION-POOLER:5432/postgres?sslmode=require`);
+}

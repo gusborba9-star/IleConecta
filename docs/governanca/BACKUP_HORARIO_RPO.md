@@ -36,7 +36,7 @@ Num projeto Supabase **novo e vazio** (os scripts recusam o de produção e recu
 **GitHub → Settings → Environments → `backup`** (em *Deployment branches*, permitir **só `main`**: o repositório é público e sem isso outra branch poderia usar os segredos):
 | Segredo | O que é | Obrigatório |
 |---|---|---|
-| `BACKUP_DB_URL` | *connection string* do **pooler em modo sessão** (porta 5432), papel `postgres`. A direta é só IPv6 e o runner é IPv4; um papel só de leitura não enxerga as rotinas nem passa pela RLS e o script reprova | sim |
+| `BACKUP_DB_URL` | `postgresql://backup_leitura.REF-DO-PROJETO:SENHA@HOST-DO-SESSION-POOLER:5432/postgres?sslmode=require`. Papel **só de leitura** (seção abaixo); com o `postgres` o workflow **reprova** | sim |
 | `BACKUP_AGE_RECIPIENT` | chave **pública** `age1…` | sim |
 | `BACKUP_RCLONE_REMOTE` | `DEST:nome-do-bucket` (o `DEST` é fixo) | sim |
 | `BACKUP_DEST_TYPE` | `s3` | sim |
@@ -54,8 +54,21 @@ Num projeto Supabase **novo e vazio** (os scripts recusam o de produção e recu
 
 **Chave `tax_id_key` do cofre:** os CPF/CNPJ das casas ficam cifrados no banco com ela, e valores do cofre **não** entram no backup. Copie o valor uma vez (SQL Editor: `select decrypted_secret from vault.decrypted_secrets where name = 'tax_id_key';`) para o gerenciador de senhas, junto da chave `age`. **Sem ela os documentos voltam ilegíveis.** O ensaio confere. Os demais segredos do cofre podem ser recriados (`vapid_private` novo obriga cada pessoa a aceitar os avisos de novo).
 
+## Credencial do banco: papel `backup_leitura` (parecer de 24/12/2026)
+**Viável e adotado no lugar do `postgres`.** Criação: `supabase/ops/papel_backup_leitura.sql` (não é migration; altera o hospedado, exige autorização). Senha: `node scripts/backup/senha_papel_backup.mjs` no seu computador; o banco recebe só o verificador SCRAM, porque o projeto grava DDL no log.
+- **Tem:** `LOGIN`, `BYPASSRLS`, `pg_read_all_data`, até 4 conexões, transações somente leitura por padrão.
+- **Não tem:** escrita, exclusão, criação, administração, acesso a `postgres`/`service_role`, nem leitura em claro do cofre. Provado na pilha real do Supabase a cada PR (`pilha_real.mjs papel`), e o backup do CI é feito com ele.
+- **Por que não menos:** o `postgres` não pode conceder `USAGE` no schema `auth` nem `SELECT` em 12 das relações dele; só `pg_read_all_data` alcança. Sem `BYPASSRLS` o dump falha e as rotinas somem.
+- **Trava:** o workflow mede os privilégios antes de copiar e reprova credencial com escrita ou administração.
+- **Risco que permanece:** quem obtiver a senha **lê** todos os dados, inclusive contas, hashes de senha, segredos de segundo fator e conversas. Não altera nada nas tabelas. Pelas permissões que a plataforma dá a todos os papéis, também pode agendar uma rotina própria (que roda só com leitura) e fazer requisições de rede pelo banco.
+- **Compensações:** segredo só no ambiente `backup`, restrito à `main`; TLS obrigatório; senha aleatória de 256 bits, trocada a cada 90 dias e em qualquer suspeita; sessões e tokens do Auth fora da cópia; conferir que toda rotina é do `postgres` (`select count(*) from cron.job where username <> 'postgres'` = 0); suspensão imediata com `alter role backup_leitura nologin`.
+
+## Decisões em aberto do proprietário
+1. **RPO contínuo de 1 hora: NÃO garantido.** O agendador do GitHub não entrega a cada hora (ver limites). Escolher disparador externo ou Pro + PITR.
+2. **Arquivos de contas excluídas:** o backup nunca os apaga. Falta definir o prazo de retenção e a forma de eliminação (LGPD), de preferência com o advogado, **antes** de ligar o agendamento contínuo.
+
 ## Procedimento de execução
-1. Integrar na `main` a versão do workflow com estas correções; cadastrar os segredos acima; ligar a trava do bucket.
+1. Criar o papel `backup_leitura` e a senha (seção acima); cadastrar os segredos acima; ligar a trava do bucket.
 2. `supabase/ops/p2_baseline.sql` (leitura): todas as linhas `ok`; guardar a saída.
 3. Actions → *Backup horario* → *Run workflow* (branch `main`). Aprova: verde, `0 falha(s)`, `0 problema(s)`, quantidade de arquivos igual à de `storage.objects` (23 em 24/12).
 4. **Em até 90 minutos** (senão o RPO do ensaio reprova; basta rodar o passo 3 de novo), no computador: `bash scripts/backup/ensaio_local.sh ~/ensaio.env`. Modelo do arquivo: `scripts/backup/ensaio.env.exemplo`, com uma credencial do destino **só de leitura**, diferente da do GitHub. O roteiro baixa, decifra, confere hashes, sobe um Supabase local, restaura, compara linha a linha com o dump, testa login e RLS, mede os tempos, grava `relatorio-ensaio-….json` (sem dados pessoais) e destrói tudo.

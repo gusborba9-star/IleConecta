@@ -48,9 +48,16 @@ function run(cmd, args, { env = process.env, input } = {}) {
 /** Papel sem visão das rotinas ou dos gatilhos geraria um backup que restaura pela metade: reprova em vez de guardar incompleto. */
 export function conferirComplementos(txt) {
   const n = (re) => (String(txt).match(re) ?? []).length;
-  const f = [[/^drop trigger if exists .* on auth\.users;/gm, "gatilhos em auth.users"], [/cron\.schedule\(/g, "rotinas (o papel do backup precisa ser o postgres: outro papel não vê cron.job)"], [/^drop policy if exists .* on storage\./gm, "políticas do Storage"]].filter(([re]) => n(re) === 0).map(([, t]) => t);
+  const f = [[/^drop trigger if exists .* on auth\.users;/gm, "gatilhos em auth.users"], [/cron\.schedule\(/g, "rotinas (o papel do backup precisa de BYPASSRLS para ver cron.job)"], [/^drop policy if exists .* on storage\./gm, "políticas do Storage"]].filter(([re]) => n(re) === 0).map(([, t]) => t);
   if (f.length) throw new Error(`complementos incompletos: sem ${f.join("; ")}`);
 }
+/** Sessões, tokens e desafios do Auth: a restauração não os usa (todos entram de novo) e, copiados, dariam acesso a contas. */
+export const AUTH_SEM_DADOS = ["sessions", "refresh_tokens", "one_time_tokens", "flow_state", "mfa_challenges", "mfa_amr_claims", "webauthn_challenges", "saml_relay_states", "oauth_authorizations", "oauth_client_states"];
+/** O que torna a credencial perigosa demais para ficar num workflow; vazio = só leitura. */
+export const SQL_EXCESSOS = `select concat_ws(', ', case when r.rolsuper then 'superusuário' end, case when r.rolcreaterole or r.rolcreatedb or r.rolreplication then 'administração' end,
+  case when exists (select 1 from pg_roles x where x.rolname in ('postgres','service_role','authenticated','supabase_admin','pg_write_all_data') and x.oid <> r.oid and pg_has_role(r.oid, x.oid, 'MEMBER')) or r.rolname = 'postgres' then 'papel privilegiado' end,
+  case when exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public','auth','storage','vault','supabase_migrations') and c.relkind in ('r','p') and has_table_privilege(r.oid, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')) then 'escrita em tabelas' end,
+  case when has_schema_privilege(r.oid, 'public', 'CREATE') then 'criação de objetos' end) from pg_roles r where r.rolname = current_user`;
 export function cifrar(arquivoIn, arquivoOut, recipient) { run("age", ["-r", recipient.trim(), "-o", arquivoOut, arquivoIn]); }
 
 async function executar(env) {
@@ -66,9 +73,11 @@ async function executar(env) {
     // 0) vigia: a cópia anterior está em dia? (o próprio agendamento do GitHub pode atrasar/pular)
     try { const l = JSON.parse(rc("lsjson", "-R", "--files-only", `${remote}/db`) || "[]"); const m = idadeDoMaisNovoMin(l, agora); if (m === null) console.log("primeira execução: nenhuma cópia anterior"); else if (m > ATRASO_MAX_MIN) atrasado = m; }
     catch { console.log("sem cópia anterior legível (primeira execução ou destino vazio)"); }
+    // trava: no workflow a credencial precisa ser o papel só de leitura (supabase/ops/papel_backup_leitura.sql)
+    if (env.BACKUP_EXIGIR_SOMENTE_LEITURA === "true") { const x = run("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-c", SQL_EXCESSOS, "-d", env.BACKUP_DB_URL]).trim(); if (x) throw new Error(`credencial do banco com privilégio além da leitura (${x}): use o papel backup_leitura`); }
     // 1) dump lógico (dados + Auth + metadados do Storage) e 2) esquema com permissões
     const dump = join(dir, "db.dump"), esq = join(dir, "schema.sql");
-    run("pg_dump", ["-Fc", "--no-owner", "--schema=public", "--schema=auth", "--schema=storage", "-f", dump, env.BACKUP_DB_URL]);
+    run("pg_dump", ["-Fc", "--no-owner", "--schema=public", "--schema=auth", "--schema=storage", ...AUTH_SEM_DADOS.map((t) => `--exclude-table-data=auth.${t}`), "-f", dump, env.BACKUP_DB_URL]);
     run("pg_dump", ["-s", "--schema=public", "--schema=storage", "-f", esq, env.BACKUP_DB_URL]);
     if (statSync(dump).size < 10000) throw new Error("dump suspeitosamente pequeno: abortado");
     // complementos: o que um projeto novo não recebe do dump (gatilhos em auth.users, políticas do Storage, Realtime, rotinas, histórico) — ver complementos.sql

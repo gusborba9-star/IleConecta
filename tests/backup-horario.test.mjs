@@ -7,7 +7,7 @@ test("workflow do backup: agendado, nunca em PR, só main, desligado por padrão
   assert.match(y, /schedule:\s+- cron: "17 \* \* \* \*"/);
   assert.doesNotMatch(y, /pull_request|push:/);
   assert.match(y, /if: github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'workflow_dispatch' \|\| vars\.BACKUP_ATIVO == 'true'\)/, "à mão roda antes de ligar o agendamento");
-  assert.match(y, /BACKUP_EXIGIR_COMPLETO: "true"/); assert.match(y, /RCLONE_CONFIG_DEST_NO_CHECK_BUCKET: "true"/); assert.match(y, /RCLONE_CONFIG_DEST_REGION:/);
+  assert.match(y, /BACKUP_EXIGIR_COMPLETO: "true"/); assert.match(y, /BACKUP_EXIGIR_SOMENTE_LEITURA: "true"/); assert.match(y, /PGSSLMODE: require/); assert.match(y, /RCLONE_CONFIG_DEST_NO_CHECK_BUCKET: "true"/); assert.match(y, /RCLONE_CONFIG_DEST_REGION:/);
   assert.match(y, /permissions:\s+contents: read/);
   assert.match(y, /environment: backup/);
   assert.match(y, /persist-credentials: false/);

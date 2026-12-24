@@ -31,7 +31,7 @@ Sequência completa (canônica, idêntica nos 5 documentos): P0 ✔ → P1 ✔ �
 ## 3. Procedimento de exportação de segurança (P2.3) e evidências a guardar
 O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é backup nem ponto de restauração**. Para o P2 vale o padrão mais forte abaixo; o plano Free **não** tem backup gerenciado nem PITR, então este arquivo é a única rede de proteção anterior às migrations.
 **Quem executa:** você (credencial do banco), ou eu mediante autorização e uma credencial de **leitura** que você forneça por canal seguro (nunca no chat). É uma leitura do hospedado: a autorização é específica porque o dump toca dados de produção, inclusive `auth`.
-**Comandos (no seu computador, `postgresql-client-17` e `age`; `$DB_URL` = *connection string* do **pooler em modo sessão, papel `postgres`**; nunca colar o valor em lugar nenhum).** Um papel só de leitura **não serve**: não enxerga as rotinas (`cron.job` só mostra as do próprio papel) nem passa pela RLS, e o backup sairia incompleto (o script reprova).
+**Comandos (no seu computador, `postgresql-client-17` e `age`; `$DB_URL` = *connection string* do **pooler em modo sessão, papel `backup_leitura`**; nunca colar o valor em lugar nenhum).** Um papel só de leitura comum não serve (não vê as rotinas nem passa pela RLS); o `backup_leitura` tem `BYPASSRLS` e `pg_read_all_data` e serve (`BACKUP_HORARIO_RPO.md`).
 1. `pg_dump -Fc --no-owner --schema=public --schema=auth --schema=storage -f db.dump "$DB_URL"` — dados e estrutura (Auth e metadados do Storage incluídos; **sensível**).
 2. `psql -X -q -At -v ON_ERROR_STOP=1 -f scripts/backup/complementos.sql -d "$DB_URL" > complementos.sql` — **obrigatório**: 7 gatilhos em `auth.users`, 24 políticas do Storage, Realtime, privilégios padrão, 38 rotinas e histórico, que o dump não leva.
 3. `pg_dump -s --schema=public --schema=storage -f esquema.sql "$DB_URL"` — estrutura e permissões em texto, para conferência.
@@ -44,9 +44,9 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 ## 4. Tabela de pré-condições
 | Item | Estado atual comprovado | Evidência | Pendência | Ação necessária | Exige autorização específica? |
 |---|---|---|---|---|---|
-| `main`, deploy, produção | `ab07036` (merge da #429); produção READY no mesmo SHA; login e painel conferidos pelo proprietário em 24/12 | git/API, `version.json` | nenhuma | reconferir no início do P2 | não (leitura) |
+| `main`, deploy, produção | `d94059b` (merge da #430); produção READY no mesmo SHA; login e painel conferidos pelo proprietário em 24/12 | git/API, `version.json` | nenhuma | reconferir no início do P2 | não (leitura) |
 | **PR única de fechamento #429** | **integrada** em 24/12 (`ab07036`) | git/API | nenhuma | — | não |
-| Correções do workflow de backup (branch `p2-backup-real`) | prontas; sem elas a primeira execução à mão é pulada | PR e checks | integrar **antes** do P2.3 | revisar e autorizar | **sim** (merge) |
+| Correções do workflow de backup (#430) | **integradas** em 24/12 (`d94059b`) | git/API | nenhuma | — | não |
 | Baseline do banco | 77 migrations, última 0230; 38 rotinas; livros 57/49; 0 eventos pendentes; 3 extensões; `health_cron` antiga | `p2_baseline.sql` (leitura, 23/12) | repetir no dia | rodar no início e no fim do P2 | não (leitura) |
 | Segredo `edge_base_url` | **ausente** | `p2_baseline.sql` → `ausente` | criar | passo P2.6 (§5) | **sim** (altera o cofre) |
 | Segredos do cofre das rotinas (5) | presentes | `p2_baseline.sql` | — | só conferir | não |
@@ -54,7 +54,7 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 | Export de segurança | **não feito** | — | gerar §3 | executar §3 | **sim** (dump do hospedado) |
 | Destino externo do backup (R2/B2/S3) | não configurado (sem evidência) | ambiente `backup` não verificável (API do GitHub 403 neste ambiente) | criar bucket privado com trava de retenção + credencial restrita a ele (listar, ler, gravar, apagar) | você cria | **sim** (credencial) |
 | Chave `age` | sem evidência de existência | — | gerar par; guardar a privada fora do GitHub | `age-keygen` no seu computador; só a pública vai ao GitHub | **sim** (cadastrar a pública como segredo) |
-| URL do banco (pooler, modo sessão, papel `postgres`) | sem evidência | — | copiar a *connection string* (papel só de leitura não serve: §3) | Supabase → Database → Connect | **sim** |
+| URL do banco (pooler, modo sessão, papel `backup_leitura`) | papel **não criado** | — | criar papel e senha; montar a URL | `supabase/ops/papel_backup_leitura.sql` | **sim** |
 | Segredos do ambiente `backup` + variável `BACKUP_ATIVO` | **não verificáveis** (403) | — | cadastrar (nomes no `BACKUP_HORARIO_RPO.md`) | você cadastra; rodar o workflow à mão uma vez | **sim** |
 | Restauração na **pilha real do Supabase** (local, dados sintéticos) | **provada de ponta a ponta**: Auth, RLS, MFA, Storage e arquivos | workflow `validacao-integrada`, job `pilha` | — | — | não |
 | Restauração **hospedada** | **nunca ensaiada**; bytes do Storage nunca copiados do real | — | ensaio em projeto/banco descartável | executar §8 | **sim** (credenciais) |

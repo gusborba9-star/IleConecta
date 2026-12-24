@@ -4,7 +4,7 @@ Estados: **testado** = provado localmente ou no CI · **pilha real** = provado n
 
 | Camada | Estado | Evidência |
 |---|---|---|
-| Site | **no ar** no SHA `ab07036` (`main`, merge da #429 em 24/12); 0 erros de execução em 7 dias | Vercel, `version.json` |
+| Site | **no ar** no SHA `d94059b` (`main`, merge da #430 em 24/12); 0 erros de execução em 7 dias | Vercel, `version.json` |
 | Banco hospedado | **no ar** na 0230; **idêntico ao repositório até a 0230** (3.069 objetos iguais, 1 diferença textual aceita) | `comparar.mjs banco` com a impressão digital lida em 24/12 |
 | Migrations 0231, 0232, 0234–0242 | testado · pilha real · **pendente** de promoção | `verify_*`, job `pilha` |
 | Migration 0233 | **proibida** (substituída pela 0241) | lista branca do `PACOTE_OPERACIONAL_P2.md`; testes |
