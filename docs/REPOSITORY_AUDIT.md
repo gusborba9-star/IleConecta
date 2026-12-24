@@ -145,7 +145,7 @@ A tabela original desta seção descrevia apenas a inspeção estática, antes d
 
 1. Manter a correção do import Vite nesta branch isolada, sem merge.
 2. Em ambiente de execução funcional, registrar Node/npm, SHA exato e saída completa de `npm ci`, build, lint, TypeScript e auditoria de dependências.
-3. Corrigir o lockfile apenas após reproduzir a inconsistência e revisar o diff; escolher um gerenciador principal. Não apagar `bun.lock` sem revisão específica.
+3. Corrigir o lockfile apenas após reproduzir a inconsistência e revisar o diff; escolher um gerenciador principal. ~~Não apagar `bun.lock` sem revisão específica.~~ **Decidido em 23/12/2026: npm é o único gerenciador; `bun.lock` removido** (`SANEAMENTO_DEPENDENCIAS_2026-12-23.md`).
 4. Criar testes para cálculos monetários em centavos e máquina de estados apenas na execução financeira autorizada; não conectar provedor nesta etapa.
 5. Registrar evidência de navegação/refresh, responsividade, acessibilidade e console quando houver navegador de teste.
 6. Não declarar o produto operacional enquanto autenticação, autorização e persistência forem locais/simuladas.
@@ -255,7 +255,7 @@ Esta seção **substitui o estado anterior** das seções 10–11 quanto ao lock
 - Commit de sincronização do lockfile: [49eaf46](https://github.com/gusborba9-star/IleConecta/commit/49eaf46a07d2c8496d4361dd283aeea116aae167). Executado `npm install --package-lock-only --ignore-scripts --no-audit --no-fund` com Node `v20.20.2` e npm `10.8.2`; o diff regenerou o lockfile para refletir o manifesto.
 - Remediação não-breaking do lockfile: [78658f4](https://github.com/gusborba9-star/IleConecta/commit/78658f44e74ccb827ce56dcddba6b7a13839ad33), com `npm audit fix --package-lock-only --ignore-scripts --no-fund`, sem `--force`.
 - Dependências diretas removidas de `package.json` e do lockfile: `jspdf` (`^3.0.3`), `xlsx` (`^0.18.5`) e `zod` (`^3.23.8`). A inspeção dos arquivos TypeScript/TSX e configurações verificadas não encontrou imports/uso dessas bibliotecas. A remoção elimina o jsPDF crítico, o xlsx de alta gravidade sem correção publicada no relatório e o Zod que exigia major para a correção; reintroduzir qualquer uma exige caso de uso confirmado e nova triagem.
-- `bun.lock` foi preservado sem alterações. A estratégia de gerenciador único continua pendente de decisão formal.
+- `bun.lock` foi preservado sem alterações. **Atualização 23/12/2026:** estratégia formalizada (npm único) e `bun.lock` removido.
 - Os workflows temporários usados para sincronizar o lockfile e aplicar correções não-breaking foram removidos da branch após a execução; não fazem parte da entrega final.
 
 ### CI reproduzível após correção
@@ -295,7 +295,7 @@ Advisories relevantes no relatório:
 1. Aprovar ou rejeitar uma execução isolada para migrar Vite 5 → Vite 8, com atualização compatível de plugin/configuração e testes.
 2. Aprovar ou rejeitar uma execução isolada para React Router 6 → 7, com teste de todas as rotas e refresh direto.
 3. Definir abordagem para a cadeia Tailwind/PostCSS sem override inseguro.
-4. Formalizar a estratégia npm/Bun; até lá, `bun.lock` permanece intacto.
+4. ~~Formalizar a estratégia npm/Bun~~ — **feito em 23/12/2026** (npm único; `bun.lock` removido).
 
 ### Estado honesto após a remediação
 
