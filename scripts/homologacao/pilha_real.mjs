@@ -1,0 +1,182 @@
+// Homologação contra a PILHA REAL do Supabase (Postgres 17, GoTrue, PostgREST, Storage, pg_cron, Vault), local e descartável, com dados sintéticos.
+// Roda no CI (.github/workflows/validacao-integrada.yml), que tem Docker. NUNCA contra o hospedado: só aceita 127.0.0.1/localhost.
+// Fases (o estado passa por PILHA_DIR):
+//   montar     aplica as migrations uma a uma, como `postgres` (sem superusuário), na ordem, SEM a 0233 — o mesmo que a promoção manual faz
+//   semear     cria contas pelo Auth real, casas, pagamento, livro-razão, arquivos pela API de Storage e um segundo fator real
+//   conferir X login, RLS, MFA, arquivos e estrutura; "antes" grava a referência, "depois" compara com ela
+//   restaurar  (em pilha NOVA e vazia) decifra e restaura banco, arquivos e donos; mede o tempo
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+const raiz = new URL("../../", import.meta.url).pathname, DIR = process.env.PILHA_DIR ?? "/tmp/pilha"; mkdirSync(DIR, { recursive: true });
+const E = process.env, API = E.PILHA_API_URL ?? "", DB = E.PILHA_DB_URL ?? "", ANON = E.PILHA_ANON_KEY ?? "", SERVICO = E.PILHA_SERVICE_KEY ?? "";
+const local = (u) => /^(https?|postgres(ql)?):\/\/([^@/]*@)?(127\.0\.0\.1|localhost)[:/]/.test(u + "/");
+if (!local(API) || !local(DB)) { console.error("Recusado: só roda contra a pilha local."); process.exit(2); }
+let bad = 0, total = 0; const ok = (n, c, d = "") => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}${d !== "" && d !== undefined ? " — " + String(d).slice(0, 400) : ""}`); if (!c) bad++; return c; };
+const cmd = (c, a, input, env = E) => { const r = spawnSync(c, a, { input, encoding: "utf8", env, maxBuffer: 1 << 28 }); return { ok: r.status === 0, out: r.stdout ?? "", err: r.stderr ?? "" }; };
+const psql = (sql, ...a) => { const r = cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", ...a, "-d", DB], sql); if (!r.ok) throw new Error(r.err.slice(0, 800)); return r.out.trim(); };
+const jq = (sql) => JSON.parse(psql(`select coalesce(json_agg(x), '[]') from (${sql}) x`));
+const http = async (path, { method = "GET", token = ANON, body, headers = {}, raw } = {}) => {
+  const r = await fetch(API + path, { method, headers: { apikey: ANON, Authorization: `Bearer ${token}`, ...(raw ? {} : { "Content-Type": "application/json" }), ...headers }, body: raw ?? (body ? JSON.stringify(body) : undefined) });
+  const buf = Buffer.from(await r.arrayBuffer()); let json = null; try { json = JSON.parse(buf.toString()); } catch { /* binário */ }
+  return { status: r.status, json, buf };
+};
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+const ESTADO = join(DIR, "estado.json"), ler = () => JSON.parse(readFileSync(ESTADO, "utf8")), gravar = (o) => writeFileSync(ESTADO, JSON.stringify(o));
+const login = async (p) => (await http("/auth/v1/token?grant_type=password", { method: "POST", body: { email: p.email, password: p.senha } })).json?.access_token ?? null;
+/** TOTP (RFC 6238), como um aplicativo autenticador faria. */
+function totp(segredo, t = Date.now()) {
+  const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = ""; for (const c of segredo.replace(/=+$/, "")) bits += abc.indexOf(c).toString(2).padStart(5, "0");
+  const k = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2))), m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(Math.floor(t / 30000)));
+  const h = createHmac("sha1", k).update(m).digest(), o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, "0");
+}
+const elevar = async (token, fator, segredo) => {
+  const d = await http(`/auth/v1/factors/${fator}/challenge`, { method: "POST", token, body: {} });
+  const v = await http(`/auth/v1/factors/${fator}/verify`, { method: "POST", token, body: { challenge_id: d.json?.id, code: totp(segredo) } });
+  return v.json?.access_token ?? null;
+};
+const aal = (t) => JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString()).aal;
+const rpc = (nome, token, body = {}) => http(`/rest/v1/rpc/${nome}`, { method: "POST", token, body });
+
+async function montar() {
+  // As rotinas criadas pelas migrations antigas apontam para o endereço de produção: o agendador fica desligado ANTES de existirem.
+  const adm = DB.replace("//postgres:", "//supabase_admin:");
+  const off = cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", adm], "alter system set cron.launch_active_jobs = off;\nselect pg_reload_conf();");
+  if (!ok("agendador de rotinas desligado na pilha (nenhuma chamada sai para produção)", off.ok, off.err)) return;
+  const dir = join(raiz, "supabase/migrations"), arqs = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const lista = arqs.filter((f) => !f.startsWith("0233_"));
+  ok("a 0233 existe no repositório e fica FORA da lista aplicada", arqs.length === lista.length + 1);
+  psql("create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);");
+  const falhas = [];
+  for (const [i, f] of lista.entries()) {
+    const r = cmd("psql", ["-X", "-q", "-v", "ON_ERROR_STOP=1", "-1", "-f", join(dir, f), "-d", DB]);
+    if (!r.ok) falhas.push(`${f}: ${r.err.replace(/\s+/g, " ").slice(0, 260)}`);
+    else psql(`insert into supabase_migrations.schema_migrations(version, name) values ('${String(20260101000000 + i)}', '${f.replace(".sql", "")}');`);
+    if (falhas.length > 5) break;
+  }
+  ok(`${lista.length} migrations aplicadas uma a uma como postgres, sem superusuário`, falhas.length === 0, falhas.join("\n     "));
+  ok("health_cron() é a da 0241 mesmo sem a 0233", psql("select position('cron_edge_runs' in pg_get_functiondef('public.health_cron()'::regprocedure)) > 0") === "t");
+  ok("rotinas agendadas no pg_cron real", Number(psql("select count(*) from cron.job where active")) >= 38, psql("select count(*) from cron.job where active"));
+}
+
+async function semear() {
+  const pessoas = {}, senha = () => `Aa1!${randomBytes(9).toString("base64url")}`;
+  for (const [k, tipo, nome] of [["donaA", "casa", "Casa Alfa"], ["donaB", "casa", "Casa Beta"], ["cliente", "cliente", "Cliente Um"], ["admin", "cliente", "Administração"]]) {
+    const p = { email: `${k.toLowerCase()}@pilha.test`, senha: senha() };
+    const r = await http("/auth/v1/signup", { method: "POST", body: { email: p.email, password: p.senha, data: { account_type: tipo, display_name: nome, city: "Salvador", state: "BA", category: "Outro" } } });
+    p.id = r.json?.user?.id ?? r.json?.id; pessoas[k] = p; ok(`Auth real cria ${k}`, !!p.id, r.status === 200 ? "" : `${r.status} ${JSON.stringify(r.json)}`);
+  }
+  const casas = jq("select id, owner_id, slug from public.houses");
+  ok("o gatilho em auth.users criou perfil e casa", casas.length === 2 && Number(psql("select count(*) from public.profiles")) === 4);
+  const casaDe = (p) => casas.find((c) => c.owner_id === p.id)?.id; const A = casaDe(pessoas.donaA), B = casaDe(pessoas.donaB);
+  psql(`set session_replication_role = replica;
+    insert into public.admins(user_id, is_owner) values ('${pessoas.admin.id}', true) on conflict do nothing;
+    insert into public.service_orders(id, house_id, client_id, title, price_cents, status) values ('c0000000-0000-4000-8000-000000000001','${A}','${pessoas.cliente.id}','Consulta',10000,'confirmado');
+    insert into public.payments(id, order_id, provider, provider_ref, stripe_account_id, gross_cents, fee_cents, status, fee_rule_version, confirmed_at) values ('c0000000-0000-4000-8000-0000000000a1','c0000000-0000-4000-8000-000000000001','stripe','cs_pilha','acct_pilha',10000,400,'confirmado','v2-2026-10',now());
+    insert into public.ledger_entries(payment_id, house_id, entry_type, amount_cents, mode) select 'c0000000-0000-4000-8000-0000000000a1','${A}', t, v, 'test' from (values ('bruto',10000),('plataforma',400),('casa',9600)) x(t,v);`);
+  // arquivos pela API real de Storage, com o token de quem envia
+  const tA = await login(pessoas.donaA), tB = await login(pessoas.donaB), arquivos = [];
+  const enviar = async (b, nome, corpo, tipo, token) => { const r = await http(`/storage/v1/object/${b}/${nome}`, { method: "POST", token, raw: corpo, headers: { "Content-Type": tipo } }); if (r.status === 200) arquivos.push({ b, nome, sha: sha(corpo), tipo }); return r; };
+  let r = await enviar("avatars", `${pessoas.donaA.id}/foto.png`, randomBytes(40_000), "image/png", tA); ok("dona envia a própria foto", r.status === 200, `${r.status} ${JSON.stringify(r.json)}`);
+  r = await enviar("covers", `${pessoas.donaB.id}/capa.webp`, randomBytes(90_000), "image/webp", tB); ok("outra dona envia a própria capa", r.status === 200, `${r.status} ${JSON.stringify(r.json)}`);
+  r = await enviar("avatars", `${pessoas.donaA.id}/invasao.png`, randomBytes(100), "image/png", tB); ok("ninguém grava na pasta de outra pessoa (política real do Storage)", r.status >= 400, r.status);
+  r = await enviar("chat-files", "privado/laudo.pdf", randomBytes(60_000), "application/pdf", SERVICO); ok("arquivo privado gravado pelo serviço", r.status === 200, `${r.status} ${JSON.stringify(r.json)}`);
+  // segundo fator real
+  const tAdm = await login(pessoas.admin);
+  const f = await http("/auth/v1/factors", { method: "POST", token: tAdm, body: { factor_type: "totp", friendly_name: "app" } });
+  const fator = { id: f.json?.id, segredo: f.json?.totp?.secret };
+  if (ok("Auth real cadastra o segundo fator (TOTP)", !!fator.segredo, `${f.status} ${JSON.stringify(f.json)?.slice(0, 200)}`)) {
+    const n = await rpc("admin_set_mfa_enforcement", tAdm, { p_on: true }); ok("sem segundo fator (aal1) não dá para ligar a exigência", n.status >= 400 && /mfa_required/.test(JSON.stringify(n.json)), `${n.status} ${JSON.stringify(n.json)}`);
+    const t2 = await elevar(tAdm, fator.id, fator.segredo); ok("código do autenticador eleva a sessão para aal2", !!t2 && aal(t2) === "aal2");
+    const s = t2 ? await rpc("admin_set_mfa_enforcement", t2, { p_on: true }) : { status: 0 }; ok("em aal2 o dono liga a exigência", s.status === 200 && s.json === true, `${s.status} ${JSON.stringify(s.json)}`);
+  }
+  gravar({ pessoas, A, B, arquivos, fator });
+}
+
+/** Retrato do que precisa voltar igual. */
+function retrato() {
+  const fp = readFileSync(join(raiz, "supabase/verify/fingerprint.sql"), "utf8").trim().replace(/;\s*$/, "");
+  const estrutura = Object.fromEntries(jq(fp).map((r) => [`${r.kind}|${r.name}`, r.h]));
+  const tabelas = Object.fromEntries(jq("select relname t from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' order by 1").map(({ t }) => [t, psql(`select count(*)||':'||md5(coalesce(string_agg(x::text, '|' order by x::text), '')) from public."${t}" x`)]));
+  return { estrutura, tabelas,
+    servico: psql("select md5(string_agg(table_name||privilege_type, '|' order by table_name, privilege_type)) from information_schema.role_table_grants where table_schema='public' and grantee='service_role'"),
+    gatilhosAuth: psql("select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid='auth.users'::regclass and not tgisinternal"),
+    politicasStorage: psql("select count(*)||':'||md5(string_agg(policyname||tablename||cmd||roles::text||coalesce(qual,'')||coalesce(with_check,''), '|' order by policyname)) from pg_policies where schemaname='storage'"),
+    realtime: psql("select string_agg(tablename, ',' order by tablename) from pg_publication_tables where pubname='supabase_realtime' and schemaname='public'"),
+    rotinas: psql("select count(*)||':'||md5(string_agg(jobname||schedule||command, '|' order by jobname)) from cron.job"),
+    buckets: psql("select md5(string_agg(id||public::text||coalesce(file_size_limit::text,'')||coalesce(allowed_mime_types::text,''), '|' order by id)) from storage.buckets"),
+    objetos: psql("select string_agg(bucket_id||'/'||name||'='||coalesce(owner_id,'')||':'||(metadata->>'size')||':'||(metadata->>'mimetype')||':'||created_at::text, '|' order by bucket_id, name) from storage.objects"),
+    historico: psql("select count(*)||':'||max(name) from supabase_migrations.schema_migrations"),
+    padraoPrivilegios: psql("select md5(string_agg(pg_get_userbyid(d.defaclrole)||d.defaclobjtype::text||a.grantee::regrole::text||a.privilege_type, '|' order by pg_get_userbyid(d.defaclrole), d.defaclobjtype::text, a.grantee::regrole::text, a.privilege_type)) from pg_default_acl d join pg_namespace n on n.oid=d.defaclnamespace, aclexplode(d.defaclacl) a where n.nspname='public' and a.grantee <> 0"),
+  };
+}
+
+async function conferir(quando) {
+  const { pessoas: P, A, B, arquivos, fator } = ler();
+  const tA = await login(P.donaA), tB = await login(P.donaB), tC = await login(P.cliente), tAdm = await login(P.admin);
+  ok("as quatro contas entram com a MESMA senha", !!(tA && tB && tC && tAdm));
+  const errada = await login({ ...P.cliente, senha: "senha-errada-123" }); ok("senha errada não entra", errada === null);
+  // isolamento (JWT real + PostgREST real)
+  const pg = async (t) => (await http("/rest/v1/payments?select=id", { token: t })).json;
+  ok("visitante não lê pagamentos", ((r) => r.status >= 400 || r.json?.length === 0)(await http("/rest/v1/payments?select=id")));
+  ok("cliente lê só o próprio pagamento; outra casa não lê", (await pg(tC))?.length === 1 && (await pg(tB))?.length === 0, JSON.stringify([await pg(tC), await pg(tB)]));
+  const livro = async (t) => { const r = await http("/rest/v1/ledger_entries?select=id", { token: t }); return r.status === 200 ? r.json.length : -r.status; };
+  ok("a casa vê o próprio livro-razão; a outra casa e o cliente não", (await livro(tA)) === 3 && (await livro(tB)) <= 0 && (await livro(tC)) <= 0, JSON.stringify([await livro(tA), await livro(tB), await livro(tC)]));
+  const alt = await http(`/rest/v1/houses?id=eq.${A}`, { method: "PATCH", token: tB, body: { description: "invadida" }, headers: { Prefer: "return=representation" } });
+  ok("uma casa não altera a outra", alt.status >= 400 || alt.json?.length === 0, alt.status);
+  const plano = await http(`/rest/v1/houses?id=eq.${A}`, { method: "PATCH", token: tA, body: { plan: "maximo" }, headers: { Prefer: "return=representation" } });
+  ok("a dona não dá a si mesma um plano pago", psql(`select plan from public.houses where id='${A}'`) !== "maximo", plano.status);
+  const ins = await http("/rest/v1/ledger_entries", { method: "POST", token: tA, body: { payment_id: "c0000000-0000-4000-8000-0000000000a1", house_id: A, entry_type: "casa", amount_cents: 1 } });
+  ok("ninguém lança no livro-razão pela API", ins.status >= 400, ins.status);
+  const upd = await http("/rest/v1/ledger_entries?entry_type=eq.casa", { method: "PATCH", token: SERVICO, body: { amount_cents: 1 } });
+  ok("nem a chave de serviço altera o livro-razão", upd.status >= 400, upd.status);
+  // MFA
+  ok("administração em aal1 é recusada com a exigência ligada", (await rpc("is_admin", tAdm)).json !== true);
+  const t2 = await elevar(tAdm, fator.id, fator.segredo); ok("o MESMO aplicativo autenticador continua valendo e libera a administração", !!t2 && aal(t2) === "aal2" && (await rpc("admin_can", t2, { p_module: "dono" })).json === true);
+  // arquivos
+  const baixa = async (a, t) => http(a.b === "chat-files" ? `/storage/v1/object/authenticated/${a.b}/${a.nome}` : `/storage/v1/object/public/${a.b}/${a.nome}`, { token: t });
+  let iguais = 0; for (const a of arquivos) { const r = await baixa(a, SERVICO); if (r.status === 200 && sha(r.buf) === a.sha) iguais++; }
+  ok("todos os arquivos abrem e têm os mesmos bytes", iguais === arquivos.length && arquivos.length === 3, `${iguais}/${arquivos.length}`);
+  ok("arquivo privado não abre para outra pessoa nem para visitante", (await baixa(arquivos.find((a) => a.b === "chat-files"), tC)).status >= 400 && (await baixa(arquivos.find((a) => a.b === "chat-files"), ANON)).status >= 400);
+  const apaga = await http(`/storage/v1/object/avatars/${P.donaA.id}/foto.png`, { method: "DELETE", token: tB });
+  ok("ninguém apaga o arquivo de outra pessoa", apaga.status >= 400 || (await baixa(arquivos[0], ANON)).status === 200, apaga.status);
+  const r = retrato(), ref = join(DIR, "antes.json");
+  if (quando === "antes") { writeFileSync(ref, JSON.stringify(r)); ok("referência gravada", Object.keys(r.estrutura).length > 3000 && !!r.gatilhosAuth && !!r.objetos, `${Object.keys(r.estrutura).length} objetos; ${r.gatilhosAuth}`); return; }
+  const a = JSON.parse(readFileSync(ref, "utf8"));
+  // CHECKs: o dump reescreve parênteses de AND aninhado (mesma lógica): comparadas em `restricoes` sem parênteses pelo ensaio local
+  const dif = Object.keys({ ...a.estrutura, ...r.estrutura }).filter((k) => a.estrutura[k] !== r.estrutura[k]), semCheck = dif.filter((k) => !k.startsWith("restricao|"));
+  ok("estrutura, permissões e políticas idênticas (tabelas, funções, RLS, gatilhos, índices, grants de anon/authenticated)", semCheck.length === 0, semCheck.slice(0, 12).join(", "));
+  ok("mesmas restrições (nome a nome)", !dif.some((k) => k.startsWith("restricao|") && (!(k in a.estrutura) || !(k in r.estrutura))), dif.filter((k) => k.startsWith("restricao|")).slice(0, 8).join(", "));
+  const dt = Object.keys(a.tabelas).filter((k) => a.tabelas[k] !== r.tabelas[k]); ok("conteúdo idêntico em todas as tabelas (contagem e resumo por linha)", dt.length === 0, dt.map((k) => `${k} ${a.tabelas[k]}→${r.tabelas[k]}`).join("; "));
+  for (const [k, n] of [["servico", "permissões da chave de serviço"], ["gatilhosAuth", "gatilhos em auth.users"], ["politicasStorage", "políticas do Storage"], ["realtime", "publicação do Realtime"], ["rotinas", "rotinas do pg_cron (agenda e comando)"], ["buckets", "regras dos buckets"], ["objetos", "dono, tipo, tamanho e data dos arquivos"], ["historico", "histórico de migrations"], ["padraoPrivilegios", "privilégios padrão do projeto devolvidos"]])
+    ok(`${n}: igual`, a[k] === r[k], a[k] === r[k] ? "" : `${a[k]} → ${r[k]}`);
+  ok("rotinas voltam DESLIGADAS (ligar é decisão de quem restaura)", psql("select count(*) from cron.job where active") === "0");
+  const novo = await http("/auth/v1/signup", { method: "POST", body: { email: "nova@pilha.test", password: "Aa1!nova-conta-x", data: { account_type: "casa", display_name: "Casa Nova" } } });
+  ok("conta NOVA depois da restauração ganha perfil e casa (gatilhos de auth.users vivos)", psql(`select count(*) from public.houses where owner_id='${novo.json?.user?.id ?? novo.json?.id}'`) === "1");
+  const imut = cmd("psql", ["-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", DB], "delete from public.ledger_entries;"); ok("livro-razão restaurado continua imutável", !imut.ok && /imutável/.test(imut.err));
+}
+
+async function restaurar() {
+  const t0 = Date.now(), env = { ...E, RESTAURAR_DB_URL: DB, RESTAURAR_S3_ENDPOINT: E.PILHA_S3_URL, RESTAURAR_S3_ACCESS_KEY_ID: E.PILHA_S3_KEY, RESTAURAR_S3_SECRET_ACCESS_KEY: E.PILHA_S3_SECRET, RESTAURAR_S3_REGION: E.PILHA_S3_REGION };
+  const adm = DB.replace("//postgres:", "//supabase_admin:"); cmd("psql", ["-X", "-q", "-d", adm], "alter system set cron.launch_active_jobs = off;\nselect pg_reload_conf();");
+  ok("o projeto novo está vazio", psql("select count(*) from auth.users") === "0" && psql("select count(*) from pg_tables where schemaname='public'") === "0");
+  const R = join(DIR, "baixado"); mkdirSync(R, { recursive: true });
+  for (const [p, s] of [["db", "db.dump"], ["complementos", "comp.sql"], ["manifest", "manifest.json"]]) {
+    const l = JSON.parse(cmd("rclone", ["lsjson", "-R", "--files-only", `${E.BACKUP_RCLONE_REMOTE}/${p}`]).out || "[]").map((x) => x.Path).sort(); const f = l.at(-1), cif = join(R, `${s}.age`);
+    const c = cmd("rclone", ["copyto", `${E.BACKUP_RCLONE_REMOTE}/${p}/${f}`, p === "manifest" ? join(R, s) : cif]);
+    const d = p === "manifest" ? c : cmd("age", ["-d", "-i", E.PILHA_AGE_KEY, "-o", join(R, s), cif]); ok(`${s} baixado do destino externo${p === "manifest" ? "" : " e decifrado com a chave privada"}`, c.ok && d.ok, d.err || c.err);
+  }
+  const man = JSON.parse(readFileSync(join(R, "manifest.json"), "utf8")); ok("hash do dump e dos complementos confere com o manifesto", sha(readFileSync(join(R, "db.dump"))) === man.dump_sha256 && sha(readFileSync(join(R, "comp.sql"))) === man.complementos_sha256);
+  const rp = (fase) => cmd("node", [join(raiz, "scripts/backup/restaurar_projeto.mjs"), join(R, "db.dump"), join(R, "comp.sql"), fase], undefined, env);
+  const b = rp("banco"); if (!ok("banco restaurado como postgres, sem superusuário", b.ok, b.ok ? b.out.trim() : b.out + b.err)) return;
+  const s = cmd("node", [join(raiz, "scripts/backup/storage_bytes.mjs"), "restaurar"], undefined, env); ok("arquivos reenviados pela API S3 do projeto restaurado", s.ok, (s.out + s.err).trim());
+  const o = rp("donos"); ok("donos, tipos e datas dos arquivos devolvidos", o.ok, (o.out + o.err).trim());
+  const de_novo = rp("banco"); ok("restaurar por cima de um banco com dados é recusado", !de_novo.ok && /só se restaura em projeto novo e vazio/.test(de_novo.out));
+  console.log(`TEMPO_DE_RESTAURACAO_SEGUNDOS=${((Date.now() - t0) / 1000).toFixed(1)} (dados sintéticos: não vale como RTO de produção)`);
+}
+
+const [, , fase, arg] = process.argv;
+try { await ({ montar, semear, conferir: () => conferir(arg), restaurar }[fase])(); } catch (e) { ok(`fase ${fase} sem erro inesperado`, false, e.stack); }
+console.log(`\n${total - bad}/${total} verificações passaram (${fase}${arg ? " " + arg : ""}, pilha REAL local do Supabase)`); process.exit(bad ? 1 : 0);

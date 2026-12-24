@@ -7,8 +7,11 @@ const cpfOf = (b9) => { const d = b9.split("").map(Number); const dv = (a) => { 
 let bad = 0, total = 0; const ok = (n, c, d = "") => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}${d ? " — " + String(d).slice(0, 300) : ""}`); if (!c) bad++; };
 const PERMS = [["0088_cobranca_motor.sql", "-- ============ 13) permissões ============"], ["0089_cobranca_tentativas_e_card.sql", "-- ============ 7) permissões ============"], ["0091_creditos_de_ia.sql", "-- ============ 7) permissões ============"], ["0094_cobranca_automatica_cartao.sql", "-- ============ 7) permissões ============"], ["0095_reembolso_creditos_7_dias.sql", "-- ============ 7) permissões ============"], ["0098_reembolso_plano_7_dias.sql", "-- ============ 7) permissões ============"], ["0099_reativacao_por_pagamento.sql", "-- ============ 5) permissões ============"], ["0100_reajuste_tabela_comercial.sql", "-- ============ 7) permissões ============"], ["0101_cancelamento_e_tela_unica.sql", "-- ============ 9) permissões ============"], ["0103_cancelar_com_divida_e_aceite_cartoes.sql", "-- ============ 5) permissões ============"]];
 const name = "vflimp";
-const { c: su, failed } = await freshDb(name, { with64: true, max: 128 });
-ok("migrations 0001–0127 aplicadas sem erro", failed.length === 0, failed.join(" | "));
+// Esquema em que a rotina vai rodar: o completo do repositório (padrão); MAX_MIGRATION=230 confere o do hospedado de hoje.
+const MAX = Number(process.env.MAX_MIGRATION ?? 9999);
+const { c: su, failed } = await freshDb(name, { with64: true, max: MAX });
+const NOVO = (await su.query("select to_regclass('public.payment_disputes') is not null n")).rows[0].n;
+ok(`migrations até ${MAX === 9999 ? "a última" : MAX} aplicadas sem erro`, failed.length === 0, failed.join(" | "));
 await su.query(`alter role service_role bypassrls; grant usage on schema public, auth to anon, authenticated, service_role;
   grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
   grant execute on all functions in schema public to anon, authenticated, service_role;`);
@@ -90,6 +93,11 @@ for (const X of [A, B]) {
   const pid = (await sv("insert into payments(order_id,provider,gross_cents,status,fee_rule_version,fee_cents,confirmed_at,payment_method) values ($1,'stripe',10000,'confirmado','v2-2026-10',1000,now(),'pix') returning id", [ord])).rows[0].id;
   await sv("insert into ledger_entries(payment_id,house_id,entry_type,amount_cents) values ($1,$2,'bruto',9000)", [pid, X.H]);
   const rr = (await sv("insert into refund_requests(payment_id,order_id,house_id,client_id,kind,amount_cents,status,decided_at) values ($1,$2,$3,$4,'antes_do_inicio',10000,'aprovado',now()) returning id", [pid, ord, X.H, CL])).rows[0].id;
+  if (NOVO) {
+    const d = await sv("select payment_dispute_upsert('test',$1,'ch_limp',$2,'acct_1','needs_response','fraudulent',10000,'brl',null,now(),'{}')", [`dp_limp${X.O.slice(-6)}`, pid]);
+    const g = await sv("select ledger_divergence_record('payments','test',$1,'teste',1,null,'{}')", [`re_limp${X.O.slice(-6)}`]);
+    ok("(preparo) contestação e divergência de teste criadas", !d.err && !g.err, d.err ?? g.err);
+  }
   await sv("insert into house_debits(house_id,refund_id,amount_cents) values ($1,$2,500)", [X.H, rr]);
   await sv("insert into payouts(house_id,amount_cents,eligible_at,order_id) values ($1,9000,now(),$2)", [X.H, ord]);
   await sv("insert into platform_auto_attempts(charge_id,attempt,outcome) values ($1,1,'recusada')", [planCh]).then((x) => x.err && console.log("AUTO ERR", x.err));
@@ -125,6 +133,18 @@ await force("delete from platform_billing_notices where charge_id=$1", [real]);
 await force("delete from platform_billing_events where charge_id=$1", [real]);
 await force("delete from platform_charges where id=$1", [real]);
 const base = await snap(T), keepBase = await snap(KEEP);
+
+// ---------- 2b) modo REAL no livro ou nas contestações: aborta mesmo com data anterior ao corte
+if (NOVO) {
+  const cedo = new Date(Date.now() + 60e3).toISOString();
+  await force("update ledger_entries set mode='live' where id=(select id from ledger_entries limit 1)");
+  let x = await run(cedo, true); ok("lançamento de modo real no livro aborta a limpeza", /ABORTADO: há 1 lançamento/.test(x.err ?? ""), x.err);
+  await force("update ledger_entries set mode='desconhecido' where mode='live'");
+  await force("update payment_disputes set mode='live' where id=(select id from payment_disputes limit 1)");
+  x = await run(cedo, true); ok("contestação de modo real aborta a limpeza", /ABORTADO: há 1 contestação/.test(x.err ?? ""), x.err);
+  await force("update payment_disputes set mode='test' where mode='live'");
+  ok("nada foi apagado nas tentativas abortadas", JSON.stringify(await snap(T)) === JSON.stringify(base) && await trgOff() === 0);
+}
 
 // ---------- 3) corte no futuro ao executar
 r = await run(new Date(Date.now() + 5 * 3600e3).toISOString(), true);
@@ -182,6 +202,7 @@ ok("e nada foi apagado, nem as travas ficaram desligadas", JSON.stringify(await 
 r = await run(new Date(Date.now() + 60e3).toISOString(), true);
 ok("o script correto limpa esse caso também (inclui o débito da casa)", !r.err && (await snap(T)).house_debits === 0 && (await snap(T)).payments === 0, r.err);
 
+if (NOVO) ok("contestações e divergências de teste também saíram", (await cnt("select count(*)::int n from payment_disputes")) === 0 && (await cnt("select count(*)::int n from ledger_divergencias")) === 0);
 console.log(`\n${total - bad}/${total} ok`);
 await su.end?.();
 process.exit(bad ? 1 : 0);

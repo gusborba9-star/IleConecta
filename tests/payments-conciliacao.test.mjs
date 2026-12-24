@@ -119,7 +119,7 @@ test("modo: pagamento aprovado e falho — aviso incompatível, ausente ou sess�
 
 // ---------- reembolsos ----------
 test("estorno total com comissão devolvida: fecha o pagamento, sem divergência", async () => {
-  const w = world({ charge: { amountRefunded: 10000, fee: { id: "fee_1", amount: 1500, amountRefunded: 1500, livemode: false } }, refunds: [RF("re_p0001", 10000)], feeRefunds: [FE("fre_0001", 1500)] });
+  const w = world({ charge: { amountRefunded: 10000, fee: { id: "fee_1", amount: 1500, amountRefunded: 1500, livemode: false } }, refunds: [RF("re_p0001", 10000)], feeRefunds: [FE("fr_0001", 1500)] });
   const r = await w.hook(CHG()); assert.equal(r.status, 200); assert.deepEqual(w.complete, ["rr1"]); assert.equal(w.div.length, 0);
 });
 test("estorno total feito no painel SEM devolver a comissão: fecha e registra a comissão retida, sem lançar nada a mais", async () => {
@@ -128,9 +128,9 @@ test("estorno total feito no painel SEM devolver a comissão: fecha e registra a
   const d = w.div.find((x) => x.kind === "comissao_nao_devolvida"); assert.ok(d); assert.equal(d.expected, 1500); assert.equal(w.ledger.size, 0);
 });
 test("estorno parcial CONCLUÍDO é lançado (estorno + comissão devolvida juntos); não fecha o pagamento", async () => {
-  const w = world({ charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } }, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fre_0001", 600)] });
+  const w = world({ charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } }, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fr_0001", 600)] });
   assert.equal((await w.hook(CHG())).status, 200);
-  assert.equal(w.complete.length + w.cancel.length, 0); assert.equal(w.ledger.size, 2); assert.equal(w.ledger.get("test|re_p0001").amount, 4000); assert.equal(w.ledger.get("test|fre_0001").amount, 600);
+  assert.equal(w.complete.length + w.cancel.length, 0); assert.equal(w.ledger.size, 2); assert.equal(w.ledger.get("test|re_p0001").amount, 4000); assert.equal(w.ledger.get("test|fr_0001").amount, 600);
   assert.equal(w.div.length, 0, "valores reais conferem: nenhuma divergência");
 });
 test("parcial sem devolução da comissão: lança o que é da casa só quando o saldo da casa comporta; senão divergência", async () => {
@@ -147,19 +147,19 @@ test("parcial pendente, falho ou cancelado NÃO vira lançamento (só o 'succeed
   }
 });
 test("repetição, fora de ordem e duas parciais: cada objeto do Stripe é lançado uma única vez", async () => {
-  const w = world({ charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } }, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fre_0001", 600)] });
+  const w = world({ charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } }, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fr_0001", 600)] });
   await w.hook(CHG()); await w.hook(CHG()); await w.hook(RFE()); await w.hook(RFE());
   assert.equal(w.ledger.size, 2);
   // segunda parcial chega antes do aviso da primeira ser reprocessado
-  w.state.charge.amountRefunded = 6000; w.state.charge.fee.amountRefunded = 900; w.state.refunds = [RF("re_p0002", 2000), RF("re_p0001", 4000)]; w.state.feeRefunds = [FE("fre_0002", 300), FE("fre_0001", 600)];
+  w.state.charge.amountRefunded = 6000; w.state.charge.fee.amountRefunded = 900; w.state.refunds = [RF("re_p0002", 2000), RF("re_p0001", 4000)]; w.state.feeRefunds = [FE("fr_0002", 300), FE("fr_0001", 600)];
   await w.hook(RFE("re_p0002")); await w.hook(CHG()); await w.hook(RFE("re_p0001"));
   assert.equal(w.ledger.size, 4); assert.equal([...w.ledger.values()].filter((x) => x.t === "refund").reduce((a, x) => a + x.amount, 0), 6000);
   assert.equal(w.div.filter((d) => d.kind.startsWith("livro_")).length, 0);
 });
 test("parcial concluída depois total: o fechamento é chamado uma vez e o parcial não é lançado de novo", async () => {
-  const w = world({ charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } }, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fre_0001", 600)] });
+  const w = world({ charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } }, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fr_0001", 600)] });
   await w.hook(CHG()); assert.equal(w.ledger.size, 2);
-  w.state.charge.amountRefunded = 10000; w.state.charge.fee.amountRefunded = 1500; w.state.refunds = [RF("re_p0001", 4000), RF("re_p0002", 6000)]; w.state.feeRefunds = [FE("fre_0001", 600), FE("fre_0002", 900)];
+  w.state.charge.amountRefunded = 10000; w.state.charge.fee.amountRefunded = 1500; w.state.refunds = [RF("re_p0001", 4000), RF("re_p0002", 6000)]; w.state.feeRefunds = [FE("fr_0001", 600), FE("fr_0002", 900)];
   await w.hook(CHG()); await w.hook(CHG());
   assert.deepEqual(w.complete, ["rr1"], "fecha uma única vez"); assert.equal(w.ledger.size, 2, "o restante é lançado pelo fechamento, não aqui");
 });
@@ -176,13 +176,13 @@ test("conta de origem diferente da registrada: rejeitado, sem lançamento", asyn
   const e = CHG(); e.account = "acct_OUTRA"; const r = await w.hook(e); assert.equal(r.body.rejected, true); assert.ok(noChange(w));
 });
 test("falha de leitura no Stripe: 500 (reenvio) e a repetição conclui sem duplicar", async () => {
-  const w = world({ charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } }, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fre_0001", 600)] });
+  const w = world({ charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } }, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fr_0001", 600)] });
   const orig = w.adapter.refundsOfCharge; w.adapter.refundsOfCharge = async () => { throw new Error("rede"); };
   const e = CHG(); assert.equal((await w.hook(e)).status, 500); assert.equal(w.ledger.size, 0);
   w.adapter.refundsOfCharge = orig; w.events.delete(e.id); assert.equal((await w.hook(e)).status, 200); assert.equal(w.ledger.size, 2);
 });
 test("concorrência: 10 entregas simultâneas do mesmo estorno lançam uma única vez", async () => {
-  const w = world({ charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } }, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fre_0001", 600)] });
+  const w = world({ charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } }, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fr_0001", 600)] });
   await Promise.all(Array.from({ length: 10 }, () => reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent })));
   assert.equal(w.ledger.size, 2);
 });
@@ -219,7 +219,7 @@ test("contestação: falha de leitura reenvia (500)", async () => {
 
 // ---------- conciliação diária independente de aviso ----------
 test("conciliação diária: lê refunds e disputas por conta, lança o que faltou sem aviso e é idempotente", async () => {
-  const w = world({ charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } }, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fre_0001", 600)], dispute: DP({ balance_transactions: [{ id: "txn_d0001", net: -11500, reporting_category: "dispute" }] }) });
+  const w = world({ charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } }, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fr_0001", 600)], dispute: DP({ balance_transactions: [{ id: "txn_d0001", net: -11500, reporting_category: "dispute" }] }) });
   const o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent });
   assert.equal(o.accounts, 2); assert.equal(o.refunds_charges, 1); assert.equal(o.disputes, 1); assert.equal(o.errors.length, 0); assert.equal(w.ledger.size, 2); assert.equal(w.movements.size, 1); assert.equal(o.skipped, 0);
   await reconcileRecent({ registry: w.registry, store: w.store, log: silent }); assert.equal(w.ledger.size, 2); assert.equal(w.movements.size, 1);
@@ -255,7 +255,7 @@ test("cancelamento: pendente/falho no Stripe não lança o estorno; contagem de 
 test("adaptador: modo pela chave, leitura da comissão/reembolsos na conta da casa e devoluções de comissão na plataforma; cobrança direta preservada", async () => {
   const reqs = []; const q = [
     { id: "ch_1", amount: 10000, amount_refunded: 4000, payment_intent: "pi_1", livemode: false, application_fee: { id: "fee_1", amount: 1500, amount_refunded: 600, livemode: false } },
-    { data: [{ id: "re_1" }], has_more: false }, { id: "fee_1", livemode: false }, { data: [{ id: "fre_1", amount: 600 }], has_more: false },
+    { data: [{ id: "re_1" }], has_more: false }, { id: "fee_1", livemode: false }, { data: [{ id: "fr_1", amount: 600 }], has_more: false },
     { id: "cs_1", payment_intent: "pi_1" }, { data: [] }, { id: "re_9", status: "pending" },
   ];
   const fetchImpl = async (u, o) => { reqs.push({ u, o }); return { ok: true, status: 200, json: async () => q.shift() }; };
@@ -264,7 +264,7 @@ test("adaptador: modo pela chave, leitura da comissão/reembolsos na conta da ca
   assert.deepEqual(c.fee, { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false }); assert.equal(c.amountRefunded, 4000);
   assert.equal(reqs[0].o.headers["Stripe-Account"], "acct_1", "leitura na conta conectada (cobrança direta)");
   const rl = await a.refundsOfCharge({ chargeId: "ch_1", account: "acct_1" }); assert.equal(rl.items.length, 1); assert.equal(reqs[1].o.headers["Stripe-Account"], "acct_1");
-  const fr = await a.feeRefunds({ feeId: "fee_1" }); assert.equal(fr.livemode, false); assert.equal(fr.items[0].id, "fre_1"); assert.equal(reqs[2].o.headers["Stripe-Account"], undefined, "comissão é objeto da plataforma");
+  const fr = await a.feeRefunds({ feeId: "fee_1" }); assert.equal(fr.livemode, false); assert.equal(fr.items[0].id, "fr_1"); assert.equal(reqs[2].o.headers["Stripe-Account"], undefined, "comissão é objeto da plataforma");
   const r = await a.refund({ ref: "cs_1", account: "acct_1", idempotencyKey: "k" });
   assert.equal(r.status, "pending"); assert.match(reqs[6].o.body, /refund_application_fee=true/, "estorno do Connect devolve a comissão junto");
   assert.equal(createStripeAdapter({ secret: "nope", webhookSecret: "w", log: silent }).mode, null);
@@ -273,9 +273,9 @@ test("adaptador: modo pela chave, leitura da comissão/reembolsos na conta da ca
 // ---------- prova de movimentação: balance_transaction real em cada estorno e devolução de comissão ----------
 const PART = { charge: { amountRefunded: 4000, fee: { id: "fee_1", amount: 1500, amountRefunded: 600, livemode: false } } };
 for (const [nome, ref, fee] of [
-  ["estorno sem balance_transaction", RF("re_p0001", 4000, { balance_transaction: null }), FE("fre_0001", 600)],
-  ["estorno com balance_transaction que não é txn_", RF("re_p0001", 4000, { balance_transaction: "re_p0001" }), FE("fre_0001", 600)],
-  ["devolução de comissão sem balance_transaction", RF("re_p0001", 4000), { id: "fre_0001", amount: 600, balance_transaction: null }],
+  ["estorno sem balance_transaction", RF("re_p0001", 4000, { balance_transaction: null }), FE("fr_0001", 600)],
+  ["estorno com balance_transaction que não é txn_", RF("re_p0001", 4000, { balance_transaction: "re_p0001" }), FE("fr_0001", 600)],
+  ["devolução de comissão sem balance_transaction", RF("re_p0001", 4000), { id: "fr_0001", amount: 600, balance_transaction: null }],
 ]) {
   test(`prova: ${nome} — nada é lançado, vira divergência e aguarda`, async () => {
     const w = world({ ...PART, refunds: [ref], feeRefunds: [fee] });
@@ -285,35 +285,35 @@ for (const [nome, ref, fee] of [
   });
 }
 test("prova: estorno TOTAL sem balance_transaction não fecha o pagamento; com a transação, fecha", async () => {
-  const w = world({ charge: { amountRefunded: 10000, fee: { id: "fee_1", amount: 1500, amountRefunded: 1500, livemode: false } }, refunds: [RF("re_p0001", 10000, { balance_transaction: null })], feeRefunds: [FE("fre_0001", 1500)] });
+  const w = world({ charge: { amountRefunded: 10000, fee: { id: "fee_1", amount: 1500, amountRefunded: 1500, livemode: false } }, refunds: [RF("re_p0001", 10000, { balance_transaction: null })], feeRefunds: [FE("fr_0001", 1500)] });
   let r = await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent });
   assert.equal(r.outcome, "aguarda_balance_transaction"); assert.equal(w.complete.length, 0); assert.equal(w.pay.status, "confirmado");
   w.state.refunds = [RF("re_p0001", 10000)]; r = await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent });
   assert.equal(r.outcome, "total"); assert.equal(w.complete.length, 1);
 });
 test("prova: aguardando a transação, a repetição seguinte lança uma única vez (balance_transaction expandida também vale)", async () => {
-  const w = world({ ...PART, refunds: [RF("re_p0001", 4000, { balance_transaction: null })], feeRefunds: [FE("fre_0001", 600)] });
+  const w = world({ ...PART, refunds: [RF("re_p0001", 4000, { balance_transaction: null })], feeRefunds: [FE("fr_0001", 600)] });
   await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent }); assert.equal(w.ledger.size, 0);
   w.state.refunds = [RF("re_p0001", 4000, { balance_transaction: { id: "txn_re_p0001", net: -4000 } })];
   assert.equal((await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent })).outcome, "registrado"); assert.equal(w.ledger.size, 2);
   await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent }); assert.equal(w.ledger.size, 2);
 });
 test("prova: o banco também recusa (defesa em profundidade) e o núcleo registra divergência", async () => {
-  const w = world({ ...PART, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fre_0001", 600)] }); w.store.recordRefunds = async () => "sem_balance_transaction";
+  const w = world({ ...PART, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fr_0001", 600)] }); w.store.recordRefunds = async () => "sem_balance_transaction";
   assert.equal((await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent })).outcome, "sem_balance_transaction");
   assert.ok(w.div.some((d) => d.kind === "sem_balance_transaction"));
 });
 
 // ---------- completude da leitura: resultado parcial nunca é declarado conciliado ----------
 test("paginação: lista de estornos incompleta → parcial, sem lançar nem fechar; completa → concilia", async () => {
-  const w = world({ ...PART, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fre_0001", 600)] });
+  const w = world({ ...PART, refunds: [RF("re_p0001", 4000)], feeRefunds: [FE("fr_0001", 600)] });
   const ok = w.adapter.refundsOfCharge; w.adapter.refundsOfCharge = async () => ({ items: w.state.refunds, complete: false });
   const r = await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent });
   assert.equal(r.outcome, "parcial"); assert.equal(w.ledger.size, 0); assert.ok(w.div.some((d) => d.kind === "conciliacao_parcial"));
   w.adapter.refundsOfCharge = ok; assert.equal((await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent })).outcome, "registrado");
 });
 test("paginação: devoluções de comissão incompletas → parcial (nem total fecha)", async () => {
-  const w = world({ charge: { amountRefunded: 10000, fee: { id: "fee_1", amount: 1500, amountRefunded: 1500, livemode: false } }, refunds: [RF("re_p0001", 10000)], feeRefunds: [FE("fre_0001", 1500)] });
+  const w = world({ charge: { amountRefunded: 10000, fee: { id: "fee_1", amount: 1500, amountRefunded: 1500, livemode: false } }, refunds: [RF("re_p0001", 10000)], feeRefunds: [FE("fr_0001", 1500)] });
   w.adapter.feeRefunds = async () => ({ livemode: false, items: w.state.feeRefunds, complete: false });
   const r = await reconcileCharge({ store: w.store, adapter: w.adapter, chargeId: "ch_1", account: "acct_1", log: silent });
   assert.equal(r.outcome, "parcial"); assert.equal(w.complete.length, 0); assert.equal(w.ledger.size, 0);
@@ -358,7 +358,7 @@ test("diária: conta com leitura parcial não é dada como conciliada — repete
   assert.ok(w.div.some((d) => d.kind === "conciliacao_conta_incompleta")); assert.equal(w.rc.retry.length, 0);
 });
 test("diária: cobrança parcial/sem prova numa conta mantém a conta na repetição; depois de corrigida, concilia", async () => {
-  const w = world({ ...PART, refunds: [RF("re_p0001", 4000, { balance_transaction: null })], feeRefunds: [FE("fre_0001", 600)] }); w.accounts = ["acct_1"];
+  const w = world({ ...PART, refunds: [RF("re_p0001", 4000, { balance_transaction: null })], feeRefunds: [FE("fr_0001", 600)] }); w.accounts = ["acct_1"];
   let o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent }); assert.equal(o.retry, 1); assert.equal(w.ledger.size, 0);
   w.state.refunds = [RF("re_p0001", 4000)]; w.rc.expired = true; o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent });
   assert.equal(o.retry, 0); assert.equal(w.ledger.size, 2); assert.equal(o.finished, true);

@@ -10,7 +10,7 @@ const falhas = (rows) => rows.filter((r) => r.ok !== true).map((r) => r.verifica
 {
   const { c } = await freshDb("vfops0", { with64: true, supabaseDefaults: true, cronExtension: true, max: 230, vaultSecret: "segredo-cron" });
   await c.query("create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key, name text)");
-  await c.query("insert into supabase_migrations.schema_migrations select '2026' || lpad(g::text, 10, '0'), case when g = 77 then '0230_admin_consumo_de_video_por_casa' else 'm' || g end from generate_series(1, 77) g");
+  await c.query("insert into supabase_migrations.schema_migrations(version, name) select '2026' || lpad(g::text, 10, '0'), case when g = 77 then '0230_admin_consumo_de_video_por_casa' else 'm' || g end from generate_series(1, 77) g");
   const r = (await c.query(p2)).rows; const f = falhas(r);
   const det = (nome) => r.find((x) => x.verificacao.startsWith(nome))?.detalhe;
   ok("P2 baseline: sem o segredo edge_base_url, o detalhe diz 'ausente' e a linha está ok", det("segredo edge_base_url") === "ausente" && !f.some((x) => /edge_base_url/.test(x)), det("segredo edge_base_url"));

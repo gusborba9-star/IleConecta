@@ -5,7 +5,8 @@
 --   pagamentos e pedidos de serviço pagos, razão (ledger) e repasses/reembolsos ligados a eles,
 --   faturas da plataforma e tudo que depende delas (referências, avisos, tentativas, reembolsos de
 --   plano/vaga/créditos/destaque, pacotes de crédito e seu consumo, destaques e impulsionamentos),
---   eventos de cobrança e vagas extras.
+--   eventos de cobrança e vagas extras; contestações e divergências de TESTE (0238–0242, quando existirem).
+--   Os livros-razão são imutáveis (0238): só esta rotina, rodada pelo dono do banco, suspende a trava, dentro da transação, e só para dados de teste.
 -- O que NÃO mexe (decisão do dono, ver o resultado da simulação):
 --   casas, usuários, plano atual de cada casa, assinatura (house_billing_plan/state), CPF/CNPJ,
 --   contas de pagamento (os stripe_account_id de TESTE não valem em modo real: precisam ser
@@ -40,7 +41,13 @@ declare
   v_reviews bigint;
   n bigint;
   t text;
+  v_extra text;
 begin
+  -- Tabelas que só existem depois das migrations 0238–0242 (o arquivo vale antes e depois delas)
+  foreach v_extra in array array['payment_disputes','ledger_divergencias'] loop
+    if to_regclass('public.' || v_extra) is not null then v_tables := v_tables || v_extra; end if;
+  end loop;
+
   if v_execute and v_cutoff > now() + interval '1 hour' then
     raise exception 'v_cutoff está no futuro: ajuste para o momento da virada antes de executar.';
   end if;
@@ -52,6 +59,16 @@ begin
       raise exception 'ABORTADO: % tem % registro(s) criado(s) depois do corte (possível cobrança real).', t, n;
     end if;
   end loop;
+
+  -- 1b) Guarda de modo (0238+): lançamento ou contestação de modo REAL nunca é apagado, seja qual for a data
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'ledger_entries' and column_name = 'mode') then
+    execute 'select (select count(*) from public.ledger_entries where mode = ''live'') + (select count(*) from public.platform_ledger_entries where mode = ''live'')' into n;
+    if n > 0 then raise exception 'ABORTADO: há % lançamento(s) de modo REAL (live) no livro-razão.', n; end if;
+  end if;
+  if to_regclass('public.payment_disputes') is not null then
+    execute 'select count(*) from public.payment_disputes where mode = ''live''' into n;
+    if n > 0 then raise exception 'ABORTADO: há % contestação(ões) de modo REAL (live).', n; end if;
+  end if;
 
   -- 2) Avaliações de pedidos de teste: ao executar, só seguem se o dono autorizar (v_apagar_avaliacoes := true)
   select count(*) into v_reviews from public.reviews rv
@@ -106,6 +123,16 @@ begin
 
   delete from public.payouts where order_id in (select order_id from _lim_pay where order_id is not null);
   get diagnostics n = row_count; v_counts := v_counts || jsonb_build_object('payouts', n);
+
+  -- 0242: contestações de teste (referenciam o pagamento) e divergências de teste. Com qualquer uma de modo real, a rotina já abortou no passo 1b.
+  if to_regclass('public.payment_disputes') is not null then
+    delete from public.payment_disputes where mode = 'test' and (payment_id is null or payment_id in (select id from _lim_pay));
+    get diagnostics n = row_count; v_counts := v_counts || jsonb_build_object('payment_disputes', n);
+  end if;
+  if to_regclass('public.ledger_divergencias') is not null then
+    delete from public.ledger_divergencias where mode = 'test';
+    get diagnostics n = row_count; v_counts := v_counts || jsonb_build_object('ledger_divergencias', n);
+  end if;
 
   delete from public.payments where id in (select id from _lim_pay);
   get diagnostics n = row_count; v_counts := v_counts || jsonb_build_object('payments', n);

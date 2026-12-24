@@ -26,7 +26,7 @@ Nada abaixo foi executado contra a Stripe: depende de chave TEST autorizada, do 
 | Pagamento aprovado, estorno total feito no Dashboard | pagamento `estornado`; bruto/comissão/casa fecham em zero; nenhuma divergência |
 | Estorno parcial com `refund_application_fee=true` | 4 lançamentos (estorno bruto/casa e comissão plataforma/casa), cada um com `balance_transaction` `txn_…` |
 | Estorno parcial SEM devolver a comissão | divergência `estorno_sem_comissao_devolvida` ou `comissao_nao_devolvida`; nada lançado além do que o saldo da casa comporta |
-| Duas parciais, evento repetido e fora de ordem | cada `re_…`/`fre_…` lançado uma vez |
+| Duas parciais, evento repetido e fora de ordem | cada `re_…`/`fr_…` lançado uma vez |
 | Disputa (cartão de teste de disputa da Stripe, ver docs.stripe.com/testing) → perdida/ganha | `payment_disputes` acompanha o ciclo; `dispute_withdrawal`/`dispute_reversal` só com `txn_…` real; comissão nunca tocada |
 | Evento de outro modo (LIVE) na chave TEST | rejeitado: `modo_incompativel`, nada lançado |
 | Rotina diária (`payments-reconcile`) com o webhook desligado | os mesmos lançamentos aparecem sem aviso |

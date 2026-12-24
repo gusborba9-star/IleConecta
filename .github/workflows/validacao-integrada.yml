@@ -1,0 +1,93 @@
+name: Validacao integrada (banco, funcoes, financeiro, backup)
+# O que os testes unitários e de interface não cobrem. Sem segredos e sem acesso ao Supabase, ao Stripe ou à Vercel hospedados: tudo é local e descartável.
+#  - banco: reconstrói 0001–última, roda as verificações de migrations, o E2E das Edge Functions reais no Deno (Stripe SIMULADO), segurança do banco e backup.
+#  - pilha: sobe o Supabase REAL (Postgres 17, Auth, API, Storage, pg_cron), aplica as migrations sem a 0233, faz o backup com o script de produção e restaura numa pilha nova.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: validacao-integrada-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  banco:
+    name: Banco, Edge Functions, financeiro e backup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}", persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci --prefix scripts/backup --ignore-scripts
+      - name: Ferramentas (PostgreSQL 16, age, Deno em versão fixa)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-16 age
+          mkdir -p "$RUNNER_TEMP/deno" && npm install --prefix "$RUNNER_TEMP/deno" --no-audit --no-fund deno@2.9.10
+          echo "DENO_BIN=$RUNNER_TEMP/deno/node_modules/.bin/deno" >> "$GITHUB_ENV"
+          echo "DENO_CERT=" >> "$GITHUB_ENV"
+      - run: sh scripts/local/subir_postgres.sh
+      - name: Rotina completa
+        run: node scripts/local/rotina_completa.mjs
+  pilha:
+    name: Supabase real local (Auth, RLS, Storage, MFA, backup e restauração)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      PILHA_DIR: /tmp/pilha
+      PILHA_AGE_KEY: /tmp/pilha/chave.txt
+      BACKUP_RCLONE_REMOTE: "DEST:bkp/ile"
+      RCLONE_CONFIG_DEST_TYPE: s3
+      RCLONE_CONFIG_DEST_PROVIDER: Other
+      RCLONE_CONFIG_DEST_ENDPOINT: http://127.0.0.1:47802
+      RCLONE_CONFIG_DEST_ACCESS_KEY_ID: S3RVER
+      RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY: S3RVER
+      BACKUP_DEST_ENDPOINT: http://127.0.0.1:47802
+      BACKUP_DEST_ACCESS_KEY_ID: S3RVER
+      BACKUP_DEST_SECRET_ACCESS_KEY: S3RVER
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}", persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix scripts/backup --ignore-scripts
+      - uses: supabase/setup-cli@v1
+        with: { version: 2.122.1 }
+      - name: Ferramentas (cliente PostgreSQL 17, age, rclone)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 age rclone
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Destino externo do backup (S3 emulado) e par de chaves descartável
+        run: |
+          mkdir -p "$PILHA_DIR/s3"
+          nohup node -e 'const S=require(process.cwd()+"/scripts/backup/node_modules/s3rver");new S({port:47802,address:"127.0.0.1",silent:true,directory:process.env.PILHA_DIR+"/s3",configureBuckets:[{name:"bkp"}]}).run()' > "$PILHA_DIR/s3.log" 2>&1 &
+          age-keygen -o "$PILHA_AGE_KEY" 2>/dev/null
+          echo "BACKUP_AGE_RECIPIENT=$(age-keygen -y "$PILHA_AGE_KEY")" >> "$GITHUB_ENV"
+      - name: Subir a pilha 1 (origem)
+        run: |
+          # O config.toml é temporário e fica fora do repositório (nenhum mecanismo automático aplica migrations neste projeto).
+          mkdir -p /tmp/projeto && cd /tmp/projeto && supabase init --force >/dev/null
+          python3 "$GITHUB_WORKSPACE/scripts/homologacao/pilha_config.py" supabase/config.toml
+          bash "$GITHUB_WORKSPACE/scripts/homologacao/pilha_subir.sh"
+      - run: node scripts/homologacao/pilha_real.mjs montar
+      - run: node scripts/homologacao/pilha_real.mjs semear
+      - run: node scripts/homologacao/pilha_real.mjs conferir antes
+      - name: Fumaça da API real
+        run: SUPABASE_URL="$PILHA_API_URL" SUPABASE_ANON_KEY="$PILHA_ANON_KEY" node scripts/homologacao/smoke_api_real.mjs
+      - name: Backup com o script de produção
+        run: |
+          BACKUP_DB_URL="$PILHA_DB_URL" BACKUP_S3_ENDPOINT="$PILHA_S3_URL" BACKUP_S3_ACCESS_KEY_ID="$PILHA_S3_KEY" BACKUP_S3_SECRET_ACCESS_KEY="$PILHA_S3_SECRET" BACKUP_S3_REGION="$PILHA_S3_REGION" \
+            node scripts/backup/backup_horario.mjs
+      - name: Destruir a pilha 1 e subir a pilha 2 (projeto novo e vazio)
+        run: |
+          cd /tmp/projeto && supabase stop --no-backup
+          bash "$GITHUB_WORKSPACE/scripts/homologacao/pilha_subir.sh"
+      - run: node scripts/homologacao/pilha_real.mjs restaurar
+      - run: node scripts/homologacao/pilha_real.mjs conferir depois

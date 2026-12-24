@@ -123,9 +123,9 @@ function stripeFake(opts = {}) {
     if ((m = key.match(/^GET \/v1\/charges\/(.+)$/))) return ok({ id: m[1], amount: 10000, amount_refunded: st.chargeRefunded ?? 0, livemode: st.chargeLivemode ?? false, refunded: (st.chargeRefunded ?? 0) >= 10000, metadata: { payment_id: "p1" }, payment_intent: "pi_1", application_fee: st.noFee ? null : { id: "fee_1", amount: 1500, amount_refunded: st.feeRefunded ?? 0, livemode: false } });
     if (key === "GET /v1/application_fees/fee_1") return ok({ id: "fee_1", livemode: st.feeLivemode ?? false });
     if (key === "GET /v1/application_fees/fee_1/refunds") return ok({ data: st.feeRefundsList ?? [] });
-    if (key === "POST /v1/refunds") { st.refundsCreated++; const r = { id: `re_${st.refundsCreated}`, status: "succeeded" }; st.refunds.push(r); return ok(r); }
+    if (key === "POST /v1/refunds") { st.refundsCreated++; const r = { id: `re_${st.refundsCreated}`, status: "succeeded", amount: 10000 }; st.refunds.push(r); return ok(r); }
     if (st.sessionError && key.startsWith("GET /v1/checkout/sessions/")) { if (st.sessionError === "network") throw new TypeError("fetch failed"); return { ok: false, status: st.sessionError, json: async () => ({ error: { message: `http ${st.sessionError}` } }) }; }
-    if ((m = key.match(/^GET \/v1\/checkout\/sessions\/(.+)$/))) return ok({ id: m[1], livemode: st.livemode ?? false, status: st.sessionStatus ?? "open", url: "https://pay/open", payment_status: st.paid === false ? "unpaid" : "paid", payment_intent: st.noIntent ? null : "pi_1" });
+    if ((m = key.match(/^GET \/v1\/checkout\/sessions\/(.+)$/))) return ok({ id: m[1], amount_total: 10000, livemode: st.livemode ?? false, status: st.sessionStatus ?? "open", url: "https://pay/open", payment_status: st.paid === false ? "unpaid" : "paid", payment_intent: st.noIntent ? null : "pi_1" });
     if (key === "POST /v1/checkout/sessions") return ok({ id: "cs_new", url: "https://pay/new" });
     if (key.startsWith("GET /v1/payment_intents/")) return st.feeFail ? bad("fee api down") : ok({ latest_charge: { id: `ch_${st.chargeTag ?? "1"}`, payment_method_details: { type: "card" }, balance_transaction: { fee_details: [{ type: "stripe_fee", amount: 250 }] } } });
     return bad(`sem rota ${key}`);

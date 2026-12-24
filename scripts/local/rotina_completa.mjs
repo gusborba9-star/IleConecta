@@ -31,8 +31,15 @@ run("testes unitários (tests/*.test.mjs)", "node", ["--test", ...readdirSync(ro
 if (!rapida) {
   for (const f of readdirSync(root + "supabase/verify").filter((f) => /^verify_.*\.mjs$/.test(f)).sort()) { if (SUPERADAS[f]) { console.log(`SUPERADA  ${f} — ${SUPERADAS[f]}`); continue; } run(f, "node", [`supabase/verify/${f}`]); }
   if (process.env.DENO_BIN) { run("E2E pagamentos (Edge Function real no Deno)", "node", ["supabase/verify/e2e/run_e2e.mjs"]); run("E2E assistente (Edge Function real no Deno)", "node", ["supabase/verify/e2e/run_assistant_e2e.mjs"]); }
+  else if (process.env.CI) { res.push({ nome: "E2E das funções de borda", ok: false, s: 0, cauda: "DENO_BIN ausente no CI: o E2E não pode ser pulado" }); console.log("FAIL  E2E das funções de borda (DENO_BIN ausente no CI)"); }
   else console.log("PULADO  E2E das funções de borda (defina DENO_BIN; o Deno vem de `npm i deno`)");
 }
+if (!rapida) {
+  run("backup → restauração em banco descartável", "node", ["scripts/backup/backup_restore_local.mjs"]);
+  run("limpeza do dia do lançamento no esquema hospedado hoje (0230)", "node", ["supabase/verify/verify_limpeza.mjs"], { MAX_MIGRATION: "230" });
+}
+run("backup horário: autoteste", "node", ["scripts/backup/backup_horario.mjs", "--selftest"]);
+run("Stripe TEST (V1): autoteste do validador", "node", ["scripts/stripe/validar_cobranca_automatica_teste.mjs", "--selftest"]);
 run("auditoria de segurança do banco (RLS, anon, SECURITY DEFINER, políticas)", "node", ["scripts/seguranca/auditoria_banco.mjs"]);
 run("ensaio das migrations 0231/0232", "node", ["scripts/homologacao/ensaio_0231_0232.mjs"]);
 const bad = res.filter((r) => !r.ok);

@@ -78,19 +78,27 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
 
     // ---------- reembolso ----------
     /**
-     * Devolve o valor inteiro. Antes de criar, procura um reembolso vivo para a mesma cobrança: se a chamada anterior
-     * deu certo no Stripe mas não chegou a ser registrada aqui, o reenvio reaproveita o reembolso em vez de duplicar
-     * (a chave de idempotência do Stripe vale só 24 h).
+     * Devolve o valor inteiro. Antes de criar, soma os reembolsos vivos da mesma cobrança: se eles já cobrem o valor pago (a chamada anterior
+     * deu certo no Stripe mas não chegou a ser registrada aqui), o reenvio reaproveita em vez de duplicar (a chave de idempotência vale só 24 h).
+     * Um reembolso PARCIAL anterior (feito no painel do Stripe) não conta como devolução total: devolve o RESTANTE (sem `amount`, o Stripe devolve
+     * exatamente o que falta). Sem prova do valor pago ou com lista incompleta, não presume nada: erro, e a rotina/pessoa tenta de novo.
      */
     async refund({ ref, account, correlation = {}, idempotencyKey }) {
       const s = await call(`/v1/checkout/sessions/${ref}`, { account });
       if (!s.payment_intent) throw new ProviderError("Pagamento ainda não foi concluído no Stripe.", "not_paid");
-      const existing = await call(`/v1/refunds?payment_intent=${encodeURIComponent(s.payment_intent)}&limit=100`, { account });
-      const live = (existing.data ?? []).find((r) => LIVE_REFUND.has(r.status));
-      if (live) return { refundRef: String(live.id), status: live.status, reused: true };
+      const existing = await pageAll(`/v1/refunds?payment_intent=${encodeURIComponent(s.payment_intent)}`, { account });
+      if (existing.complete !== true) throw new ProviderError("Não foi possível conferir os reembolsos anteriores desta cobrança.", "refund_list_incomplete");
+      const live = existing.items.filter((r) => LIVE_REFUND.has(r.status));
+      const waiting = live.some((r) => r.status !== "succeeded");
+      if (live.length) {
+        const paid = Number(s.amount_total), back = live.reduce((a, r) => a + Number(r.amount), 0);
+        if (!Number.isInteger(paid) || paid <= 0 || !Number.isInteger(back)) throw new ProviderError("Há reembolso anterior nesta cobrança e o valor não pôde ser conferido.", "refund_amount_unknown");
+        if (back >= paid) return { refundRef: String(live[0].id), status: waiting ? "pending" : "succeeded", reused: true };
+        log.error("refund_remaining", ref, `devolvido=${back}`, `pago=${paid}`);
+      }
       const metadata = { provider: "stripe", ...Object.fromEntries(Object.entries(correlation).filter(([, v]) => v !== undefined && v !== null)) };
       const r = await call("/v1/refunds", { form: { payment_intent: s.payment_intent, refund_application_fee: true, metadata }, account, idem: idempotencyKey });
-      return { refundRef: String(r.id), status: r.status, reused: false };
+      return { refundRef: String(r.id), status: r.status === "succeeded" && waiting ? "pending" : r.status, reused: false };
     },
 
     /** Cobrança direta relida na conta da casa: quanto foi devolvido e o que aconteceu com a comissão (application fee). */

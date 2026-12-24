@@ -50,6 +50,12 @@ function run(cmd, args, { env = process.env, input } = {}) {
   if (r.status !== 0) throw new Error(`${cmd} falhou (${r.status}): ${String(r.stderr ?? "").replace(/postgres(ql)?:\/\/[^\s]+/g, "postgres://***").slice(0, 300)}`);
   return r.stdout;
 }
+/** Papel sem visão das rotinas ou dos gatilhos geraria um backup que restaura pela metade: reprova em vez de guardar incompleto. */
+export function conferirComplementos(txt) {
+  const n = (re) => (String(txt).match(re) ?? []).length;
+  const f = [[/^drop trigger if exists .* on auth\.users;/gm, "gatilhos em auth.users"], [/cron\.schedule\(/g, "rotinas (o papel do backup precisa ser o postgres: outro papel não vê cron.job)"], [/^drop policy if exists .* on storage\./gm, "políticas do Storage"]].filter(([re]) => n(re) === 0).map(([, t]) => t);
+  if (f.length) throw new Error(`complementos incompletos: sem ${f.join("; ")}`);
+}
 export function cifrar(arquivoIn, arquivoOut, recipient) { run("age", ["-r", recipient.trim(), "-o", arquivoOut, arquivoIn]); }
 
 async function executar(env) {
@@ -67,8 +73,12 @@ async function executar(env) {
     run("pg_dump", ["-Fc", "--no-owner", "--schema=public", "--schema=auth", "--schema=storage", "-f", dump, env.BACKUP_DB_URL]);
     run("pg_dump", ["-s", "--schema=public", "--schema=storage", "-f", esq, env.BACKUP_DB_URL]);
     if (statSync(dump).size < 10000) throw new Error("dump suspeitosamente pequeno: abortado");
-    const man = { quando: agora.toISOString(), dump_sha256: sha(dump), dump_bytes: statSync(dump).size, schema_sha256: sha(esq), versao_pg_dump: run("pg_dump", ["--version"]).trim() };
-    for (const [arq, pref, ext] of [[dump, "db", "dump.age"], [esq, "schema", "sql.age"]]) { const enc = join(dir, `${pref}.enc`); cifrar(arq, enc, env.BACKUP_AGE_RECIPIENT); rc("copyto", enc, `${remote}/${nomeDoObjeto(pref, agora, ext)}`); }
+    // complementos: o que um projeto novo não recebe do dump (gatilhos em auth.users, políticas do Storage, Realtime, rotinas, histórico) — ver complementos.sql
+    const comp = join(dir, "complementos.out.sql");
+    const linhas = run("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-f", new URL("./complementos.sql", import.meta.url).pathname, "-d", env.BACKUP_DB_URL]);
+    conferirComplementos(linhas); writeFileSync(comp, linhas);
+    const man = { quando: agora.toISOString(), dump_sha256: sha(dump), dump_bytes: statSync(dump).size, schema_sha256: sha(esq), complementos_sha256: sha(comp), versao_pg_dump: run("pg_dump", ["--version"]).trim() };
+    for (const [arq, pref, ext] of [[dump, "db", "dump.age"], [esq, "schema", "sql.age"], [comp, "complementos", "sql.age"]]) { const enc = join(dir, `${pref}.enc`); cifrar(arq, enc, env.BACKUP_AGE_RECIPIENT); rc("copyto", enc, `${remote}/${nomeDoObjeto(pref, agora, ext)}`); }
     writeFileSync(join(dir, "manifest.json"), JSON.stringify(man)); rc("copyto", join(dir, "manifest.json"), `${remote}/${nomeDoObjeto("manifest", agora, "json")}`);
     // 3) bytes dos arquivos do Storage (cópia append-only com manifesto e verificação: scripts/backup/storage_bytes.mjs); falha aqui reprova a execução, mas depois do dump
     if (storageConfigurado(env)) {
@@ -76,7 +86,7 @@ async function executar(env) {
       console.log(String(r.stdout ?? "").trim().split("\n").slice(-25).join("\n")); if (r.status !== 0) { console.log(`::error::Cópia dos bytes do Storage falhou (código ${r.status}): ${String(r.stderr ?? "").replace(/postgres(ql)?:\/\/[^\s]+/g, "postgres://***").slice(0, 200)}`); bytesFalhou = true; }
     } else console.log("::warning::Bytes do Storage NÃO copiados: faltam BACKUP_S3_ENDPOINT / BACKUP_S3_ACCESS_KEY_ID / BACKUP_S3_SECRET_ACCESS_KEY (os metadados vão no dump; os arquivos não).");
     // retenção
-    for (const pref of ["db", "schema", "manifest"]) { try { for (const p of paraApagar(JSON.parse(rc("lsjson", "-R", "--files-only", `${remote}/${pref}`) || "[]"), agora)) rc("deletefile", `${remote}/${pref}/${p}`); } catch { /* retenção é melhor esforço */ } }
+    for (const pref of ["db", "schema", "complementos", "manifest"]) { try { for (const p of paraApagar(JSON.parse(rc("lsjson", "-R", "--files-only", `${remote}/${pref}`) || "[]"), agora)) rc("deletefile", `${remote}/${pref}/${p}`); } catch { /* retenção é melhor esforço */ } }
     console.log(`backup concluído ${man.quando}: dump ${man.dump_bytes} bytes, sha256 ${man.dump_sha256.slice(0, 12)}…`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
   if (bytesFalhou) return 1;
@@ -87,6 +97,9 @@ async function executar(env) {
 function selftest() {
   let bad = 0, total = 0; const ok = (n, c) => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}`); if (!c) bad++; };
   const AGE = "age1" + "q".repeat(58);
+  const recusa = (t) => { try { conferirComplementos(t); return false; } catch { return true; } };
+  const bom = "drop trigger if exists a on auth.users; x\nselect cron.alter_job(cron.schedule('a'))\ndrop policy if exists p on storage.objects;";
+  ok("complementos incompletos (papel sem visão das rotinas, dos gatilhos ou das políticas) reprovam o backup", !recusa(bom) && recusa("") && bom.split("\n").every((l) => recusa(bom.replace(l, ""))));
   ok("sem nada configurado: lista o que falta, só nomes", faltando({}).length === 3);
   ok("chave PRIVADA no lugar da pública é recusada", faltando({ BACKUP_DB_URL: "postgres://x", BACKUP_AGE_RECIPIENT: "AGE-SECRET-KEY-1ABC", BACKUP_RCLONE_REMOTE: "d:b" }).some((x) => /inválido/.test(x)));
   ok("configuração completa passa", faltando({ BACKUP_DB_URL: "postgresql://u:p@h/db", BACKUP_AGE_RECIPIENT: AGE, BACKUP_RCLONE_REMOTE: "d:b" }).length === 0);

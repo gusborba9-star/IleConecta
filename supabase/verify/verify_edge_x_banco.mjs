@@ -74,7 +74,7 @@ const recon = (ch) => reconcileCharge({ store, adapter, chargeId: ch, account: "
 
 // ---- 1) estorno parcial + comissão devolvida: código Edge → funções SQL ----
 const P1 = await seedPay("ch_e1"); mkCharge("ch_e1", P1, { amountRefunded: 4000, fee: { id: "fee_e1", amount: 1500, amountRefunded: 600, livemode: false } });
-S.refunds.ch_e1 = [RF("re_e10001", "ch_e1", 4000)]; S.fees.fee_e1 = [{ id: "fre_e10001", amount: 600, balance_transaction: "txn_fre_e10001" }];
+S.refunds.ch_e1 = [RF("re_e10001", "ch_e1", 4000)]; S.fees.fee_e1 = [{ id: "fr_e10001", amount: 600, balance_transaction: "txn_fre_e10001" }];
 let r = await recon("ch_e1");
 ok("parcial real: Edge → ledger_record_refunds registra", r.outcome === "registrado", JSON.stringify(r));
 ok("parcial: bruto −4000, plataforma −600, casa −3400 (4000 debitados, 600 devolvidos)", (await led(P1, "bruto")) === -4000 && (await led(P1, "plataforma")) === -600 && (await led(P1, "casa")) === -3400);
@@ -84,19 +84,19 @@ const conc = await Promise.all(Array.from({ length: 12 }, () => recon("ch_e1")))
 
 // ---- 2) sem balance_transaction: nada entra; com ela, entra ----
 const P2 = await seedPay("ch_e2"); mkCharge("ch_e2", P2, { amountRefunded: 3000, fee: { id: "fee_e2", amount: 1500, amountRefunded: 450, livemode: false } });
-S.refunds.ch_e2 = [RF("re_e20001", "ch_e2", 3000, { balance_transaction: null })]; S.fees.fee_e2 = [{ id: "fre_e20001", amount: 450, balance_transaction: "txn_fre_e20001" }];
+S.refunds.ch_e2 = [RF("re_e20001", "ch_e2", 3000, { balance_transaction: null })]; S.fees.fee_e2 = [{ id: "fr_e20001", amount: 450, balance_transaction: "txn_fre_e20001" }];
 r = await recon("ch_e2"); ok("sem balance_transaction: aguarda, nada lançado, divergência registrada no banco", r.outcome === "aguarda_balance_transaction" && (await nLed(P2)) === 0 && (await divs("sem_balance_transaction")) >= 1);
 S.refunds.ch_e2 = [RF("re_e20001", "ch_e2", 3000)]; r = await recon("ch_e2"); ok("quando a transação aparece, lança uma única vez", r.outcome === "registrado" && (await nLed(P2)) === 4);
 
 // ---- 3) leitura parcial (paginação incompleta) nunca concilia ----
 const P3 = await seedPay("ch_e3"); mkCharge("ch_e3", P3, { amountRefunded: 2000, fee: { id: "fee_e3", amount: 1500, amountRefunded: 300, livemode: false } });
-S.refunds.ch_e3 = [RF("re_e30001", "ch_e3", 2000)]; S.fees.fee_e3 = [{ id: "fre_e30001", amount: 300, balance_transaction: "txn_fre_e30001" }]; S.incomplete = "ch_e3";
+S.refunds.ch_e3 = [RF("re_e30001", "ch_e3", 2000)]; S.fees.fee_e3 = [{ id: "fr_e30001", amount: 300, balance_transaction: "txn_fre_e30001" }]; S.incomplete = "ch_e3";
 r = await recon("ch_e3"); ok("lista de estornos incompleta: resultado parcial, nada lançado", r.outcome === "parcial" && (await nLed(P3)) === 0 && (await divs("conciliacao_parcial")) >= 1);
 S.incomplete = null; r = await recon("ch_e3"); ok("leitura completa: concilia", r.outcome === "registrado" && (await nLed(P3)) === 4);
 
 // ---- 4) estorno TOTAL: fechamento pelo banco (lança só o restante), parcial anterior não duplica ----
 S.charges.ch_e1.amountRefunded = 10000; S.charges.ch_e1.fee.amountRefunded = 1500;
-S.refunds.ch_e1 = [RF("re_e10001", "ch_e1", 4000), RF("re_e10002", "ch_e1", 6000)]; S.fees.fee_e1 = [{ id: "fre_e10001", amount: 600, balance_transaction: "txn_a1000" }, { id: "fre_e10002", amount: 900, balance_transaction: "txn_a2000" }];
+S.refunds.ch_e1 = [RF("re_e10001", "ch_e1", 4000), RF("re_e10002", "ch_e1", 6000)]; S.fees.fee_e1 = [{ id: "fr_e10001", amount: 600, balance_transaction: "txn_a1000" }, { id: "fr_e10002", amount: 900, balance_transaction: "txn_a2000" }];
 r = await recon("ch_e1");
 ok("total após parcial: pagamento 'estornado' e bruto fecha em −10000 exatos", r.outcome === "total" && (await sv("select status from payments where id=$1", [P1]))[0].status === "estornado" && (await led(P1, "bruto")) === -10000 && (await led(P1, "plataforma")) === -1500 && (await led(P1, "casa")) === -8500);
 r = await recon("ch_e1"); ok("evento repetido depois do fechamento: nada muda", (await led(P1, "bruto")) === -10000);
@@ -113,7 +113,7 @@ ok("estado antigo chegando depois não regride o ciclo", (await sv("select statu
 
 // ---- 6) TEST x LIVE: aviso de outro modo não altera nada financeiro ----
 const P5 = await seedPay("ch_e5"); mkCharge("ch_e5", P5, { amountRefunded: 4000, fee: { id: "fee_e5", amount: 1500, amountRefunded: 600, livemode: false } });
-S.refunds.ch_e5 = [RF("re_e50001", "ch_e5", 4000)]; S.fees.fee_e5 = [{ id: "fre_e50001", amount: 600, balance_transaction: "txn_fre_e50001" }];
+S.refunds.ch_e5 = [RF("re_e50001", "ch_e5", 4000)]; S.fees.fee_e5 = [{ id: "fr_e50001", amount: 600, balance_transaction: "txn_fre_e50001" }];
 const hook = (e) => processWebhook({ registry, store, providerId: "stripe", rawBody: JSON.stringify(e), headers: {}, log: silent });
 const ev = (id, livemode) => ({ id, type: "charge.refunded", livemode, account: "acct_1", data: { object: { id: "ch_e5", amount: 10000, metadata: { payment_id: P5 } } } });
 let w = await hook(ev("evt_live_1", true)); ok("aviso LIVE na chave de TESTE: rejeitado e nada lançado", (await nLed(P5)) === 0 && (await divs("modo_incompativel")) >= 1, JSON.stringify(w).slice(0, 80));
@@ -138,7 +138,7 @@ const both = await Promise.all([reconcileRecent({ registry, store, log: silent }
 await sv("set session_replication_role = replica");
 const P7 = await seedPay("ch_e7", { days: 400 }); mkCharge("ch_e7", P7, { amountRefunded: 2500, fee: { id: "fee_e7", amount: 1500, amountRefunded: 375, livemode: false } });
 await sv("set session_replication_role = origin");
-S.refunds.ch_e7 = [RF("re_e70001", "ch_e7", 2500)]; S.fees.fee_e7 = [{ id: "fre_e70001", amount: 375, balance_transaction: "txn_fre_e70001" }];
+S.refunds.ch_e7 = [RF("re_e70001", "ch_e7", 2500)]; S.fees.fee_e7 = [{ id: "fr_e70001", amount: 375, balance_transaction: "txn_fre_e70001" }];
 const ev7 = (id) => ({ id, type: "charge.refunded", livemode: false, account: "acct_1", data: { object: { id: "ch_e7", amount: 10000, metadata: { payment_id: P7 } } } });
 const getChargeOk = adapter.getCharge; adapter.getCharge = async () => { throw new Error("indisponível (simula a janela em que o banco/função ainda não está pronto)"); };
 w = await hook(ev7("evt_e7_1")); adapter.getCharge = getChargeOk;
@@ -157,7 +157,7 @@ ok("repetir a conciliação da mesma disputa não duplica", (await sv("select co
 await sv("set session_replication_role = replica");
 const P8 = await seedPay("ch_e8"); mkCharge("ch_e8", P8, { amountRefunded: 4000, fee: { id: "fee_e8", amount: 1500, amountRefunded: 600, livemode: false } });
 await sv("set session_replication_role = origin");
-S.refunds.ch_e8 = [RF("re_e80001", "ch_e8", 4000)]; S.fees.fee_e8 = [{ id: "fre_e80001", amount: 600, balance_transaction: "txn_fre_e80001" }];
+S.refunds.ch_e8 = [RF("re_e80001", "ch_e8", 4000)]; S.fees.fee_e8 = [{ id: "fr_e80001", amount: 600, balance_transaction: "txn_fre_e80001" }];
 const realMulti = createStripeAdapter({ secret: "sk_test_x", webhookSecret: "whsec_principal, whsec_sandbox", log: silent });
 const adMulti = { ...adapter, verifyWebhook: realMulti.verifyWebhook };
 const regMulti = { byId: () => adMulti, forPayment: () => adMulti };
