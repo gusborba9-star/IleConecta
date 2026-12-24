@@ -67,7 +67,7 @@ Já automatizado no Postgres local (`node scripts/homologacao/ensaio_0231_0232.m
 3. Comportamento: casa de conta excluída oculta; casa ativa visível; `verify_0231` 20/20 e `verify_0232` 27/27 (corrida do limite mensal antes/depois, recuperação de erro, concessões sem duplicar, programa desligado).
 4. Rollback das duas → F2 **idêntico** a F0.
 Na homologação, a mesma sequência com dados representativos: (a) base restaurada do passo 5.7; (b) duas casas com conta ativa e uma com conta excluída; (c) 6 indicações pendentes concorrentes para um limite mensal de 3 (corrida); (d) indicação com erro forçado e retentativa no login seguinte; (e) aplicação passo a passo; (f) mesmas validações do ensaio local, agora com Auth e cron reais; (g) rollback e fingerprint; (h) reaplicação e fingerprint final igual ao de F1.
-A **0233** só entra no ensaio depois da decisão sobre retenção do cron.
+A **0233** (substituída pela 0241 em 23/12/2026; não será aplicada no hospedado) pode entrar no ensaio **apenas em ordem ascendente, antes da 0241**; reconstruir de 0001 a 0242 é seguro (`PREPARACAO_P2_JANELA_HOMOLOGACAO.md` §3.2a).
 
 ## 7. Caminho completo até produção e o que é automatizável
 | # | Etapa | Automatizável? | Autorização |

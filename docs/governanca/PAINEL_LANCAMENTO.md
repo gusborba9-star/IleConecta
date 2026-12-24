@@ -6,13 +6,13 @@ Classificação: **L** = concluído/concluível localmente · **E** = depende de
 | Item | Pacote | Classe |
 |---|---|---|
 | 0231 (casa de conta excluída some da rede) + 0232 (indicação sem corrida) | `PLANO_APLICACAO_0231_0232_0233.md`, `DOSSIE_MIGRATION_0231.md`, ensaio local com reversão idêntica | A |
-| 0233 (saúde do cron leve) | idem; **bloqueada** pela decisão de retenção do histórico do cron | A + decisão |
+| 0233 (saúde do cron leve) | **substituída pela 0241 (não aplicar)**; não depende da retenção do cron (§3.2a do `PREPARACAO_P2_…`) | — |
 | **0234 + 0235 (rotinas de borda robustas e sem efeito duplicado)** | `PACOTE_PROMOCAO_0234.md`, `AUDITORIA_IDEMPOTENCIA_ROTINAS.md`, `verify_0234` 50/50, `verify_idempotencia_rotinas` 52/52, reversões testadas | A |
 | Publicação `account-recovery`, `platform-billing`, `purge-files` (idempotência: link derivado, busca da cobrança anterior) | `AUDITORIA_IDEMPOTENCIA_ROTINAS.md` §3–4; validar a busca do Stripe em modo TESTE antes | A |
 | Publicação `assistant-chat` (cache de prefixo, #411) | `PLANO_PUBLICACAO_ASSISTANT_CHAT.md` | A |
 | Publicação `conecta` (base de conhecimento com "Visitas e interesse") | `knowledge.js` versionado | A |
 | Publicação de `push-notify`, `purge-files`, `support-admin` (comparação de segredo em tempo constante) | `AUDITORIA_SEGURANCA_2026-12-19.md` §3 | A |
-Ordem sugerida de promoção: export de segurança do proprietário → 0231+0232 → 0234+0235 → funções (assistant-chat, conecta, as 3 endurecidas) → 0233 após a decisão de retenção. Cada passo com reversão no pacote.
+Ordem sugerida de promoção: export de segurança do proprietário → 0231+0232 → 0234+0235 → funções (assistant-chat, conecta, as 3 endurecidas) → (a 0233 foi substituída pela 0241 em 23/12 e não é aplicada). Cada passo com reversão no pacote.
 
 ## O que bloqueia o lançamento de fato
 1. **Planos pagos (P):** Supabase Free pausa o projeto após 1 semana de inatividade e não tem pausa evitável por garantia (ver `HEARTBEAT_SUPABASE.md`); o heartbeat é camada preventiva. Backup diário gerenciado e restauração a um ponto no tempo são recursos do plano Pro (confirmar no painel, como em `PREPARACAO_LANCAMENTO.md`); sem eles, a recuperação depende de export manual. Vercel: os termos do plano gratuito (Hobby) limitam uso comercial; para cobrar clientes, conferir os termos vigentes e contratar o plano adequado. Decisão e contratação do proprietário.
@@ -39,7 +39,7 @@ Estados: **DC** desenvolvimento concluído · **TL** testes locais aprovados · 
 |---|---|---|---|---|---|---|
 | Site (código web) na `main` e Vercel | sim | sim | **sim** | — | — | `main` e deploy de produção no mesmo SHA, READY; CI verde |
 | Migration 0231 + 0232 | sim | sim (ensaio com reversão idêntica) | não | sim | **pendente** | autorização + export de segurança do proprietário |
-| Migration 0233 (saúde do cron) | sim | sim | não | sim | pendente | **DJ:** retenção do histórico do cron |
+| Migration 0233 (saúde do cron) | sim | sim | não | **substituída pela 0241** | **não aplicar** | `PREPARACAO_P2_…` §3.2a: a 0241 redefine `health_cron()`; sem dependência da retenção (proposta separada, adiada) |
 | Migration 0234 + 0235 (rotinas) | sim | sim (`verify_0234` 50/50; `verify_idempotencia_rotinas` 52/52; 37 testes) | não | sim | pendente | autorização; sobem juntas e com as 3 funções |
 | Migration 0236 (18 índices de FK) | sim | sim (`verify_0236_0237` 30/30; 18 índices revistos um a um; EXPLAIN nos 4 parciais) | não | sim | pendente | autorização; baixa prioridade |
 | Migration 0237 (políticas únicas de leitura **+ correção da leitura do membro em `payments`**) | sim | sim (144 cenários: 140 idênticos + 4 da correção; negativos, ex-membro, conta apagada, 8 sessões simultâneas, reversão e reaplicação; auditoria permanente do banco passa) | não | sim | pendente | autorização; cria 1 função (`member_owns_due`) — entra no export de segurança; **limites da prova em `AUDITORIA_DESEMPENHO_E_POLITICAS.md` §3** |
@@ -57,8 +57,20 @@ Estados: **DC** desenvolvimento concluído · **TL** testes locais aprovados · 
 | Planos pagos (Supabase Pro/Vercel) | — | — | — | — | — | **DJ:** backup diário gerenciado e fim da pausa por inatividade |
 | Limpeza dos dados de teste (2 reservas de outubro) | — | — | — | — | pendente | autorização, na hora do lançamento, com export antes |
 
-**Impedimentos reais para o lançamento (todos dependem do proprietário, de serviço externo ou de autorização):** (1) planos pagos; (2) pagamentos reais; (3) teste de vídeo em 3 dispositivos e parecer jurídico; (4) teto de gasto de IA no provedor; (5) autorização das migrations 0231–0237 e das funções, **com export de segurança do proprietário antes**; (6) decisão de retenção do histórico do cron (0233); (7) executar o validador Stripe TESTE com o secret do proprietário; (8) homologação de API/Auth reais fora deste ambiente.
+**Impedimentos reais para o lançamento (todos dependem do proprietário, de serviço externo ou de autorização):** (1) planos pagos; (2) pagamentos reais; (3) teste de vídeo em 3 dispositivos e parecer jurídico; (4) teto de gasto de IA no provedor; (5) autorização das migrations 0231–0237 e das funções, **com export de segurança do proprietário antes**; (6) decisão de retenção do histórico do cron (proposta separada e adiada; não bloqueia a 0233, que foi substituída); (7) executar o validador Stripe TESTE com o secret do proprietário; (8) homologação de API/Auth reais fora deste ambiente.
 **Nenhum item acima é trabalho técnico que eu possa concluir sozinho sem alterar o hospedado.**
+
+## Estado de GitHub × Vercel × Supabase — conferido em 23/12/2026 (após a integração das #424 e #425)
+| Camada | Estado | Evidência |
+|---|---|---|
+| GitHub | `main` = `66dba2d` (merge da #425; #424 em `712f3ea`); árvore idêntica à do SHA validado `9339550`, 8 checks verdes; #426 aberta (rascunho, só validação, nunca integrar) | `git`/API de PRs |
+| Vercel | produção `dpl_ErPVFvfikgBiEBNTkqUkuKtUTqrE` READY no SHA `66dba2d`; `ileconecta.com.br/version.json` = `66dba2d…`; 4 aliases de domínio no mesmo deployment | `list_deployments`, leitura do `version.json` |
+| Supabase principal | **intacto**: 77 migrations (última 0230), 12 funções nas versões de 23–25/11; nada de 0231–0242 aplicado | `list_migrations`, `list_edge_functions` (somente leitura) |
+| Sequência | **P0 e P1 concluídos**; próximo: P2. Preparação completa em `PREPARACAO_P2_JANELA_HOMOLOGACAO.md`; pacote operacional do P2 (passos, pré-condições, `edge_base_url`, critérios de backup válido) em `PACOTE_OPERACIONAL_P2.md` | — |
+| Dependências | app: 12 achados (2 críticos), **todos de desenvolvimento** (`--omit=dev` = 0); backup: 26 (18 críticos) no SDK da AWS, corrigíveis fixando `@aws-sdk/client-s3` em **`3.1197.0`** (versão exata; testada só em cópia descartável, validação com credenciais reais pendente); **nada alterado** | `PREPARACAO_P2_…` §2 |
+| Vercel (inventário) | 188 deployments: 59 produção (1 atual), 129 previews (104 anteriores à #413, um a um no CSV com `proposta_exclusao`); 424 aliases (352 órfãos) | `inventario_deployments_2026-12-23.csv` |
+
+(Seção histórica de 19–20/12, mantida para registro; o estado vigente é o acima.)
 
 ## Situação de GitHub × Vercel × Supabase principal (conferida em 19–20/12/2026, 22:xx)
 Vocabulário: **integrado** = na `main` com CI verde · **deploy** = Vercel READY em produção · **simulado** = teste local ou com fornecedor de mentira · **externo real** = executado contra o serviço de verdade (Stripe TESTE etc.) · **preparado** = versionado, testado e com pacote, não aplicado · **homologado** = executado e conferido em produção.
