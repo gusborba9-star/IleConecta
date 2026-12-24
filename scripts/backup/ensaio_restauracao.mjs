@@ -2,7 +2,7 @@
 // Só LÊ o destino do backup; nunca toca no projeto hospedado (banco e S3 do alvo precisam ser 127.0.0.1/localhost).
 // A referência da comparação é o PRÓPRIO dump (linhas de cada tabela dentro do arquivo), então vale para o instante exato da cópia, sem consultar a produção.
 // O relatório só tem contagens, resumos e tempos: nenhum dado de pessoa. Uso normal: bash scripts/backup/ensaio_local.sh (sobe a pilha, chama este arquivo e destrói tudo).
-// Ambiente: BACKUP_RCLONE_REMOTE + RCLONE_CONFIG_DEST_* | BACKUP_DEST_* | BACKUP_AGE_KEY_FILE | RESTAURAR_DB_URL | RESTAURAR_S3_* | RESTAURAR_API_URL, RESTAURAR_ANON_KEY, ENSAIO_LOGIN_* | ENSAIO_DIR
+// Ambiente: BACKUP_RCLONE_REMOTE + RCLONE_CONFIG_DEST_* | BACKUP_DEST_* | BACKUP_AGE_KEY_FILE | RESTAURAR_DB_URL | RESTAURAR_S3_* | RESTAURAR_API_URL, RESTAURAR_ANON_KEY, ENSAIO_LOGIN_*, ENSAIO_TAX_ID_KEY | ENSAIO_DIR
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
@@ -66,6 +66,11 @@ async function ensaio(E) {
     ["histórico de migrations", n(/^insert into supabase_migrations/gm), "select count(*) from supabase_migrations.schema_migrations"]]) { const v = Number(psql(q)); ok("B7", `${nome}: ${esp} no backup, ${v} no restaurado`, esp > 0 && v === esp); }
   ok("B7", "rotinas voltaram desligadas", psql("select count(*) from cron.job where active") === "0");
   ok("B7", "RLS: mesmas tabelas protegidas que no esquema copiado", Number(psql("select count(*) from pg_class where relnamespace='public'::regnamespace and relkind='r' and relrowsecurity")) === (readFileSync(p("schema"), "utf8").match(/^ALTER TABLE public\.\S+ ENABLE ROW LEVEL SECURITY;$/gm) ?? []).length);
+  // CPF/CNPJ das casas: cifrados no banco com a chave `tax_id_key` do cofre, que NÃO vai no backup. Sem ela guardada à parte, voltam ilegíveis para sempre.
+  const docs = Number(psql("select count(*) from public.house_tax_ids where doc_enc is not null"));
+  if (!docs) ok("B7", "CPF/CNPJ das casas: nenhum cadastrado, nada a decifrar", true);
+  else if (!E.ENSAIO_TAX_ID_KEY) ok("B7", "CPF/CNPJ das casas abrem com a chave guardada", false, `NÃO FEITO: ${docs} documento(s) dependem da chave tax_id_key do cofre (ENSAIO_TAX_ID_KEY)`);
+  else ok("B7", "CPF/CNPJ das casas abrem com a chave guardada", cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", E.RESTAURAR_DB_URL], `\\getenv k ENSAIO_TAX_ID_KEY\nselect count(pgp_sym_decrypt(doc_enc, :'k')) from public.house_tax_ids where doc_enc is not null;`).out.trim() === String(docs), `${docs} documento(s)`);
   // 5) arquivos × registros (importado só aqui: o cliente S3 não existe onde só rodam os testes unitários)
   const { conferirMetadados, criarCliente } = await import("./storage_bytes.mjs");
   const obj = JSON.parse(psql("select coalesce(json_agg(json_build_object('bucket_id',bucket_id,'name',name,'size',(metadata->>'size')::bigint)),'[]') from storage.objects"));

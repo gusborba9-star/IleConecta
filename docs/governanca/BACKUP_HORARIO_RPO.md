@@ -52,12 +52,14 @@ Num projeto Supabase **novo e vazio** (os scripts recusam o de produção e recu
 **Trava do destino (proteção contra credencial vazada ou engano):** no R2, *Bucket lock rules*: 2 dias para `db/`, `schema/`, `complementos/`, `manifest/`; 30 dias para `storage/`, `storage-versoes/`, `storage-manifest/`. O R2 não guarda versões, então a trava é o que impede apagar ou sobrescrever.
 **Chave `age`:** `age-keygen -o chave-privada.txt` no seu computador. A PRIVADA fica em dois lugares fora do GitHub (gerenciador de senhas + cópia offline). **Sem ela o backup é irrecuperável.**
 
+**Chave `tax_id_key` do cofre:** os CPF/CNPJ das casas ficam cifrados no banco com ela, e valores do cofre **não** entram no backup. Copie o valor uma vez (SQL Editor: `select decrypted_secret from vault.decrypted_secrets where name = 'tax_id_key';`) para o gerenciador de senhas, junto da chave `age`. **Sem ela os documentos voltam ilegíveis.** O ensaio confere. Os demais segredos do cofre podem ser recriados (`vapid_private` novo obriga cada pessoa a aceitar os avisos de novo).
+
 ## Procedimento de execução
 1. Integrar na `main` a versão do workflow com estas correções; cadastrar os segredos acima; ligar a trava do bucket.
 2. `supabase/ops/p2_baseline.sql` (leitura): todas as linhas `ok`; guardar a saída.
 3. Actions → *Backup horario* → *Run workflow* (branch `main`). Aprova: verde, `0 falha(s)`, `0 problema(s)`, quantidade de arquivos igual à de `storage.objects` (23 em 24/12).
 4. **Em até 90 minutos** (senão o RPO do ensaio reprova; basta rodar o passo 3 de novo), no computador: `bash scripts/backup/ensaio_local.sh ~/ensaio.env`. Modelo do arquivo: `scripts/backup/ensaio.env.exemplo`, com uma credencial do destino **só de leitura**, diferente da do GitHub. O roteiro baixa, decifra, confere hashes, sobe um Supabase local, restaura, compara linha a linha com o dump, testa login e RLS, mede os tempos, grava `relatorio-ensaio-….json` (sem dados pessoais) e destrói tudo.
-5. Aprovado: criar `BACKUP_ATIVO = true` e acompanhar 24 h de execuções. Repetir o passo 4 todo mês.
+5. Aprovado: criar `BACKUP_ATIVO = true` (ver o limite do agendador abaixo). Repetir o passo 4 todo mês.
 **Computador do ensaio:** Docker em execução, Supabase CLI, Node 22, Python 3, cliente PostgreSQL **17**, `age` e `rclone` (Windows: WSL2 com Ubuntu). Cerca de 10 GB livres.
 
 ## Critérios de aprovação (o ensaio imprime PASS/FAIL para cada um; basta um FAIL para reprovar)
@@ -66,11 +68,12 @@ Num projeto Supabase **novo e vazio** (os scripts recusam o de produção e recu
 | Integridade | sha256 dos três arquivos igual ao manifesto; cada arquivo do Storage com o sha256 do original | B1–B3, B9 |
 | Completude | todas as tabelas `public` idênticas linha a linha ao dump; mesmas contagens de contas e arquivos; livros idênticos e imutáveis; mesmos gatilhos, políticas, rotinas e histórico | B4–B7 |
 | Segurança | nada legível no destino; chave privada fora do GitHub; ambiente restrito à `main`; login e RLS funcionando no restaurado; rotinas voltam desligadas | B3, B7, B8 |
-| RPO | idade da cópia ≤ 90 min no ensaio; em 24 h ligado, nenhuma execução acusando atraso | B10 |
+| RPO | idade da cópia ≤ 90 min no ensaio e cópia à mão imediatamente antes de cada etapa P3–P11. O RPO contínuo de 1 h é um critério separado, **não atendido** só com o agendador do GitHub (ver limites) | B10 |
 | RTO | ≤ 60 min para baixar, decifrar e restaurar; o tempo para republicar funções, segredos e webhooks é anotado à parte | B10 |
 | Evidência | `relatorio-ensaio-….json` com `aprovado: true`, link da execução do workflow e saída do `p2_baseline.sql` antes e depois | — |
 
 ## Limites honestos
+- **O agendador do GitHub não entrega a cada hora.** Medido em 23–24/12 neste repositório: 2 disparos (02h40 e 10h26 UTC) em cerca de 14 horários previstos. Ligado assim, o backup funciona como cópia de algumas vezes por dia e o alarme de 90 min vai disparar com frequência. Para RPO contínuo de 1 h, escolher: (a) um disparador externo de hora em hora que acione o *Run workflow* (por exemplo, rotina no banco com um token do GitHub restrito a este repositório; é alteração hospedada); ou (b) Pro + PITR.
 - **RPO ≤ 1 h NÃO é garantido no Free**: a perda possível é de até ~1 h **mais** o atraso do agendador (alarme em 90 min). Garantia de minutos exige **Pro + PITR** (decisão e custo seus). Recomendação: PITR antes de qualquer cobrança LIVE; este backup fica como segunda camada independente do provedor.
 - Projeto Free pausa por inatividade (o heartbeat é preventivo). Pausado, o dump falha e o alarme dispara.
 - Provado na pilha real: `ListBuckets`, cópia e reenvio. Não verificado: paginação em projetos grandes e as cotas de saída; o primeiro ensaio real deve ser feito à mão (*Run workflow*) e conferido.

@@ -76,6 +76,8 @@ async function semear() {
     insert into public.service_orders(id, house_id, client_id, title, price_cents, status) values ('c0000000-0000-4000-8000-000000000001','${A}','${pessoas.cliente.id}','Consulta',10000,'confirmado');
     insert into public.payments(id, order_id, provider, provider_ref, stripe_account_id, gross_cents, fee_cents, status, fee_rule_version, confirmed_at) values ('c0000000-0000-4000-8000-0000000000a1','c0000000-0000-4000-8000-000000000001','stripe','cs_pilha','acct_pilha',10000,400,'confirmado','v2-2026-10',now());
     insert into public.ledger_entries(payment_id, house_id, entry_type, amount_cents, mode) select 'c0000000-0000-4000-8000-0000000000a1','${A}', t, v, 'test' from (values ('bruto',10000),('plataforma',400),('casa',9600)) x(t,v);`);
+  psql(`insert into public.house_tax_ids(house_id, kind, doc_enc, masked, set_by) values ('${A}', 'cpf', pgp_sym_encrypt('52998224725', public.tax_id_key()), '***.982.247-**', '${pessoas.donaA.id}');`);
+  const chaveDoc = psql("select public.tax_id_key()"); ok("documento da casa cifrado com a chave do cofre", chaveDoc.length > 20);
   // arquivos pela API real de Storage, com o token de quem envia
   const tA = await login(pessoas.donaA), tB = await login(pessoas.donaB), arquivos = [];
   const enviar = async (b, nome, corpo, tipo, token) => { const r = await http(`/storage/v1/object/${b}/${nome}`, { method: "POST", token, raw: corpo, headers: { "Content-Type": tipo } }); if (r.status === 200) arquivos.push({ b, nome, sha: sha(corpo), tipo }); return r; };
@@ -92,7 +94,7 @@ async function semear() {
     const t2 = await elevar(tAdm, fator.id, fator.segredo); ok("código do autenticador eleva a sessão para aal2", !!t2 && aal(t2) === "aal2");
     const s = t2 ? await rpc("admin_set_mfa_enforcement", t2, { p_on: true }) : { status: 0 }; ok("em aal2 o dono liga a exigência", s.status === 200 && s.json === true, `${s.status} ${JSON.stringify(s.json)}`);
   }
-  gravar({ pessoas, A, B, arquivos, fator });
+  gravar({ pessoas, A, B, arquivos, fator, chaveDoc });
 }
 
 /** Retrato do que precisa voltar igual. */

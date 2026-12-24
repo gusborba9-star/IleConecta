@@ -13,7 +13,8 @@ export RCLONE_CONFIG_DEST_ACCESS_KEY_ID="$BACKUP_DEST_ACCESS_KEY_ID" RCLONE_CONF
 [ -r "$BACKUP_AGE_KEY_FILE" ] || { echo "Chave privada não encontrada em BACKUP_AGE_KEY_FILE"; exit 2; }
 if [ -z "${ENSAIO_LOGIN_EMAIL:-}" ]; then read -rp "E-mail de uma conta SUA (para provar o login no ambiente local): " ENSAIO_LOGIN_EMAIL; fi
 if [ -z "${ENSAIO_LOGIN_SENHA:-}" ]; then read -rsp "Senha dessa conta (não aparece nem é gravada): " ENSAIO_LOGIN_SENHA; echo; fi
-export ENSAIO_LOGIN_EMAIL ENSAIO_LOGIN_SENHA
+if [ -z "${ENSAIO_TAX_ID_KEY+x}" ]; then read -rsp "Chave tax_id_key guardada no seu gerenciador de senhas (não aparece nem é gravada): " ENSAIO_TAX_ID_KEY; echo; fi
+export ENSAIO_LOGIN_EMAIL ENSAIO_LOGIN_SENHA ENSAIO_TAX_ID_KEY
 umask 077; t="$(mktemp -d)"; mkdir -p /tmp/pilha "$t/projeto"
 limpar() { (cd "$t/projeto" && supabase stop --no-backup >/dev/null 2>&1) || true; rm -rf "$t"; echo "pilha destruída e arquivos decifrados apagados"; }
 trap limpar EXIT
