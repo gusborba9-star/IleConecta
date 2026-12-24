@@ -14,6 +14,12 @@ select linha from (
     from pg_policies where schemaname = 'storage'
   union all select 40, schemaname || tablename, format('do $x$ begin alter publication supabase_realtime add table %I.%I; exception when duplicate_object then null; end $x$;', schemaname, tablename)
     from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public'
+  -- privilégios PADRÃO do schema public (0070 e 0221 os endureceram): sem isto, tabela criada depois da restauração nasceria aberta a visitantes
+  union all select 45, tipo || papel, format('alter default privileges for role postgres in schema public revoke all on %s from %I;', tipo, papel)
+      || coalesce((select format(' alter default privileges for role postgres in schema public grant %s on %s to %I;', string_agg(a.privilege_type, ', ' order by a.privilege_type), tipo, papel)
+                     from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace, aclexplode(d.defaclacl) a
+                    where n.nspname = 'public' and pg_get_userbyid(d.defaclrole) = 'postgres' and d.defaclobjtype::text = letra and pg_get_userbyid(a.grantee) = papel having count(*) > 0), '')
+    from (values ('tables','r'), ('sequences','S'), ('functions','f')) t(tipo, letra), (values ('anon'), ('authenticated'), ('service_role')) p(papel)
   -- rotinas voltam DESLIGADAS: num ensaio elas chamariam o endereço de produção; ligar é decisão de quem restaura
   union all select 50, jobname, format('select cron.alter_job(cron.schedule(%L, %L, %L), active := false);', jobname, schedule, command) from cron.job where active and jobname is not null
   union all select 60, version, format('insert into supabase_migrations.schema_migrations(version, name) values (%L, %L) on conflict do nothing;', version, name) from supabase_migrations.schema_migrations

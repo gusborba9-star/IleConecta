@@ -3,7 +3,7 @@
 // Por que não basta um pg_restore:
 //  1) auth.users entra ANTES do public (chaves estrangeiras) e só com as tabelas de identidade: sessões antigas não voltam (todos entram de novo);
 //  2) o projeto novo concede privilégios PADRÃO a anon/authenticated em todo objeto criado: sem suspendê-los, tabelas fechadas renasceriam abertas;
-//  3) gatilhos em auth.users, políticas do Storage, publicação do Realtime, rotinas e histórico de migrations não vêm no dump (complementos.sql);
+//  3) gatilhos em auth.users, políticas do Storage, publicação do Realtime, privilégios padrão endurecidos, rotinas e histórico de migrations não vêm no dump (complementos.sql);
 //  4) os ARQUIVOS são reenviados pela API S3 (que cria a linha em storage.objects com a versão nova); do dump voltam só dono, metadados e datas.
 // Uso:  RESTAURAR_DB_URL=postgresql://… node scripts/backup/restaurar_projeto.mjs <db.dump> <complementos.sql> banco
 //       (reenviar os arquivos: storage_bytes.mjs restaurar)
@@ -59,7 +59,7 @@ export function restaurarBanco({ url, dump, complementos }) {
     // 3) buckets (configuração); os objetos chegam pela API S3
     const b = run("pg_restore", ["--data-only", "--no-owner", "-n", "storage", "-t", "buckets", "-f", "-", dump]);
     psql(`set session_replication_role = replica;\n${b}`, "-1");
-    // 4) complementos: gatilhos em auth, políticas do Storage, Realtime, rotinas (desligadas), histórico
+    // 4) complementos: gatilhos em auth, políticas do Storage, Realtime, privilégios padrão, rotinas (desligadas), histórico
     psql(`create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);\n`
       + linhas.filter((l) => !l.startsWith("create extension")).join("\n"), "-1");
     return { segredosARecriar: linhas.filter((l) => l.startsWith("-- recriar no cofre")).map((l) => l.split(": ").at(-1)) };

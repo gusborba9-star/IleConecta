@@ -114,7 +114,7 @@ function retrato() {
 }
 
 async function conferir(quando) {
-  const { pessoas: P, A, B, arquivos, fator } = ler();
+  const { pessoas: P, A, arquivos, fator } = ler(), r = retrato(), ref = join(DIR, "antes.json"); // o retrato vem ANTES dos testes, que mexem em datas de atualização
   const tA = await login(P.donaA), tB = await login(P.donaB), tC = await login(P.cliente), tAdm = await login(P.admin);
   ok("as quatro contas entram com a MESMA senha", !!(tA && tB && tC && tAdm));
   const errada = await login({ ...P.cliente, senha: "senha-errada-123" }); ok("senha errada não entra", errada === null);
@@ -137,12 +137,11 @@ async function conferir(quando) {
   const t2 = await elevar(tAdm, fator.id, fator.segredo); ok("o MESMO aplicativo autenticador continua valendo e libera a administração", !!t2 && aal(t2) === "aal2" && (await rpc("admin_can", t2, { p_module: "dono" })).json === true);
   // arquivos
   const baixa = async (a, t) => http(a.b === "chat-files" ? `/storage/v1/object/authenticated/${a.b}/${a.nome}` : `/storage/v1/object/public/${a.b}/${a.nome}`, { token: t });
-  let iguais = 0; for (const a of arquivos) { const r = await baixa(a, SERVICO); if (r.status === 200 && sha(r.buf) === a.sha) iguais++; }
+  let iguais = 0; for (const a of arquivos) { const g = await baixa(a, SERVICO); if (g.status === 200 && sha(g.buf) === a.sha) iguais++; }
   ok("todos os arquivos abrem e têm os mesmos bytes", iguais === arquivos.length && arquivos.length === 3, `${iguais}/${arquivos.length}`);
   ok("arquivo privado não abre para outra pessoa nem para visitante", (await baixa(arquivos.find((a) => a.b === "chat-files"), tC)).status >= 400 && (await baixa(arquivos.find((a) => a.b === "chat-files"), ANON)).status >= 400);
   const apaga = await http(`/storage/v1/object/avatars/${P.donaA.id}/foto.png`, { method: "DELETE", token: tB });
   ok("ninguém apaga o arquivo de outra pessoa", apaga.status >= 400 || (await baixa(arquivos[0], ANON)).status === 200, apaga.status);
-  const r = retrato(), ref = join(DIR, "antes.json");
   if (quando === "antes") { writeFileSync(ref, JSON.stringify(r)); ok("referência gravada", Object.keys(r.estrutura).length > 3000 && !!r.gatilhosAuth && !!r.objetos, `${Object.keys(r.estrutura).length} objetos; ${r.gatilhosAuth}`); return; }
   const a = JSON.parse(readFileSync(ref, "utf8"));
   // CHECKs: o dump reescreve parênteses de AND aninhado (mesma lógica): comparadas em `restricoes` sem parênteses pelo ensaio local
@@ -152,6 +151,7 @@ async function conferir(quando) {
   const dt = Object.keys(a.tabelas).filter((k) => a.tabelas[k] !== r.tabelas[k]); ok("conteúdo idêntico em todas as tabelas (contagem e resumo por linha)", dt.length === 0, dt.map((k) => `${k} ${a.tabelas[k]}→${r.tabelas[k]}`).join("; "));
   for (const [k, n] of [["servico", "permissões da chave de serviço"], ["gatilhosAuth", "gatilhos em auth.users"], ["politicasStorage", "políticas do Storage"], ["realtime", "publicação do Realtime"], ["rotinas", "rotinas do pg_cron (agenda e comando)"], ["buckets", "regras dos buckets"], ["objetos", "dono, tipo, tamanho e data dos arquivos"], ["historico", "histórico de migrations"], ["padraoPrivilegios", "privilégios padrão do projeto devolvidos"]])
     ok(`${n}: igual`, a[k] === r[k], a[k] === r[k] ? "" : `${a[k]} → ${r[k]}`);
+  psql("create table public.nasceu_depois (id int)"); ok("tabela criada DEPOIS da restauração não nasce gravável por visitante", psql("select has_table_privilege('anon','public.nasceu_depois','INSERT, UPDATE, DELETE, TRUNCATE')") === "f"); psql("drop table public.nasceu_depois");
   ok("rotinas voltam DESLIGADAS (ligar é decisão de quem restaura)", psql("select count(*) from cron.job where active") === "0");
   const novo = await http("/auth/v1/signup", { method: "POST", body: { email: "nova@pilha.test", password: "Aa1!nova-conta-x", data: { account_type: "casa", display_name: "Casa Nova" } } });
   ok("conta NOVA depois da restauração ganha perfil e casa (gatilhos de auth.users vivos)", psql(`select count(*) from public.houses where owner_id='${novo.json?.user?.id ?? novo.json?.id}'`) === "1");
