@@ -55,8 +55,9 @@ export function conferirComplementos(txt) {
 export const AUTH_SEM_DADOS = ["sessions", "refresh_tokens", "one_time_tokens", "flow_state", "mfa_challenges", "mfa_amr_claims", "webauthn_challenges", "saml_relay_states", "oauth_authorizations", "oauth_client_states"];
 /** O que torna a credencial perigosa demais para ficar num workflow; vazio = só leitura. */
 export const SQL_EXCESSOS = `select concat_ws(', ', case when r.rolsuper then 'superusuário' end, case when r.rolcreaterole or r.rolcreatedb or r.rolreplication then 'administração' end,
-  case when exists (select 1 from pg_roles x where x.rolname in ('postgres','service_role','authenticated','supabase_admin','pg_write_all_data') and x.oid <> r.oid and pg_has_role(r.oid, x.oid, 'MEMBER')) or r.rolname = 'postgres' then 'papel privilegiado' end,
-  case when exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public','auth','storage','vault','supabase_migrations') and c.relkind in ('r','p') and has_table_privilege(r.oid, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')) then 'escrita em tabelas' end,
+  case when exists (select 1 from pg_auth_members m where m.member = r.oid and m.roleid <> 'pg_read_all_data'::regrole) then 'papel privilegiado' end,
+  case when exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public','auth','storage','vault','supabase_migrations','cron') and n.nspname || '.' || c.relname <> 'cron.job_run_details'
+    and c.relkind in ('r','p') and has_table_privilege(r.oid, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')) then 'escrita em tabelas' end,
   case when has_schema_privilege(r.oid, 'public', 'CREATE') then 'criação de objetos' end) from pg_roles r where r.rolname = current_user`;
 export function cifrar(arquivoIn, arquivoOut, recipient) { run("age", ["-r", recipient.trim(), "-o", arquivoOut, arquivoIn]); }
 

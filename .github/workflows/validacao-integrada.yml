@@ -86,6 +86,8 @@ jobs:
         run: |
           BACKUP_EXIGIR_SOMENTE_LEITURA=true BACKUP_DB_URL="$(cat "$PILHA_DIR/url_backup.txt")" BACKUP_S3_ENDPOINT="$PILHA_S3_URL" BACKUP_S3_ACCESS_KEY_ID="$PILHA_S3_KEY" BACKUP_S3_SECRET_ACCESS_KEY="$PILHA_S3_SECRET" BACKUP_S3_REGION="$PILHA_S3_REGION" \
             node scripts/backup/backup_horario.mjs
+      - name: Suspensão imediata da credencial do backup
+        run: node scripts/homologacao/pilha_real.mjs suspender
       - name: Destruir a pilha 1 e subir a pilha 2 (projeto novo e vazio)
         run: |
           cd /tmp/projeto && supabase stop --no-backup
