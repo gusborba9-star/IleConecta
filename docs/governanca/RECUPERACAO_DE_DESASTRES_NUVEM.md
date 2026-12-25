@@ -5,7 +5,7 @@
 ## Arquitetura
 | Peça | Onde | O que faz | O que NÃO tem |
 |---|---|---|---|
-| Janela do papel | banco (`supabase/ops/backup_janela.sql`) | dá login ao `backup_leitura` por 5 a 60 min; vence sozinha | token de GitHub ou Cloudflare |
+| Janela do papel | banco (`supabase/ops/backup_janela.sql`) | dá login ao `backup_leitura` por 5 a 60 min; a cópia a encerra assim que lê o banco; se não, vence sozinha | token de GitHub ou Cloudflare |
 | Cópia | GitHub Actions, ambiente `backup` | dump + arquivos, cifra com `age`, envia ao R2 | chave privada, `tax_id_key` |
 | Restauração de prova | GitHub Actions, ambiente `restauracao` (aprovação obrigatória) | baixa cifrado, corta a rede, decifra, restaura, confere, destrói | credencial do banco; permissão de gravar no backup |
 | Vigia | Cloudflare Worker (`infra/vigia`) | dispara a cada hora, mede a idade da cópia, avisa por e-mail, fecha o RPO do dia, pede o ensaio mensal | banco, backup, chaves `age` |
@@ -14,6 +14,23 @@
 | Evidências | R2 `ileconecta-evidencias`, privado | horários, resultados, relatórios, RPO diário | dado de pessoa |
 
 Nenhuma peça sozinha lê o backup **e** entra no banco. A chave **mestra** `age` não existe em lugar nenhum da nuvem: a do ensaio é outra, trocável.
+
+## Janela do banco: como o acesso termina
+| Situação | O que acontece | Quem age |
+|---|---|---|
+| cópia leu o banco | janela encerrada antes de enviar qualquer coisa | a própria cópia (`encerrar`, que só reduz acesso) |
+| falha em qualquer etapa | encerrada na saída; o passo final do workflow repete, inclusive em cancelamento | cópia e workflow |
+| executor morre | a senha deixa de valer no prazo; as sessões caem em até ~20 s depois dele | PostgreSQL e a guarda (`pg_cron`) |
+| sessão aberta além do prazo, ou mantida pelo pooler sem cliente | derrubada em até ~20 s | guarda |
+| sessão que tenta impedir o fechamento (segura a linha do papel ou uma trava) | derrubada antes de o papel ser alterado | `desligar` |
+| segunda abertura com janela aberta | recusada; não estende o prazo nem derruba a cópia | `abrir` |
+| segunda execução do workflow | espera a primeira; depois encontra o banco fechado, reprova e não altera o conjunto existente | GitHub e banco |
+
+A guarda nasce na mesma transação que abre a janela (sem guarda não há janela) e só se remove quando não há janela, login nem sessão. **Limites:** se o executor morrer, a credencial ainda vale até o prazo da janela (8 a 10 min no contínuo; o que você escolher no manual). Se o `pg_cron` parar, novas entradas continuam barradas no prazo, mas uma sessão já aberta só cai com `fechar()` ou por inatividade (2 min). Se a senha for trocada por um invasor, a próxima cópia reprova: tratar como incidente.
+
+## Conjunto selado: como a restauração não mistura execuções
+Cada execução tem identificador próprio (data, hora e 16 dígitos sorteados), presente no nome de cada pedaço, dentro da lista de arquivos e no manifesto. O manifesto é o **selo**: só é gravado no fim, com tudo enviado e conferido, e leva o sha256 de cada pedaço cifrado e da lista de arquivos. A restauração escolhe o selo mais novo, usa só os nomes dele e recusa qualquer hash ou identificador diferente. Execução sem selo é avisada e ignorada. A retenção apaga conjuntos inteiros, selo primeiro. Prova: `supabase/verify/verify_conjunto.mjs`.
+**Limite:** dump, esquema e complementos são lidos em sequência, em segundos, e não no mesmo instante; os arquivos vêm depois do banco. Uma mudança de estrutura no meio da cópia reprova no ensaio (definições diferentes); não fazer cópia durante migration.
 
 ## Por que GitHub Actions
 | | GitHub Actions hospedado | VM temporária | Contêiner gerenciado |
@@ -49,7 +66,7 @@ Nenhuma peça sozinha lê o backup **e** entra no banco. A chave **mestra** `age
 8. A senha de cada pessoa é provada pela igualdade do resumo guardado; o login do ensaio usa senha descartável em conta restaurada.
 
 ## Suspeita de vazamento
-1. **Banco:** `select backup_ops.fechar();` e depois `papel_backup_suspender.sql`. Trocar os segredos das rotinas no cofre.
+1. **Banco:** `papel_backup_suspender.sql`, inteiro (derruba, bloqueia e retira a leitura). Trocar os segredos das rotinas no cofre.
 2. **R2:** apagar o token no painel; criar outro. **Arquivos:** apagar a chave S3 no Supabase.
 3. **Chave do ensaio:** gerar outro par, trocar os dois segredos `age`, apagar o token de leitura do R2. As cópias antigas continuam legíveis por quem tiver a chave velha **e** as cópias.
 4. **Token da vigia:** revogar no GitHub (só consegue acionar workflows). 5. Guardar as execuções e o `backup_ops.janelas`; avaliar com o advogado a comunicação à ANPD.
@@ -67,7 +84,7 @@ Cloudflare (Worker): `TOKEN_GITHUB` (granular, só este repositório, só *Actio
 
 ## Roteiro pelo celular
 **Fase A — preparar (uma vez, você).** 1. Cloudflare: criar os dois buckets, a trava e os tokens. 2. Página `scripts/backup/gerador/pagina.html`: gerar chaves; mestra no gerenciador de senhas e em cópia fora da internet. 3. Supabase, SQL Editor: copiar a `tax_id_key` para o gerenciador. 4. Supabase, Storage: criar a chave S3. 5. GitHub: criar os ambientes `backup` e `restauracao`, com você como aprovador e só `main`, e colar os segredos.
-**Fase B — primeira execução (com autorização).** 1. Claude: baseline e instalação da janela. 2. Você: na página, gerar a senha, colar o comando no SQL Editor (não liga o papel) e o `BACKUP_DB_URL` no GitHub. 3. Abrir: `select backup_ops.abrir(30);`. 4. Actions → *Backup* → *Run workflow* → aprovar. 5. Verde: `select backup_ops.fechar();` (se esquecer, vence). 6. Em até 90 min: *Restauração de prova* → *Run workflow* → aprovar. 7. Claude: baseline depois e registro.
+**Fase B — primeira execução (com autorização).** 1. Claude: baseline e instalação da janela. 2. Você: na página, gerar a senha, colar o comando no SQL Editor (não liga o papel) e o `BACKUP_DB_URL` no GitHub. 3. Abrir: `select backup_ops.abrir(30);`. 4. Actions → *Backup* → *Run workflow* → aprovar. 5. Nada a fechar: a cópia encerra a janela (conferir: `select motivo from backup_ops.janelas order by id desc limit 1;` = `copia_ok`). 6. Em até 90 min: *Restauração de prova* → *Run workflow* → aprovar. 7. Claude: baseline depois e registro.
 **Fase C — contínuo (autorização própria, depois da B aprovada).** 1. Publicar a vigia (Cloudflare, importar o repositório, pasta `infra/vigia`) com os segredos dela. 2. `backup_janela_agendar.sql`. 3. Retirar a aprovação do ambiente `backup` (a da restauração fica). 4. `BACKUP_ATIVO = true` e `LIGADA = sim`. 5. Sete dias seguidos dentro do limite para declarar o RPO atendido.
 **Rotina:** uma aprovação por mês no celular; e-mail só quando algo sai do normal.
 

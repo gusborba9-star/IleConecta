@@ -7,6 +7,7 @@
 //   restaurar  (em pilha NOVA e vazia) decifra e restaura banco, arquivos e donos; mede o tempo
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { spawnSync, spawn } from "node:child_process";
+import { conferirSelo, escolher, nomeDoSelo } from "../backup/conjunto.mjs";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -187,21 +188,71 @@ async function papel() {
   const lim = q(W + "select cron.unschedule('sonda');"); if (!lim.ok) console.log(lim.err.slice(0, 200));   // só o próprio papel remove a rotina dele
   ok("rotinas de volta ao estado anterior", psql("select count(*) from cron.job") === antes);
 }
-/** Janela do papel: o login só existe dentro dela e vence sozinho. Termina com o papel ligado, para o ensaio da suspensão. */
+/** Janela do papel: todo jeito de ela terminar, com o PostgreSQL, o pg_cron e o POOLER (Supavisor) reais. Termina com o papel ligado, para o ensaio da suspensão. */
 async function janela() {
-  const url = readFileSync(join(DIR, "url_backup.txt"), "utf8"), entra = () => cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", url], "select count(*) from auth.users").ok, tenta = (q) => cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", DB], q);
+  const url = readFileSync(join(DIR, "url_backup.txt"), "utf8"), u = new URL(url), viaPooler = `postgresql://backup_leitura.pooler-dev:${u.password}@127.0.0.1:54329/postgres`;
+  const tenta = (q, onde = DB) => cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", onde], q), espera = (ms) => new Promise((r) => setTimeout(r, ms)), entra = (onde = url) => tenta("select count(*) from auth.users", onde).ok, fora = () => !entra() && !entra(viaPooler);
+  const sessoes = () => Number(psql("select count(*) from pg_stat_activity where usename='backup_leitura'")), guarda = () => psql("select count(*) from cron.job where jobname='backup-janela-guarda'"), abrir = (m = 5) => psql(`select backup_ops.abrir(${m})`);
+  const vencer = (s) => psql(`do $$ begin execute format('alter role backup_leitura valid until %L', clock_timestamp() + interval '${s} seconds'); end $$; update backup_ops.janelas set vence_em = clock_timestamp() + interval '${s} seconds' where fechada_em is null;`);
+  const sessao = async (onde, q = "select 'dentro';") => { const p = spawn("psql", ["-X", "-q", "-At", "-d", onde]); p.s = ""; p.stdout.on("data", (d) => (p.s += d)); p.stderr.on("data", (d) => (p.s += d)); p.stdin.on("error", () => {}); p.fim = new Promise((r) => p.on("close", r)); p.stdin.write(q + "\n"); for (let i = 0; i < 80 && !/dentro/.test(p.s); i++) await espera(100); return p; };
+  const sozinha = async (n = 0) => { for (let i = 0; i < 60; i++) { if (sessoes() === n) return true; await espera(1000); } return false; };
+  const larga = (p) => { p.kill("SIGKILL"); };
   const sql = readFileSync(join(raiz, "supabase/ops/backup_janela.sql"), "utf8"), antes = tenta(sql); ok("com o papel ligado a instalação é recusada e desfeita", !antes.ok && /já está com login/.test(antes.err) && psql("select count(*) from pg_namespace where nspname='backup_ops'") === "0", antes.err.slice(0, 160));
-  psql("alter role backup_leitura with nologin"); ok("instalada como postgres, com o papel desligado", /^APROVADO/.test(psql(sql))); ok("instalar não abre acesso", !entra());
-  ok("abrir: a credencial passa a entrar", /^ABERTA/.test(psql("select backup_ops.abrir(5)")) && entra());
-  ok("prazo fora de 5 a 60 minutos é recusado", !tenta("select backup_ops.abrir(600)").ok && !tenta("select backup_ops.abrir(null)").ok);
-  psql("alter role backup_leitura valid until '2020-01-01'"); ok("vencida, a senha é recusada mesmo sem ninguém fechar", !entra());
-  psql("select backup_ops.abrir(5)"); const p = spawn("psql", ["-X", "-q", "-At", "-d", url]); let s = ""; p.stdout.on("data", (d) => (s += d)); p.stdin.on("error", () => {}); const fim = new Promise((r) => p.on("close", r)); p.stdin.write("select 'dentro';\n"); for (let i = 0; i < 50 && !/dentro/.test(s); i++) await new Promise((r) => setTimeout(r, 100));
-  const f = psql("select backup_ops.fechar()"); p.stdin.end(); await fim; ok("fechar: derruba a sessão aberta e bloqueia a entrada", /dentro/.test(s) && / 1 sessao/.test(f) && !entra(), f);
-  psql("select backup_ops.abrir(5); update backup_ops.janelas set vence_em = now() where fechada_em is null"); ok("a rotina de fechamento fecha o que venceu e não mexe quando não há nada", /^FECHADA/.test(psql("select backup_ops.fechar_vencidas()")) && !entra() && psql("select backup_ops.fechar_vencidas()") === "nada a fechar");
-  psql("alter role backup_leitura with login"); ok("login ligado por fora da janela é fechado pela rotina", /^FECHADA/.test(psql("select backup_ops.fechar_vencidas()")) && !entra());
+  psql("alter role backup_leitura with nologin"); ok("instalada como postgres, com o papel desligado; instalar não abre acesso", /^APROVADO/.test(psql(sql)) && fora());
+  // o pg_cron fica ligado só com a guarda: as rotinas das migrations são desativadas antes
+  const adm = DB.replace("//postgres:", "//supabase_admin:"), rotinas = psql("select count(*) from cron.job"); psql("select cron.alter_job(jobid, active := false) from cron.job"); tenta("alter system set cron.launch_active_jobs = on;\nselect pg_reload_conf();", adm);
+
+  // ---- abrir, expirar, segunda abertura ----
+  ok("abrir: entra direto e pelo pooler; a guarda nasce junto", /^ABERTA/.test(abrir()) && entra() && entra(viaPooler) && guarda() === "1", tenta("select 1", viaPooler).err.slice(0, 200));
+  const dois = tenta("select backup_ops.abrir(60)"); ok("segunda abertura é recusada: não estende o prazo nem derruba a cópia em andamento", !dois.ok && /já existe janela aberta/.test(dois.err) && entra());
+  const cem = await Promise.all(Array.from({ length: 6 }, () => new Promise((r) => { const p = spawn("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", DB, "-c", "select backup_ops.fechar(); select backup_ops.abrir(5)"]); p.on("close", r); }))); ok("aberturas simultâneas nunca deixam duas janelas", psql("select count(*) from backup_ops.janelas where fechada_em is null") === "1", cem.join(","));
+  ok("prazo fora de 5 a 60 minutos é recusado", !tenta("select backup_ops.fechar(); select backup_ops.abrir(600)").ok && !tenta("select backup_ops.abrir(null)").ok && fora());
+  abrir(); vencer(2); await espera(2500); ok("vencida, a senha é recusada na hora, direto e pelo pooler", fora());
+
+  // ---- sessões que sobrevivem ao prazo: ninguém chama nada; só a guarda, no pg_cron real ----
+  abrir(); const a = await sessao(url), b = await sessao(viaPooler), c = await sessao(url, "select 'dentro'; select pg_sleep(600);"); ok("três sessões abertas (direta, pelo pooler e ocupada)", [a, b, c].every((p) => /dentro/.test(p.s)) && sessoes() >= 3, `${sessoes()}`);
+  c.kill("SIGSTOP"); vencer(3); const t0 = Date.now(); ok("vencido o prazo, a guarda derruba todas sozinha, inclusive a de um cliente que sumiu sem avisar", await sozinha(), `${Math.round((Date.now() - t0) / 1000)} s`);
+  for (const p of [a, b]) { p.stdin.write("select 'ainda ' || count(*) from auth.users;\n"); p.stdin.end(); await p.fim; } larga(c); ok("nenhuma das sessões antigas lê mais nada", ![a, b].some((p) => /ainda/.test(p.s)) && fora());
+  for (let i = 0; i < 50 && guarda() !== "0"; i++) await espera(1000); ok("a guarda se remove quando não há janela, login nem sessão", guarda() === "0" && psql("select motivo from backup_ops.janelas order by id desc limit 1") === "venceu");
+
+  // ---- o pooler guarda a conexão depois que o cliente sai ----
+  abrir(); entra(viaPooler); const presas = sessoes(); const enc = tenta("set default_transaction_read_only = off;\nselect backup_ops.encerrar(true);", viaPooler);
+  ok("encerrar pela própria credencial, pelo pooler: ninguém mais entra", enc.ok && /ENCERRADA/.test(enc.out) && fora(), `${enc.err.slice(0, 160)} conexões mantidas pelo pooler antes: ${presas}`); ok("a conexão que o pooler ainda segurava é derrubada", await sozinha() && fora());
+
+  // ---- sessão hostil: tenta impedir o fechamento ----
+  abrir(); const h = await sessao(url, "set default_transaction_read_only=off; begin; alter role backup_leitura password 'refem'; select pg_advisory_lock(hashtext('backup_ops.janela')); lock table backup_ops.janelas in access share mode; select 'dentro';");
+  const t1 = Date.now(), f = tenta("select backup_ops.fechar()"); ok("sessão que segura a própria linha e as travas não impede o fechamento", /dentro/.test(h.s) && f.ok && /^FECHADA/.test(f.out.trim()) && fora() && await sozinha(), `${Date.now() - t1} ms ${f.err.slice(0, 160)}`); h.stdin.end(); await h.fim;
+  const poder = ["select backup_ops.abrir(5)", "select backup_ops.guarda()", "select backup_ops.desligar('venceu')", "select backup_ops.repescar()", "delete from backup_ops.janelas", "alter role backup_leitura valid until 'infinity'", "alter role backup_leitura login"];
+  abrir(); ok("a credencial só sabe encerrar: não abre, não estende, não mexe na guarda nem no registro", poder.every((q) => !tenta(`set default_transaction_read_only=off; ${q}`, url).ok) && !tenta("set default_transaction_read_only=off; select cron.unschedule('backup-janela-guarda')", url).ok && guarda() === "1"); psql("select backup_ops.fechar()");
+
+  // ---- a cópia de verdade, com o script do workflow, falhando em cada etapa ----
+  const bin = join(DIR, "bin-falha"); mkdirSync(bin, { recursive: true });
+  const real = Object.fromEntries(["pg_dump", "psql", "age", "rclone"].map((x) => [x, cmd("sh", ["-c", `command -v ${x}`]).out.trim()]));
+  const envB = { ...E, BACKUP_JANELA: "true", BACKUP_EXIGIR_SOMENTE_LEITURA: "true", BACKUP_EXIGIR_COMPLETO: "true", BACKUP_DB_URL: viaPooler, BACKUP_RCLONE_REMOTE: "DEST:bkp/falhas", BACKUP_S3_ENDPOINT: E.PILHA_S3_URL, BACKUP_S3_ACCESS_KEY_ID: E.PILHA_S3_KEY, BACKUP_S3_SECRET_ACCESS_KEY: E.PILHA_S3_SECRET, BACKUP_S3_REGION: E.PILHA_S3_REGION };
+  const copia = (extra = {}) => cmd("node", [join(raiz, "scripts/backup/backup_horario.mjs")], undefined, { ...envB, ...extra }), selos = () => (JSON.parse(cmd("rclone", ["lsjson", "-R", "--files-only", "DEST:bkp/falhas/manifest"]).out || "[]")).length;
+  const falhas = [["trava de privilégio", "psql", '*pg_auth_members*'], ["dump do banco", "pg_dump", "*-Fc*"], ["dump do esquema", "pg_dump", "*-s\\ *"], ["complementos", "psql", "*complementos.sql*"], ["cifra", "age", "*db.enc*"], ["envio", "rclone", "*copyto*db.enc*"], ["selo", "rclone", "*copyto*manifest.json*"]];
+  for (const [nome, prog, padrao] of falhas) {
+    for (const x of Object.keys(real)) writeFileSync(join(bin, x), `#!/bin/sh\n${x === prog ? `case "$*" in ${padrao}) echo falha-simulada >&2; exit 9;; esac\n` : ""}exec ${real[x]} "$@"\n`, { mode: 0o755 });
+    abrir(); const r = copia({ PATH: `${bin}:${E.PATH}` }), fechada = fora(); ok(`falha em "${nome}": execução reprova, janela já fechada, nada selado`, !r.ok && /falha-simulada/.test(r.out + r.err) && fechada && selos() === 0, `${r.out.slice(-160)}`); if (!fechada) psql("select backup_ops.fechar()");
+  }
+  abrir(); const sem = copia({ BACKUP_S3_SECRET_ACCESS_KEY: "errada" }); ok("falha nos arquivos do Storage: reprova, janela já fechada, nada selado", !sem.ok && fora() && selos() === 0 && /NÃO selada/.test(sem.out));
+
+  // ---- interrupção abrupta: o executor morre no meio do dump ----
+  writeFileSync(join(bin, "pg_dump"), `#!/bin/sh\nexec ${real.psql} -X -q -d "$BACKUP_DB_URL" -c "select pg_sleep(600)"\n`, { mode: 0o755 }); for (const x of ["psql", "age", "rclone"]) writeFileSync(join(bin, x), `#!/bin/sh\nexec ${real[x]} "$@"\n`, { mode: 0o755 });
+  abrir(); const m = spawn("node", [join(raiz, "scripts/backup/backup_horario.mjs")], { env: { ...envB, PATH: `${bin}:${E.PATH}` }, detached: true, stdio: "ignore" }); for (let i = 0; i < 100 && psql("select count(*) from pg_stat_activity where usename='backup_leitura' and query like '%pg_sleep(600)%' and state='active'") === "0"; i++) await espera(100);
+  const vivas = sessoes(); process.kill(-m.pid, "SIGKILL"); vencer(4); ok("executor morto no meio do dump: sem ninguém agir, prazo e guarda deixam o banco sem login e sem sessão", vivas > 0 && await sozinha() && fora() && psql("select rolcanlogin from pg_roles where rolname='backup_leitura'") === "f" && selos() === 0, `${vivas} sessão(ões) no momento da queda`);
+  abrir(); const canc = cmd("node", [join(raiz, "scripts/backup/backup_horario.mjs"), "--encerrar"], undefined, envB), dup = cmd("node", [join(raiz, "scripts/backup/backup_horario.mjs"), "--encerrar"], undefined, envB); ok("passo final do workflow (cancelamento): encerra a janela, e repetir não atrapalha", canc.ok && /encerrada/.test(canc.out) && fora() && dup.ok && /já estava fechada/.test(dup.out), dup.out + dup.err);
+
+  // ---- segunda execução ----
+  abrir(); const c1 = copia(), s1 = selos(), c2 = copia(), s2 = selos(); ok("a cópia boa encerra a janela por conta própria e sela um conjunto", c1.ok && s1 === 1 && psql("select motivo from backup_ops.janelas order by id desc limit 1") === "copia_ok", c1.out.slice(-300) + c1.err.slice(-200));
+  ok("segunda execução em seguida: não entra no banco, reprova e não altera o conjunto já selado", !c2.ok && s2 === 1 && fora(), c2.out.slice(-200));
+  ok("repescagem da hora: não abre se a cópia deu certo; abre se falhou", psql("select backup_ops.repescar()") === "sem repescagem" && (psql("update backup_ops.janelas set motivo = 'copia_falhou'"), /^ABERTA/.test(psql("select backup_ops.repescar()")))); psql("select backup_ops.fechar()");
+
+  psql("alter role backup_leitura with login valid until 'infinity'; select cron.schedule('backup-janela-guarda','20 seconds','select backup_ops.guarda()')"); let i = 0; while (i++ < 50 && entra()) await espera(1000); ok("login ligado por fora da janela é desligado pela guarda", fora());
   psql("revoke pg_read_all_data from backup_leitura"); ok("papel suspenso não abre janela", /papel suspenso/.test(tenta("select backup_ops.abrir()").err)); psql("grant pg_read_all_data to backup_leitura");
-  const a = psql("select count(*) from cron.job"); psql(readFileSync(join(raiz, "supabase/ops/backup_janela_agendar.sql"), "utf8")); ok("agendamento: duas rotinas novas, nada além", Number(psql("select count(*) from cron.job")) === Number(a) + 2); psql("select cron.unschedule('backup-janela-abrir'); select cron.unschedule('backup-janela-fechar')");
-  psql("select backup_ops.abrir(60); drop schema backup_ops cascade; alter role backup_leitura valid until 'infinity'"); ok("removível sem deixar resto", psql("select count(*) from cron.job") === a && entra());
+  await sozinha(); for (let k = 0; k < 50 && guarda() !== "0"; k++) await espera(1000); tenta("alter system set cron.launch_active_jobs = off;\nselect pg_reload_conf();", adm);
+  psql(readFileSync(join(raiz, "supabase/ops/backup_janela_agendar.sql"), "utf8")); ok("agendamento: duas rotinas novas, nada além", Number(psql("select count(*) from cron.job")) === Number(rotinas) + 2);
+  psql("select backup_ops.fechar(); select cron.unschedule(jobid) from cron.job where jobname like 'backup-janela-%'; drop schema backup_ops cascade; alter role backup_leitura with login valid until 'infinity'"); ok("removível sem deixar resto", psql("select count(*) from cron.job") === rotinas && entra());
 }
 /** Suspensão imediata, com uma sessão já aberta, e religação com senha nova. */
 async function suspender() {
@@ -223,15 +274,15 @@ async function restaurar() {
   const adm = DB.replace("//postgres:", "//supabase_admin:"); cmd("psql", ["-X", "-q", "-d", adm], "alter system set cron.launch_active_jobs = off;\nselect pg_reload_conf();");
   ok("o projeto novo está vazio", psql("select count(*) from auth.users") === "0" && psql("select count(*) from pg_tables where schemaname='public'") === "0");
   const R = join(DIR, "baixado"); mkdirSync(R, { recursive: true });
-  for (const [p, s] of [["db", "db.dump"], ["complementos", "comp.sql"], ["manifest", "manifest.json"]]) {
-    const l = JSON.parse(cmd("rclone", ["lsjson", "-R", "--files-only", `${E.BACKUP_RCLONE_REMOTE}/${p}`]).out || "[]").map((x) => x.Path).sort(); const f = l.at(-1), cif = join(R, `${s}.age`);
-    const c = cmd("rclone", ["copyto", `${E.BACKUP_RCLONE_REMOTE}/${p}/${f}`, p === "manifest" ? join(R, s) : cif]);
-    const d = p === "manifest" ? c : cmd("age", ["-d", "-i", E.PILHA_AGE_KEY, "-o", join(R, s), cif]); ok(`${s} baixado do destino externo${p === "manifest" ? "" : " e decifrado com a chave privada"}`, c.ok && d.ok, d.err || c.err);
+  const { execucao } = escolher(JSON.parse(cmd("rclone", ["lsjson", "-R", "--files-only", `${E.BACKUP_RCLONE_REMOTE}/manifest`]).out || "[]").map((x) => `manifest/${x.Path}`), []);
+  cmd("rclone", ["copyto", `${E.BACKUP_RCLONE_REMOTE}/${nomeDoSelo(execucao)}`, join(R, "manifest.json")]); const man = conferirSelo(JSON.parse(readFileSync(join(R, "manifest.json"), "utf8")), execucao);
+  for (const [p, s] of [["db", "db.dump"], ["complementos", "comp.sql"]]) {
+    const cif = join(R, `${s}.age`), c = cmd("rclone", ["copyto", `${E.BACKUP_RCLONE_REMOTE}/${man.partes[p].nome}`, cif]), d = cmd("age", ["-d", "-i", E.PILHA_AGE_KEY, "-o", join(R, s), cif]); ok(`${s} baixado do destino externo e decifrado com a chave privada`, c.ok && d.ok, d.err || c.err);
   }
-  const man = JSON.parse(readFileSync(join(R, "manifest.json"), "utf8")); ok("hash do dump e dos complementos confere com o manifesto", sha(readFileSync(join(R, "db.dump"))) === man.dump_sha256 && sha(readFileSync(join(R, "comp.sql"))) === man.complementos_sha256);
+  ok("hash do dump e dos complementos confere com o manifesto", sha(readFileSync(join(R, "db.dump"))) === man.dump_sha256 && sha(readFileSync(join(R, "comp.sql"))) === man.complementos_sha256);
   const rp = (fase) => cmd("node", [join(raiz, "scripts/backup/restaurar_projeto.mjs"), join(R, "db.dump"), join(R, "comp.sql"), fase], undefined, env);
   const b = rp("banco"); if (!ok("banco restaurado como postgres, sem superusuário", b.ok, b.ok ? b.out.trim() : b.out + b.err)) return;
-  const s = cmd("node", [join(raiz, "scripts/backup/storage_bytes.mjs"), "restaurar"], undefined, env); ok("arquivos reenviados pela API S3 do projeto restaurado", s.ok, (s.out + s.err).trim());
+  const s = cmd("node", [join(raiz, "scripts/backup/storage_bytes.mjs"), "restaurar", `${man.prefixo}/${man.arquivos.nome}`], undefined, env); ok("arquivos reenviados pela API S3 do projeto restaurado", s.ok, (s.out + s.err).trim());
   const o = rp("donos"); ok("donos, tipos e datas dos arquivos devolvidos", o.ok, (o.out + o.err).trim());
   const de_novo = rp("banco"); ok("restaurar por cima de um banco com dados é recusado", !de_novo.ok && /só se restaura em projeto novo e vazio/.test(de_novo.out));
   console.log(`TEMPO_DE_RESTAURACAO_SEGUNDOS=${((Date.now() - t0) / 1000).toFixed(1)} (dados sintéticos: não vale como RTO de produção)`);

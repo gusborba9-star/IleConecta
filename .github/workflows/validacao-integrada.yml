@@ -34,7 +34,7 @@ jobs:
   pilha:
     name: Supabase real local (Auth, RLS, Storage, MFA, backup e restauração)
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     env:
       PILHA_DIR: /tmp/pilha
       PILHA_AGE_KEY: /tmp/pilha/chave.txt
@@ -74,7 +74,7 @@ jobs:
           # O config.toml é temporário e fica fora do repositório (nenhum mecanismo automático aplica migrations neste projeto).
           mkdir -p /tmp/projeto && cd /tmp/projeto && supabase init --force >/dev/null
           python3 "$GITHUB_WORKSPACE/scripts/homologacao/pilha_config.py" supabase/config.toml
-          bash "$GITHUB_WORKSPACE/scripts/homologacao/pilha_subir.sh"
+          PILHA_COM_POOLER=1 bash "$GITHUB_WORKSPACE/scripts/homologacao/pilha_subir.sh"
       - run: node scripts/homologacao/pilha_real.mjs montar
       - run: node scripts/homologacao/pilha_real.mjs semear
       - name: Fumaça da API real
@@ -86,7 +86,7 @@ jobs:
         run: |
           BACKUP_EXIGIR_SOMENTE_LEITURA=true BACKUP_DB_URL="$(cat "$PILHA_DIR/url_backup.txt")" BACKUP_S3_ENDPOINT="$PILHA_S3_URL" BACKUP_S3_ACCESS_KEY_ID="$PILHA_S3_KEY" BACKUP_S3_SECRET_ACCESS_KEY="$PILHA_S3_SECRET" BACKUP_S3_REGION="$PILHA_S3_REGION" \
             node scripts/backup/backup_horario.mjs
-      - name: Janela do papel - abre, vence sozinha, fecha e derruba
+      - name: Janela do papel - vencimento, sessões, pooler, falha em cada etapa, queda e segunda execução
         run: node scripts/homologacao/pilha_real.mjs janela
       - name: Suspensão imediata da credencial do backup
         run: node scripts/homologacao/pilha_real.mjs suspender
@@ -101,8 +101,15 @@ jobs:
         run: |
           cd /tmp/projeto && supabase stop --no-backup && cd "$GITHUB_WORKSPACE"
           bash scripts/backup/nuvem/nuvem.sh preparar
+      - name: Nuvem - execução mais nova e incompleta no destino (não pode se misturar)
+        run: |
+          E="$(date -u +%F)/235959-$(openssl rand -hex 8)"
+          for p in "db/$E.dump.age" "schema/$E.sql.age" "storage-manifest/$E.json"; do echo lixo | rclone rcat "$BACKUP_RCLONE_REMOTE/$p"; done
       - name: Nuvem - baixar a cópia cifrada
-        run: bash scripts/backup/nuvem/nuvem.sh baixar
+        run: |
+          bash scripts/backup/nuvem/nuvem.sh baixar | tee /tmp/baixar.txt
+          grep -q "SEM selo" /tmp/baixar.txt
+          test "$(find /opt/ensaio/espelho/db /opt/ensaio/espelho/schema /opt/ensaio/espelho/complementos /opt/ensaio/espelho/manifest /opt/ensaio/espelho/storage-manifest -type f | sed -E 's/.*([0-9]{6}-[0-9a-f]{16}).*/\1/' | sort -u | wc -l)" = 1
       - name: Nuvem - sem isolamento provado nada é decifrado
         run: if BACKUP_AGE_KEY=x bash scripts/backup/nuvem/nuvem.sh restaurar; then exit 1; fi
       - name: Nuvem - provar o isolamento

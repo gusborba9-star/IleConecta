@@ -15,7 +15,7 @@ export const semConteudo = (t) => String(t ?? "").split("\n").filter((l) => !/^(
 export function relatorioFinal({ bruto, isolamento, destruido, execucao, sha }) {
   const r = bruto ? JSON.parse(bruto) : { itens: [], aprovado: false, motivo: "a restauração não chegou a produzir relatório" };
   const itens = (r.itens ?? []).map((i) => ({ criterio: String(i.criterio).slice(0, 4), nome: String(i.nome).slice(0, 200), ok: i.ok === true, detalhe: semConteudo(i.detalhe) }));
-  return { versao: 1, inicio: r.inicio ?? null, copia_de: r.backup ?? null, rpo_minutos: r.rpo_minutos ?? null, rto_segundos: r.rto_segundos ?? null, itens, isolamento, destruido, codigo: sha ?? null, execucao: execucao ?? null,
+  return { versao: 1, inicio: r.inicio ?? null, copia_de: r.backup ?? null, conjunto: r.execucao ?? null, rpo_minutos: r.rpo_minutos ?? null, rto_segundos: r.rto_segundos ?? null, itens, isolamento, destruido, codigo: sha ?? null, execucao: execucao ?? null,
     motivo: r.motivo, aprovado: r.aprovado === true && itens.length > 0 && itens.every((i) => i.ok) && isolamento.length > 0 && destruido };
 }
 export function atraso(ultimo, agora, limiteMin = 90) { const t = Date.parse(ultimo?.quando ?? ""); const min = Number.isFinite(t) ? Math.round((agora - t) / 60000) : null; return { min, ok: min !== null && min <= limiteMin && ultimo.completa === true }; }
@@ -26,7 +26,7 @@ async function cli([modo, arg], E) {
   const grava = (Key, o) => s3.send(new PutObjectCommand({ Bucket, Key, Body: Buffer.from(JSON.stringify(o, null, 1)), ContentType: "application/json" }));
   const exec = E.GITHUB_RUN_ID ? `${E.GITHUB_SERVER_URL}/${E.GITHUB_REPOSITORY}/actions/runs/${E.GITHUB_RUN_ID}` : null;
   if (modo === "backup") {
-    const r = JSON.parse(readFileSync(arg, "utf8")), c = carimbo(r.quando), o = { quando: r.quando, terminou: r.terminou, completa: r.completa === true, execucao: exec };
+    const r = JSON.parse(readFileSync(arg, "utf8")), c = carimbo(r.quando), o = { conjunto: r.execucao, quando: r.quando, terminou: r.terminou, completa: r.completa === true, execucao: exec };
     await grava(`execucoes/${c.dia}/${c.hora}.json`, o); if (o.completa) await grava("estado/ultimo.json", o); console.log("evidência da cópia gravada"); return 0;
   }
   if (modo === "restauracao") {

@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
+import { conferirArquivos, conferirSelo, escolher, nomeDoSelo } from "./conjunto.mjs";
 
 const LOCAL = /^(https?|postgres(ql)?):\/\/([^@/]*@)?(127\.0\.0\.1|localhost)[:/]/;
 export const alvoLocal = (u) => LOCAL.test(String(u ?? ""));
@@ -61,19 +62,23 @@ export function objetosDoEsquema(txt, schema = "public") {
 async function ensaio(E) {
   let bad = 0; const itens = []; const ok = (crit, nome, c, det = "") => { itens.push({ criterio: crit, nome, ok: !!c, detalhe: String(det).slice(0, 400) }); console.log(E.ENSAIO_LOG_PUBLICO === "true" ? `${c ? "PASS" : "FAIL"} [${crit}] ${nome.replace(/\d+/g, "#")}` : `${c ? "PASS" : "FAIL"} [${crit}] ${nome}${det !== "" ? " — " + String(det).slice(0, 400) : ""}`); if (!c) bad++; return !!c; };
   if (!alvoLocal(E.RESTAURAR_DB_URL) || !alvoLocal(E.RESTAURAR_S3_ENDPOINT)) { console.error("Recusado: o ensaio só restaura em 127.0.0.1/localhost."); return 2; }
-  const env = { ...E, PGTZ: "UTC" }, cmd = (c, a, input) => { const r = spawnSync(c, a, { env, input, encoding: "utf8", maxBuffer: 1 << 30 }); return { ok: !r.error && r.status === 0, out: r.stdout ?? "", err: r.error?.message ?? r.stderr ?? "" }; };
+  const env = { ...E, PGTZ: "UTC" }, cmd = (c, a, input, amb = env) => { const r = spawnSync(c, a, { env: amb, input, encoding: "utf8", maxBuffer: 1 << 30 }); return { ok: !r.error && r.status === 0, out: r.stdout ?? "", err: r.error?.message ?? r.stderr ?? "" }; };
   const falta = ["BACKUP_RCLONE_REMOTE", "BACKUP_AGE_KEY_FILE", ...(E.BACKUP_ESPELHO_DIR ? [] : ["BACKUP_DEST_ENDPOINT", "BACKUP_DEST_ACCESS_KEY_ID", "BACKUP_DEST_SECRET_ACCESS_KEY"])].filter((k) => !E[k]); if (falta.length) { console.error(`Falta: ${falta.join(", ")}`); return 2; }
   const aqui = new URL(".", import.meta.url).pathname, D = E.ENSAIO_DIR ?? "/tmp/ensaio-restauracao"; mkdirSync(D, { recursive: true }); chmodSync(D, 0o700);
   const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex"), remote = E.BACKUP_RCLONE_REMOTE.replace(/\/+$/, ""), t0 = Date.now(), rel = { inicio: new Date(t0).toISOString() };
   const fim = () => { rel.itens = itens; rel.aprovado = bad === 0; const p = join(D, "relatorio.json"); writeFileSync(p, JSON.stringify(rel, null, 1)); console.log(`\n${itens.length - bad}/${itens.length} verificações passaram — ${bad ? "REPROVADO" : "APROVADO"}\nrelatório (sem dados pessoais): ${p}`); return bad ? 1 : 0; };
-  // 1) o conjunto do MESMO horário: o do manifesto mais novo (o manifesto é gravado por último; sem ele a cópia não terminou)
-  const l = cmd("rclone", ["lsjson", "-R", "--files-only", `${remote}/manifest`]); const m = (l.ok ? JSON.parse(l.out || "[]") : []).map((x) => x.Path).sort().at(-1);
-  if (!ok("B1", "destino acessível e com backup concluído", m, l.err.slice(0, 200))) return fim();
-  const base = m.replace(/\.json$/, ""), arq = { db: "dump.age", schema: "sql.age", complementos: "sql.age" };
-  if (!ok("B1", "manifesto baixado", cmd("rclone", ["copyto", `${remote}/manifest/${m}`, join(D, "manifest.json")]).ok)) return fim();
-  const man = JSON.parse(readFileSync(join(D, "manifest.json"), "utf8")), p = (k) => join(D, `${k}.aberto`); rel.backup = man.quando;
-  for (const [k, ext] of Object.entries(arq)) {
-    const c = cmd("rclone", ["copyto", `${remote}/${k}/${base}.${ext}`, join(D, `${k}.age`)]), d = c.ok ? cmd("age", ["-d", "-i", E.BACKUP_AGE_KEY_FILE, "-o", p(k), join(D, `${k}.age`)]) : c;
+  // 1) UM conjunto selado: os nomes e os hashes vêm do selo (conjunto.mjs); nada é procurado por horário
+  const l = cmd("rclone", ["lsjson", "-R", "--files-only", `${remote}/manifest`]); const { execucao } = escolher((l.ok ? JSON.parse(l.out || "[]") : []).map((x) => `manifest/${x.Path}`), []);
+  if (!ok("B1", "destino acessível e com conjunto completo", execucao, l.err.slice(0, 200))) return fim();
+  if (!ok("B1", "manifesto baixado", cmd("rclone", ["copyto", `${remote}/${nomeDoSelo(execucao)}`, join(D, "manifest.json")]).ok)) return fim();
+  let man, motivo = ""; try { man = conferirSelo(JSON.parse(readFileSync(join(D, "manifest.json"), "utf8")), execucao); } catch (e) { motivo = e.message; }
+  if (!ok("B1", "o selo descreve um conjunto inteiro da mesma execução", man, motivo)) return fim();
+  const p = (k) => join(D, `${k}.aberto`); rel.backup = man.quando; rel.execucao = execucao;
+  const la = cmd("rclone", ["copyto", `${remote}/${man.arquivos.nome}`, join(D, "arquivos.json")]); try { if (!la.ok) throw new Error(la.err); conferirArquivos(readFileSync(join(D, "arquivos.json")), man); motivo = ""; } catch (e) { motivo = e.message; }
+  if (!ok("B2", "a lista de arquivos do Storage é a selada e é da mesma execução do banco", !motivo, motivo)) return fim();
+  for (const [k, x] of Object.entries(man.partes)) {
+    const c = cmd("rclone", ["copyto", `${remote}/${x.nome}`, join(D, `${k}.age`)]); if (!ok("B2", `${k}: é o pedaço selado desta execução`, c.ok && sha(join(D, `${k}.age`)) === x.cifrado_sha256, c.err)) return fim();
+    const d = cmd("age", ["-d", "-i", E.BACKUP_AGE_KEY_FILE, "-o", p(k), join(D, `${k}.age`)]);
     if (!ok("B3", `${k}: baixado e decifrado com a chave privada`, d.ok, d.err.slice(0, 200))) return fim();
   }
   if (!ok("B2", "sha256 dos três arquivos igual ao do manifesto", sha(p("db")) === man.dump_sha256 && sha(p("schema")) === man.schema_sha256 && sha(p("complementos")) === man.complementos_sha256)) return fim();
@@ -81,7 +86,7 @@ async function ensaio(E) {
   // 2) restauração, na ordem oficial
   const rp = (f) => cmd("node", [join(aqui, "restaurar_projeto.mjs"), p("db"), p("complementos"), f]);
   const b = rp("banco"); if (!ok("B4", "banco restaurado como postgres, sem superusuário", b.ok, (b.out + b.err).trim())) return fim();
-  const s = cmd("node", [join(aqui, "storage_bytes.mjs"), "restaurar"]); ok("B9", "arquivos decifrados, conferidos (sha256) e reenviados pela API S3", s.ok, (s.out + s.err).trim().split("\n")[0]);
+  const s = cmd("node", [join(aqui, "storage_bytes.mjs"), "restaurar", `${man.prefixo ? man.prefixo + "/" : ""}${man.arquivos.nome}`], undefined, { ...env, BACKUP_ESPELHO_PREFIXO: man.prefixo }); ok("B9", "arquivos decifrados, conferidos (sha256) e reenviados pela API S3", s.ok, (s.out + s.err).trim().split("\n")[0]);
   const o = rp("donos"); ok("B9", "todo registro de arquivo tem o arquivo; donos e datas devolvidos", o.ok, (o.out + o.err).trim());
   rel.rto_segundos = Math.round((Date.now() - t0) / 1000);
   // 3) conferência: dump × restaurado, linha a linha

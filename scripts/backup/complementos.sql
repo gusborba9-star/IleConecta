@@ -21,7 +21,7 @@ select linha from (
                     where n.nspname = 'public' and pg_get_userbyid(d.defaclrole) = 'postgres' and d.defaclobjtype::text = letra and pg_get_userbyid(a.grantee) = papel having count(*) > 0), '')
     from (values ('tables','r'), ('sequences','S'), ('functions','f')) t(tipo, letra), (values ('anon'), ('authenticated'), ('service_role')) p(papel)
   -- rotinas voltam DESLIGADAS: num ensaio elas chamariam o endereço de produção; ligar é decisão de quem restaura
-  union all select 50, jobname, format('select cron.alter_job(cron.schedule(%L, %L, %L), active := false);', jobname, schedule, command) from cron.job where active and jobname is not null
+  union all select 50, jobname, format('select cron.alter_job(cron.schedule(%L, %L, %L), active := false);', jobname, schedule, command) from cron.job where active and jobname is not null and jobname not like 'backup-janela-%'
   union all select 60, version, format('insert into supabase_migrations.schema_migrations(version, name) values (%L, %L) on conflict do nothing;', version, name) from supabase_migrations.schema_migrations
   union all select 90, name, '-- recriar no cofre (Vault), valor NÃO incluído: ' || regexp_replace(name, '[^A-Za-z0-9_ -]', '', 'g') from vault.secrets where name is not null
 ) x order by o, k;

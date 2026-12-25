@@ -16,4 +16,6 @@ secao("storage.s3_protocol", "enabled", "true")
 secao("edge_runtime", "enabled", "false")
 secao("studio", "enabled", "false")
 secao("analytics", "enabled", "false")
+secao("db.pooler", "enabled", "true")          # só sobe com PILHA_COM_POOLER=1 (pilha_subir.sh): mesmo pooler do hospedado, modo sessão
+secao("db.pooler", "pool_mode", '"session"')
 open(p, "w").write(s)

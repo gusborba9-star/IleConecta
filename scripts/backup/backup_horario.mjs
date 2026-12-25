@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { destinatarios, argsDe } from "./destinatarios.mjs";
 import { join } from "node:path";
+import { novaExecucao, nomeDaParte, nomeDoSelo, nomeDosArquivos, prefixoDoRemoto, conferirSelo, escolher, paraApagar, quandoDe } from "./conjunto.mjs";
 
 export const ATRASO_MAX_MIN = 90;
 const OBRIGATORIAS = ["BACKUP_DB_URL", "BACKUP_AGE_RECIPIENT", "BACKUP_RCLONE_REMOTE"];
@@ -23,23 +24,8 @@ export function faltando(env) {
 }
 export const storageConfigurado = (env) => STORAGE.every((k) => String(env[k] ?? "").trim());
 
-/** Nome do objeto horário: db/AAAA-MM-DD/HHMM.dump.age (UTC). */
-export function nomeDoObjeto(prefixo, agora, ext) {
-  const iso = agora.toISOString();
-  return `${prefixo}/${iso.slice(0, 10)}/${iso.slice(11, 13)}${iso.slice(14, 16)}.${ext}`;
-}
-/** Idade em minutos do objeto mais novo da lista [{Path, ModTime}]; null se não há nenhum. */
-export function idadeDoMaisNovoMin(lista, agora) {
-  const t = (lista ?? []).map((x) => Date.parse(x.ModTime)).filter(Number.isFinite);
-  return t.length ? Math.round((agora.getTime() - Math.max(...t)) / 60000) : null;
-}
-/** Retenção: horários por 48 h; depois só a PRIMEIRA cópia de cada dia (UTC), por 30 dias; nada além disso. Devolve os caminhos a apagar.
- *  (Antes valia "a das 00h": o GitHub atrasa ou pula agendamentos, e um dia sem a execução das 00h ficaria sem nenhuma cópia.) */
-export function paraApagar(lista, agora) {
-  const xs = (lista ?? []).map((x) => ({ p: x.Path, m: /(\d{4}-\d{2}-\d{2})\/(\d{4})\./.exec(x.Path ?? ""), idadeH: (agora.getTime() - Date.parse(x.ModTime)) / 3600000 })).filter((x) => x.m && Number.isFinite(x.idadeH));
-  const primeira = {}; for (const { m } of xs) if (!primeira[m[1]] || m[2] < primeira[m[1]]) primeira[m[1]] = m[2];
-  return xs.filter((x) => x.idadeH > 24 * 30 || (x.idadeH > 48 && x.m[2] !== primeira[x.m[1]])).map((x) => x.p);
-}
+/** Idade em minutos da última cópia CONCLUÍDA (selada); null se não há nenhuma. */
+export function idadeDaUltimaMin(selos, agora) { const e = escolher(selos, []).execucao; return e ? Math.round((agora.getTime() - quandoDe(e)) / 60000) : null; }
 const sha = (p) => createHash("sha256").update(readFileSync(p)).digest("hex");
 function run(cmd, args, { env = process.env, input } = {}) {
   const r = spawnSync(cmd, args, { env, input, encoding: "utf8", maxBuffer: 1 << 28 });
@@ -62,6 +48,14 @@ export const SQL_EXCESSOS = `select concat_ws(', ', case when r.rolsuper then 's
   case when has_schema_privilege(r.oid, 'public', 'CREATE') then 'criação de objetos' end) from pg_roles r where r.rolname = current_user`;
 export function cifrar(arquivoIn, arquivoOut, recipient) { run("age", [...argsDe(recipient), "-o", arquivoOut, arquivoIn]); }
 
+/** Fecha a janela do banco pela própria credencial (backup_ops.encerrar só sabe REDUZIR acesso). Se não der, a janela vence sozinha e o fechamento automático do banco derruba o que sobrar. */
+export function encerrarJanela(env, ok) {
+  if (env.BACKUP_JANELA !== "true") return null;
+  const r = spawnSync("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-c", "set default_transaction_read_only = off", "-c", `select backup_ops.encerrar(${ok ? "true" : "false"})`, "-d", env.BACKUP_DB_URL], { env: { ...env, PGCONNECT_TIMEOUT: "15" }, encoding: "utf8", timeout: 30000 });
+  const fechou = r.status === 0 && /^ENCERRADA/.test(r.stdout.trim()), recusada = !fechou && /not permitted to log in|password authentication failed|SASL|no pg_hba|Tenant or user not found/i.test(String(r.stderr));
+  console.log(fechou ? "janela do banco encerrada" : recusada ? "janela do banco já estava fechada: a credencial não entra" : "::warning::não foi possível encerrar a janela agora; ela vence sozinha e o banco derruba as sessões");
+  return fechou || recusada;
+}
 async function executar(env) {
   const falta = faltando(env);
   const exigir = env.BACKUP_EXIGIR_COMPLETO === "true";   // no workflow é sempre true: cópia que não aconteceu, ou sem os arquivos, não pode terminar verde
@@ -70,10 +64,11 @@ async function executar(env) {
   if (falta.length) { console.log(`::warning::Backup horário NÃO configurado. Falta: ${falta.join(", ")}.`); console.log("NAO_CONFIGURADO"); return 0; }
   const agora = new Date(); const dir = mkdtempSync(join(tmpdir(), "bk-")); const remote = env.BACKUP_RCLONE_REMOTE.replace(/\/+$/, "");
   const rc = (...a) => run("rclone", a, { env });
-  let atrasado = null, bytesFalhou = false;
+  const execucao = novaExecucao(agora), listar = (pref) => JSON.parse(rc("lsjson", "-R", "--files-only", `${remote}/${pref}`) || "[]").map((x) => `${pref}/${x.Path}`);
+  let atrasado = null, bytesFalhou = false, bancoLido = false;
   try {
     // 0) vigia: a cópia anterior está em dia? (o próprio agendamento do GitHub pode atrasar/pular)
-    try { const l = JSON.parse(rc("lsjson", "-R", "--files-only", `${remote}/db`) || "[]"); const m = idadeDoMaisNovoMin(l, agora); if (m === null) console.log("primeira execução: nenhuma cópia anterior"); else if (m > ATRASO_MAX_MIN) atrasado = m; }
+    try { const m = idadeDaUltimaMin(listar("manifest"), agora); if (m === null) console.log("primeira execução: nenhuma cópia anterior"); else if (m > ATRASO_MAX_MIN) atrasado = m; }
     catch { console.log("sem cópia anterior legível (primeira execução ou destino vazio)"); }
     // trava: no workflow a credencial precisa ser o papel só de leitura (supabase/ops/papel_backup_leitura.sql)
     if (env.BACKUP_EXIGIR_SOMENTE_LEITURA === "true") { const x = run("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-c", SQL_EXCESSOS, "-d", env.BACKUP_DB_URL]).trim(); if (x) throw new Error(`credencial do banco com privilégio além da leitura (${x}): use o papel backup_leitura`); }
@@ -86,25 +81,31 @@ async function executar(env) {
     const comp = join(dir, "complementos.out.sql");
     const linhas = run("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-f", new URL("./complementos.sql", import.meta.url).pathname, "-d", env.BACKUP_DB_URL]);
     conferirComplementos(linhas); writeFileSync(comp, linhas);
-    const man = { quando: agora.toISOString(), dump_sha256: sha(dump), dump_bytes: statSync(dump).size, schema_sha256: sha(esq), complementos_sha256: sha(comp), versao_pg_dump: run("pg_dump", ["--version"]).trim() };
-    for (const [arq, pref, ext] of [[dump, "db", "dump.age"], [esq, "schema", "sql.age"], [comp, "complementos", "sql.age"]]) { const enc = join(dir, `${pref}.enc`); cifrar(arq, enc, env.BACKUP_AGE_RECIPIENT); rc("copyto", enc, `${remote}/${nomeDoObjeto(pref, agora, ext)}`); }
-    writeFileSync(join(dir, "manifest.json"), JSON.stringify(man)); rc("copyto", join(dir, "manifest.json"), `${remote}/${nomeDoObjeto("manifest", agora, "json")}`);
+    bancoLido = true; encerrarJanela(env, true);   // o banco não é mais necessário: o acesso acaba aqui, antes de enviar qualquer coisa
+    const man = { versao: 2, execucao, prefixo: prefixoDoRemoto(remote), partes: {}, arquivos: null, quando: agora.toISOString(), dump_sha256: sha(dump), dump_bytes: statSync(dump).size, schema_sha256: sha(esq), complementos_sha256: sha(comp), versao_pg_dump: run("pg_dump", ["--version"]).trim() };
+    for (const [arq, pref] of [[dump, "db"], [esq, "schema"], [comp, "complementos"]]) { const enc = join(dir, `${pref}.enc`); cifrar(arq, enc, env.BACKUP_AGE_RECIPIENT); man.partes[pref] = { nome: nomeDaParte(pref, execucao), cifrado_sha256: sha(enc) }; rc("copyto", enc, `${remote}/${man.partes[pref].nome}`); }
     // 3) bytes dos arquivos do Storage (cópia append-only com manifesto e verificação: scripts/backup/storage_bytes.mjs); falha aqui reprova a execução, mas depois do dump
     if (storageConfigurado(env)) {
-      const r = spawnSync("node", [new URL("./storage_bytes.mjs", import.meta.url).pathname, "backup"], { env, encoding: "utf8", maxBuffer: 1 << 26 });
+      const saida = join(dir, "arquivos.json"), r = spawnSync("node", [new URL("./storage_bytes.mjs", import.meta.url).pathname, "backup"], { env: { ...env, BACKUP_EXECUCAO: execucao, BACKUP_ARQUIVOS_SAIDA: saida, BACKUP_DB_URL: "" }, encoding: "utf8", maxBuffer: 1 << 26 });
       console.log(String(r.stdout ?? "").trim().split("\n").slice(-25).join("\n")); if (r.status !== 0) { console.log(`::error::Cópia dos bytes do Storage falhou (código ${r.status}): ${String(r.stderr ?? "").replace(/postgres(ql)?:\/\/[^\s]+/g, "postgres://***").slice(0, 200)}`); bytesFalhou = true; }
+      else { man.arquivos = JSON.parse(readFileSync(saida, "utf8")); if (man.arquivos.nome !== nomeDosArquivos(execucao)) throw new Error("a lista de arquivos do Storage não é desta execução"); }
     } else console.log("::warning::Bytes do Storage NÃO copiados: faltam BACKUP_S3_ENDPOINT / BACKUP_S3_ACCESS_KEY_ID / BACKUP_S3_SECRET_ACCESS_KEY (os metadados vão no dump; os arquivos não).");
-    // retenção
+    // 4) SELO: só agora o conjunto passa a existir para a restauração
+    if (!bytesFalhou) {
+      man.terminou = new Date().toISOString(); if (man.arquivos) conferirSelo(man, execucao);
+      writeFileSync(join(dir, "manifest.json"), JSON.stringify(man)); rc("copyto", join(dir, "manifest.json"), `${remote}/${nomeDoSelo(execucao)}`);
+    } else console.log("::error::Execução NÃO selada: os arquivos do Storage não foram copiados por inteiro; a restauração vai ignorá-la.");
+    // retenção, por conjunto; se alguma listagem falhar, nada é apagado
     let naoApagou = 0;
-    for (const pref of ["db", "schema", "complementos", "manifest"]) {
-      let l = []; try { l = paraApagar(JSON.parse(rc("lsjson", "-R", "--files-only", `${remote}/${pref}`) || "[]"), agora); } catch { naoApagou++; }
-      for (const p of l) try { rc("deletefile", `${remote}/${pref}/${p}`); } catch { naoApagou++; }   // uma recusa (trava de retenção no destino) não impede as demais
+    if (!bytesFalhou) {
+      let l = []; try { l = paraApagar(["manifest", "db", "schema", "complementos"].flatMap(listar), agora); } catch { console.log("::warning::Retenção adiada: o destino não pôde ser listado por inteiro."); }
+      for (const p of l) try { rc("deletefile", `${remote}/${p}`); } catch { naoApagou++; }   // uma recusa (trava de retenção no destino) não impede as demais
     }
     if (naoApagou) console.log(`::warning::Retenção: ${naoApagou} cópia(s) antiga(s) não puderam ser apagadas (trava ou permissão do destino). O backup de agora está íntegro.`);
-    console.log(`backup concluído ${man.quando}: dump ${man.dump_bytes} bytes, sha256 ${man.dump_sha256.slice(0, 12)}…`);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    if (!bytesFalhou) console.log(`backup concluído ${man.quando}: dump ${man.dump_bytes} bytes, sha256 ${man.dump_sha256.slice(0, 12)}…`);
+  } finally { rmSync(dir, { recursive: true, force: true }); if (!bancoLido) encerrarJanela(env, false); }
   // resumo sem dado nenhum do projeto, para as evidências (scripts/backup/nuvem/evidencia.mjs)
-  if (env.BACKUP_RESUMO_FILE) writeFileSync(env.BACKUP_RESUMO_FILE, JSON.stringify({ quando: agora.toISOString(), terminou: new Date().toISOString(), completa: !bytesFalhou, anterior_min: atrasado }));
+  if (env.BACKUP_RESUMO_FILE) writeFileSync(env.BACKUP_RESUMO_FILE, JSON.stringify({ execucao, quando: agora.toISOString(), terminou: new Date().toISOString(), completa: !bytesFalhou, anterior_min: atrasado }));
   if (bytesFalhou) return 1;
   if (atrasado !== null) { console.log(`::error::A cópia anterior tinha ${atrasado} min (limite ${ATRASO_MAX_MIN}): o RPO de 1 h foi violado. Esta execução já refez a cópia.`); return 1; }
   return 0;
@@ -122,11 +123,11 @@ function selftest() {
   ok("configuração completa passa", faltando({ BACKUP_DB_URL: "postgresql://u:p@h/db", BACKUP_AGE_RECIPIENT: AGE, BACKUP_RCLONE_REMOTE: "d:b" }).length === 0);
   ok("Storage só com as 3 variáveis", !storageConfigurado({ BACKUP_S3_ENDPOINT: "x" }) && storageConfigurado({ BACKUP_S3_ENDPOINT: "x", BACKUP_S3_ACCESS_KEY_ID: "a", BACKUP_S3_SECRET_ACCESS_KEY: "b" }));
   const t0 = new Date("2026-12-23T15:07:00Z");
-  ok("nome do objeto em UTC", nomeDoObjeto("db", t0, "dump.age") === "db/2026-12-23/1507.dump.age");
-  ok("idade do mais novo", idadeDoMaisNovoMin([{ ModTime: "2026-12-23T14:00:00Z" }, { ModTime: "2026-12-23T13:00:00Z" }], t0) === 67 && idadeDoMaisNovoMin([], t0) === null);
-  const L = [["2026-12-23/1400", "2026-12-23T14:00:00Z"], ["2026-12-20/1400", "2026-12-20T14:00:00Z"], ["2026-12-20/0000", "2026-12-20T00:00:00Z"], ["2026-12-19/0317", "2026-12-19T03:17:00Z"], ["2026-12-19/0417", "2026-12-19T04:17:00Z"], ["2026-11-01/0000", "2026-11-01T00:00:00Z"]].map(([p, m]) => ({ Path: `${p.split("/")[0]}/${p.split("/")[1]}.dump.age`, ModTime: m }));
-  const ap = paraApagar(L, t0);
-  ok("retenção: apaga horário velho (48 h) e diário com mais de 30 dias; mantém o recente e a primeira cópia do dia, mesmo sem a das 00h", ap.length === 3 && ap.includes("2026-12-19/0417.dump.age") && ap.some((x) => x.startsWith("2026-12-20/1400")) && ap.some((x) => x.startsWith("2026-11-01")));
+  const id = (dia, h, k = "a") => `${dia}/${h}-${k.repeat(16)}`, todas = (e, selo = true) => [...(selo ? [nomeDoSelo(e)] : []), ...["db", "schema", "complementos"].map((p) => nomeDaParte(p, e))];
+  ok("nome da execução em UTC, com sorteio", /^2026-12-23\/150700-[0-9a-f]{16}$/.test(novaExecucao(t0)) && novaExecucao(t0) !== novaExecucao(t0));
+  ok("idade da última cópia: só a selada conta", idadeDaUltimaMin([nomeDoSelo(id("2026-12-23", "140000")), nomeDoSelo(id("2026-12-23", "130000"))], t0) === 67 && idadeDaUltimaMin([], t0) === null);
+  const L = [...todas(id("2026-12-23", "140000")), ...todas(id("2026-12-20", "001700"), false), ...todas(id("2026-12-20", "031700")), ...todas(id("2026-12-20", "041700")), ...todas(id("2026-11-01", "000000")), ...todas(id("2026-12-23", "130000"), false)], ap = paraApagar(L, t0);
+  ok("retenção por conjunto: a execução incompleta das 00h não toma o lugar do primeiro conjunto completo do dia; nada fica pela metade; o selo sai primeiro", ap.length === 11 && !ap.some((x) => /031700|140000|130000/.test(x)) && ap.filter((x) => /001700/.test(x)).length === 3 && ap.slice(0, 2).every((x) => x.startsWith("manifest/")));
   const d = mkdtempSync(join(tmpdir(), "bkt-"));
   try {
     const k = spawnSync("age-keygen", [], { encoding: "utf8" }); if (k.status !== 0) { console.log("SKIP age não instalado (o workflow instala)"); }
@@ -141,4 +142,4 @@ function selftest() {
   } finally { rmSync(d, { recursive: true, force: true }); }
   console.log(`\n${total - bad}/${total} verificações passaram (autoteste, sem rede e sem segredos)`); return bad ? 1 : 0;
 }
-if (process.argv[1]?.endsWith("backup_horario.mjs")) process.exit(process.argv.includes("--selftest") ? selftest() : await executar(process.env).catch((e) => { console.log(`::error::Backup falhou: ${String(e.message ?? e).replace(/postgres(ql)?:\/\/[^\s]+/g, "postgres://***")}`); return 1; }));
+if (process.argv[1]?.endsWith("backup_horario.mjs")) process.exit(process.argv.includes("--selftest") ? selftest() : process.argv.includes("--encerrar") ? (encerrarJanela(process.env, false), 0) : await executar(process.env).catch((e) => { console.log(`::error::Backup falhou: ${String(e.message ?? e).replace(/postgres(ql)?:\/\/[^\s]+/g, "postgres://***")}`); return 1; }));
