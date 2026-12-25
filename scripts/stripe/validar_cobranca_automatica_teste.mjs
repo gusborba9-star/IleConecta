@@ -54,8 +54,9 @@ const guardedFetch = async (url, opts) => {
   if (data?.livemode === true || data?.error?.livemode === true) { console.error("ABORTADO: o Stripe respondeu livemode=true. Nada mais será feito."); process.exit(3); }
   return { ok: res.ok, status: res.status, json: async () => data };
 };
+// Content-Type só quando há corpo: a API v2 recusa (415) leitura que declare formulário
 async function api(path, form, method) {
-  const r = await guardedFetch(`https://api.stripe.com${path}`, { method: method ?? (form ? "POST" : "GET"), headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/x-www-form-urlencoded", "Stripe-Version": STRIPE_API_VERSION }, body: form ? formBody(form) : undefined });
+  const r = await guardedFetch(`https://api.stripe.com${path}`, { method: method ?? (form ? "POST" : "GET"), headers: { Authorization: `Bearer ${secret}`, "Stripe-Version": STRIPE_API_VERSION, ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) }, body: form ? formBody(form) : undefined });
   const data = await r.json();
   if (!r.ok) throw new Error(`${method ?? (form ? "POST" : "GET")} ${path.split("?")[0]} ${r.status} ${data?.error?.code ?? ""}`);
   return data;
