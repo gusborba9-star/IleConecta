@@ -41,10 +41,10 @@ jobs:
       BACKUP_RCLONE_REMOTE: "DEST:bkp/ile"
       RCLONE_CONFIG_DEST_TYPE: s3
       RCLONE_CONFIG_DEST_PROVIDER: Other
-      RCLONE_CONFIG_DEST_ENDPOINT: http://127.0.0.1:47802
+      RCLONE_CONFIG_DEST_ENDPOINT: http://127.0.0.1:17802
       RCLONE_CONFIG_DEST_ACCESS_KEY_ID: S3RVER
       RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY: S3RVER
-      BACKUP_DEST_ENDPOINT: http://127.0.0.1:47802
+      BACKUP_DEST_ENDPOINT: http://127.0.0.1:17802
       BACKUP_DEST_ACCESS_KEY_ID: S3RVER
       BACKUP_DEST_SECRET_ACCESS_KEY: S3RVER
     steps:
@@ -66,7 +66,7 @@ jobs:
       - name: Destino externo do backup (S3 emulado) e par de chaves descartável
         run: |
           mkdir -p "$PILHA_DIR/s3"
-          nohup node -e 'const S=require(process.cwd()+"/scripts/backup/node_modules/s3rver");new S({port:47802,address:"127.0.0.1",silent:true,directory:process.env.PILHA_DIR+"/s3",configureBuckets:[{name:"bkp"}]}).run()' > "$PILHA_DIR/s3.log" 2>&1 &
+          nohup node -e 'const S=require(process.cwd()+"/scripts/backup/node_modules/s3rver");new S({port:17802,address:"127.0.0.1",silent:true,directory:process.env.PILHA_DIR+"/s3",configureBuckets:[{name:"bkp"}]}).run()' > "$PILHA_DIR/s3.log" 2>&1 &
           age-keygen -o "$PILHA_AGE_KEY" 2>/dev/null
           echo "BACKUP_AGE_RECIPIENT=$(age-keygen -y "$PILHA_AGE_KEY")" >> "$GITHUB_ENV"
       - name: Subir a pilha 1 (origem)
@@ -86,6 +86,8 @@ jobs:
         run: |
           BACKUP_EXIGIR_SOMENTE_LEITURA=true BACKUP_DB_URL="$(cat "$PILHA_DIR/url_backup.txt")" BACKUP_S3_ENDPOINT="$PILHA_S3_URL" BACKUP_S3_ACCESS_KEY_ID="$PILHA_S3_KEY" BACKUP_S3_SECRET_ACCESS_KEY="$PILHA_S3_SECRET" BACKUP_S3_REGION="$PILHA_S3_REGION" \
             node scripts/backup/backup_horario.mjs
+      - name: Suspensão imediata da credencial do backup
+        run: node scripts/homologacao/pilha_real.mjs suspender
       - name: Destruir a pilha 1 e subir a pilha 2 (projeto novo e vazio)
         run: |
           cd /tmp/projeto && supabase stop --no-backup

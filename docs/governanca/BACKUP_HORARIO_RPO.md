@@ -60,18 +60,21 @@ Num projeto Supabase **novo e vazio** (os scripts recusam o de produção e recu
 - **Não tem:** escrita, exclusão, criação, administração, acesso a `postgres`/`service_role`, nem leitura em claro do cofre. Provado na pilha real do Supabase a cada PR (`pilha_real.mjs papel`), e o backup do CI é feito com ele.
 - **Por que não menos:** o `postgres` não pode conceder `USAGE` no schema `auth` nem `SELECT` em 12 das relações dele; só `pg_read_all_data` alcança. Sem `BYPASSRLS` o dump falha e as rotinas somem.
 - **Trava:** o workflow mede os privilégios antes de copiar e reprova credencial com escrita ou administração.
-- **Risco que permanece:** quem obtiver a senha **lê** todos os dados, inclusive contas, hashes de senha, segredos de segundo fator e conversas. Não altera nada nas tabelas. Pelas permissões que a plataforma dá a todos os papéis, também pode agendar uma rotina própria (que roda só com leitura) e fazer requisições de rede pelo banco.
-- **Compensações:** segredo só no ambiente `backup`, restrito à `main`; TLS obrigatório; senha aleatória de 256 bits, trocada a cada 90 dias e em qualquer suspeita; sessões e tokens do Auth fora da cópia; conferir que toda rotina é do `postgres` (`select count(*) from cron.job where username <> 'postgres'` = 0; hoje é 0; só o próprio papel remove uma rotina dele, então, se aparecer uma, desativar o papel e tratar como incidente); suspensão imediata com `alter role backup_leitura nologin`.
+- **Nasce desligado:** o roteiro cria o papel sem login e sem senha, dentro de uma transação que se desfaz se qualquer conferência falhar. O login só é ligado pelo comando de `senha_papel_backup.mjs`, na hora do uso.
+- **Risco que permanece (medido no hospedado em 24/12, só leitura):** quem obtiver a senha **lê** todos os dados, inclusive contas, hashes de senha, segredos de segundo fator e conversas. Não altera dado do projeto. A plataforma, porém, concede a **todos** os papéis escrita em três tabelas internas que o `postgres` não pode revogar: `net.http_request_queue`, `net._http_response` e `cron.job_run_details` (apagar registro). Na prática: fazer requisições de rede pelo banco; ler ou desviar uma chamada interna enquanto está na fila (os cabeçalhos levam segredos das rotinas, como o `cron_secret`); apagar o registro de execuções; agendar rotina própria. Também pode trocar a própria senha e criar tabelas temporárias.
+- **Compensações:** papel **ligado só durante o uso** e suspenso logo depois com `supabase/ops/papel_backup_suspender.sql` (enquanto o agendamento contínuo não existir); segredo só no ambiente `backup`, restrito à `main`; TLS obrigatório; senha aleatória de 256 bits, nova a cada religação; sessões e tokens do Auth fora da cópia; nenhuma rotina de outro papel (`select count(*) from cron.job where username <> 'postgres'` = 0; hoje é 0). Suspeita de vazamento: suspender **e** trocar os segredos das rotinas no cofre.
+- **Suspensão imediata:** o roteiro bloqueia novas entradas, retira a leitura e derruba as sessões abertas. Provado na pilha real com uma sessão aberta; pelo pooler hospedado, conferir no primeiro uso.
 
 ## Decisões em aberto do proprietário
 1. **RPO contínuo de 1 hora: NÃO garantido.** O agendador do GitHub não entrega a cada hora (ver limites). Escolher disparador externo ou Pro + PITR.
 2. **Arquivos de contas excluídas:** o backup nunca os apaga. Falta definir o prazo de retenção e a forma de eliminação (LGPD), de preferência com o advogado, **antes** de ligar o agendamento contínuo.
 
 ## Procedimento de execução
-1. Criar o papel `backup_leitura` e a senha (seção acima); cadastrar os segredos acima; ligar a trava do bucket.
+1. Criar o papel `backup_leitura` (desligado); no dia, ligar com senha nova (seção acima); cadastrar os segredos acima; ligar a trava do bucket.
 2. `supabase/ops/p2_baseline.sql` (leitura): todas as linhas `ok`; guardar a saída.
 3. Actions → *Backup horario* → *Run workflow* (branch `main`). Aprova: verde, `0 falha(s)`, `0 problema(s)`, quantidade de arquivos igual à de `storage.objects` (23 em 24/12).
 4. **Em até 90 minutos** (senão o RPO do ensaio reprova; basta rodar o passo 3 de novo), no computador: `bash scripts/backup/ensaio_local.sh ~/ensaio.env`. Modelo do arquivo: `scripts/backup/ensaio.env.exemplo`, com uma credencial do destino **só de leitura**, diferente da do GitHub. O roteiro baixa, decifra, confere hashes, sobe um Supabase local, restaura, compara linha a linha com o dump, testa login e RLS, mede os tempos, grava `relatorio-ensaio-….json` (sem dados pessoais) e destrói tudo.
+   Terminada a cópia do passo 3, rodar `papel_backup_suspender.sql`: o ensaio não usa o banco de produção.
 5. Aprovado: criar `BACKUP_ATIVO = true` (ver o limite do agendador abaixo). Repetir o passo 4 todo mês.
 **Computador do ensaio:** Docker em execução, Supabase CLI, Node 22, Python 3, cliente PostgreSQL **17**, `age` e `rclone` (Windows: WSL2 com Ubuntu). Cerca de 10 GB livres.
 

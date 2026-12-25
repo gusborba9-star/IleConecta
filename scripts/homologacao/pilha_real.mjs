@@ -6,7 +6,7 @@
 //   conferir X login, RLS, MFA, arquivos e estrutura; "antes" grava a referência, "depois" compara com ela
 //   restaurar  (em pilha NOVA e vazia) decifra e restaura banco, arquivos e donos; mede o tempo
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawnSync, spawn } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -164,9 +164,10 @@ async function conferir(quando) {
 
 /** O papel do backup contra a pilha real: cria pelo roteiro oficial, como `postgres`, e tenta tudo o que ele NÃO pode fazer. */
 async function papel() {
-  const { A } = ler(), senha = randomBytes(24).toString("base64url"), { verificador } = await import("../backup/senha_papel_backup.mjs"), { SQL_EXCESSOS } = await import("../backup/backup_horario.mjs");
-  const linha = psql(readFileSync(join(raiz, "supabase/ops/papel_backup_leitura.sql"), "utf8")); ok("roteiro cria o papel como postgres, sem superusuário, e a conferência passa", linha === "t|t|t", linha);
-  psql(`alter role backup_leitura password '${verificador(senha)}'`);
+  const { A } = ler(), senha = randomBytes(24).toString("base64url"), { sqlLigar } = await import("../backup/senha_papel_backup.mjs"), { SQL_EXCESSOS } = await import("../backup/backup_horario.mjs");
+  const linha = psql(readFileSync(join(raiz, "supabase/ops/papel_backup_leitura.sql"), "utf8")); ok("roteiro cria o papel como postgres, sem superusuário, e as conferências passam", /^APROVADO/.test(linha), linha);
+  ok("recém-criado não abre acesso: sem login e sem senha", psql("select rolcanlogin from pg_roles where rolname='backup_leitura'") === "f");
+  psql(sqlLigar(senha));
   const url = DB.replace(/\/\/[^@]*@/, `//backup_leitura:${senha}@`); writeFileSync(join(DIR, "url_backup.txt"), url, { mode: 0o600 });
   const q = (sql) => { const r = cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", url], sql); return { ...r, out: r.out.trim() }; }, W = "set default_transaction_read_only = off;\n";   // o papel pode desligar essa barreira: os testes a desligam
   ok("entra com a senha (verificador SCRAM gerado fora do banco)", q("select current_user").out === "backup_leitura", q("select 1").err);
@@ -179,10 +180,26 @@ async function papel() {
   nega("virar postgres", "set role postgres"); nega("virar service_role", "set role service_role"); nega("criar papel", "create role x"); nega("dar a si administração", "alter role backup_leitura createrole"); nega("dar-se escrita", "grant pg_write_all_data to backup_leitura");
   nega("ler segredo do cofre em claro", "select decrypted_secret from vault.decrypted_secrets"); nega("CPF/CNPJ pela função do sistema", "select public.tax_id_key()"); nega("rodar programa no servidor", "copy (select 1) to program 'true'"); nega("ler arquivo do servidor", "select pg_read_file('/etc/passwd')");
   const antes = psql("select count(*) from cron.job"), ap = q(W + "select cron.unschedule(jobid) from cron.job where username='postgres' limit 1;"); ok("não remove rotina de outro papel", psql("select count(*) from cron.job") === antes, ap.err.trim().split("\n")[0]);
-  const ag = q(W + "select cron.schedule('sonda','0 0 1 1 *','select 1');"), net = q(W + "begin; select net.http_get('http://127.0.0.1:9/'); rollback;");   // privilégio de PUBLIC dado pela plataforma: não some com GRANT/REVOKE do papel
-  console.log(`RESIDUAL agendar rotina própria: ${ag.ok ? "PERMITIDO" : "negado"} | requisição de rede pelo banco: ${net.ok ? "PERMITIDO" : "negado"} ${ag.err.slice(0, 120)} ${net.err.slice(0, 120)}`);
+  // o hospedado tem pg_net; aqui ele entra só para medir o que PUBLIC permite e sai em seguida (nunca com requisição pendente)
+  const temNet = cmd("psql", ["-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", DB], "create extension pg_net with schema extensions;"); if (!temNet.ok) console.log("pg_net:", temNet.err.slice(0, 160));
+  const ag = q(W + "select cron.schedule('sonda','0 0 1 1 *','select 1');"), net = q(W + "begin; select net.http_get('http://127.0.0.1:9/'); rollback;"), fila = q(W + "begin; update net.http_request_queue set url = url; delete from cron.job_run_details; rollback;"); psql("drop extension if exists pg_net");   // privilégio de PUBLIC dado pela plataforma: não some com GRANT/REVOKE do papel
+  console.log(`RESIDUAL agendar rotina própria: ${ag.ok ? "PERMITIDO" : "negado"} | requisição de rede pelo banco: ${net.ok ? "PERMITIDO" : "negado"} | mexer na fila do pg_net e no registro do pg_cron: ${fila.ok ? "PERMITIDO" : "negado"} ${ag.err.slice(0, 120)} ${net.err.slice(0, 120)}`);
   const lim = q(W + "select cron.unschedule('sonda');"); if (!lim.ok) console.log(lim.err.slice(0, 200));   // só o próprio papel remove a rotina dele
   ok("rotinas de volta ao estado anterior", psql("select count(*) from cron.job") === antes);
+}
+/** Suspensão imediata, com uma sessão já aberta, e religação com senha nova. */
+async function suspender() {
+  const url = readFileSync(join(DIR, "url_backup.txt"), "utf8"), entra = (u) => cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", u], "select count(*) from auth.users");
+  ok("antes: a credencial entra e lê", entra(url).ok);
+  const p = spawn("psql", ["-X", "-q", "-At", "-d", url]); let saida = ""; p.stdout.on("data", (d) => (saida += d)); p.stderr.on("data", (d) => (saida += d)); const fechou = new Promise((r) => p.on("close", r));
+  p.stdin.on("error", () => {}); p.stdin.write("select 'dentro';\n"); for (let i = 0; i < 50 && !/dentro/.test(saida); i++) await new Promise((r) => setTimeout(r, 100));
+  const t0 = Date.now(), r = psql(readFileSync(join(raiz, "supabase/ops/papel_backup_suspender.sql"), "utf8")).split("\n"), ms = Date.now() - t0;
+  ok("roteiro de suspensão confirma: suspenso, nenhuma rotina do papel", r.at(-1) === "t|0", r.join(" ")); ok("a sessão aberta foi derrubada", /dentro/.test(saida) && r.includes("t"), `${ms} ms`);
+  p.stdin.write("select 'ainda ' || count(*) from auth.users;\n"); p.stdin.end(); await fechou; ok("a sessão antiga não lê mais nada", !/ainda/.test(saida), saida.trim().split("\n").at(-1));
+  const n = entra(url); ok("a credencial suspensa não entra de novo", !n.ok && /not permitted to log in/.test(n.err), n.err.trim().slice(0, 160));
+  const { sqlLigar } = await import("../backup/senha_papel_backup.mjs"), nova = randomBytes(24).toString("base64url"); psql(sqlLigar(nova));
+  ok("religada com senha nova: a nova entra e a antiga não", entra(url.replace(/:[^:@]*@/, `:${nova}@`)).ok && !entra(url).ok);
+  psql(readFileSync(join(raiz, "supabase/ops/papel_backup_suspender.sql"), "utf8")); psql("drop role backup_leitura"); ok("o papel pode ser removido sem deixar resto", psql("select count(*) from pg_roles where rolname='backup_leitura'") === "0");
 }
 
 async function restaurar() {
@@ -205,5 +222,5 @@ async function restaurar() {
 }
 
 const [, , fase, arg] = process.argv;
-try { await ({ montar, semear, papel, conferir: () => conferir(arg), restaurar }[fase])(); } catch (e) { ok(`fase ${fase} sem erro inesperado`, false, e.stack); }
+try { await ({ montar, semear, papel, suspender, conferir: () => conferir(arg), restaurar }[fase])(); } catch (e) { ok(`fase ${fase} sem erro inesperado`, false, e.stack); }
 console.log(`\n${total - bad}/${total} verificações passaram (${fase}${arg ? " " + arg : ""}, pilha REAL local do Supabase)`); process.exit(bad ? 1 : 0);

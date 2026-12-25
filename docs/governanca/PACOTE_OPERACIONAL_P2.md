@@ -44,7 +44,7 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 ## 4. Tabela de pré-condições
 | Item | Estado atual comprovado | Evidência | Pendência | Ação necessária | Exige autorização específica? |
 |---|---|---|---|---|---|
-| `main`, deploy, produção | `d94059b` (merge da #430); produção READY no mesmo SHA; login e painel conferidos pelo proprietário em 24/12 | git/API, `version.json` | nenhuma | reconferir no início do P2 | não (leitura) |
+| `main`, deploy, produção | `492a143` (merge da #431); produção READY no mesmo SHA; login e painel conferidos pelo proprietário em 24/12 | git/API, `version.json` | nenhuma | reconferir no início do P2 | não (leitura) |
 | **PR única de fechamento #429** | **integrada** em 24/12 (`ab07036`) | git/API | nenhuma | — | não |
 | Correções do workflow de backup (#430) | **integradas** em 24/12 (`d94059b`) | git/API | nenhuma | — | não |
 | Baseline do banco | 77 migrations, última 0230; 38 rotinas; livros 57/49; 0 eventos pendentes; 3 extensões; `health_cron` antiga | `p2_baseline.sql` (leitura, 23/12) | repetir no dia | rodar no início e no fim do P2 | não (leitura) |

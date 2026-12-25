@@ -14,9 +14,9 @@ const S3rver = createRequire(new URL("../../scripts/backup/package.json", import
 let bad = 0, total = 0; const ok = (n, c, d = "") => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}${d ? " — " + String(d).slice(0, 220) : ""}`); if (!c) bad++; };
 const base = mkdtempSync(join(tmpdir(), "s3v-"));
 const sobe = (nome, porta, buckets) => new Promise((res, rej) => { const s = new S3rver({ port: porta, address: "127.0.0.1", silent: true, directory: join(base, nome), configureBuckets: buckets.map((name) => ({ name })) }); s.run((e) => (e ? rej(e) : res(s))); });
-const [sOrig, sBkp, sAlvo] = [await sobe("o", 47801, ["avatars", "docs"]), await sobe("b", 47802, ["bkp"]), await sobe("a", 47803, [])];
+const [sOrig, sBkp, sAlvo] = [await sobe("o", 17801, ["avatars", "docs"]), await sobe("b", 17802, ["bkp"]), await sobe("a", 17803, [])];
 const cred = { accessKeyId: "S3RVER", secretAccessKey: "S3RVER" };
-const src = criarCliente({ endpoint: "http://127.0.0.1:47801", ...cred }), dstRaw = criarCliente({ endpoint: "http://127.0.0.1:47802", ...cred }), alvo = criarCliente({ endpoint: "http://127.0.0.1:47803", ...cred });
+const src = criarCliente({ endpoint: "http://127.0.0.1:17801", ...cred }), dstRaw = criarCliente({ endpoint: "http://127.0.0.1:17802", ...cred }), alvo = criarCliente({ endpoint: "http://127.0.0.1:17803", ...cred });
 const comandos = []; const dst = { send: (c) => { comandos.push(c.constructor.name); return dstRaw.send(c); } };   // espião: registra tudo o que o backup manda ao destino
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const put = (cli, Bucket, Key, Body) => cli.send(new PutObjectCommand({ Bucket, Key, Body, ContentLength: Body.length }));
@@ -69,7 +69,7 @@ await put(dstRaw, B, "ile/storage/docs/vazio.txt", Buffer.alloc(0));
 const r = await restaurar({ dst, destinoBucket: B, prefixo: P, alvo, manifesto: m3.manifesto });
 ok("restauração (estado original, sem versões): sem problemas e com o objeto novo", r.problemas.length === 0 && r.restaurados === 5, JSON.stringify(r));
 ok("bytes restaurados idênticos (sha256), inclusive o 6 MB e o vazio", sha(await get(alvo, "docs", "ritual/ata.pdf")) === sha(OBJ["docs/ritual/ata.pdf"]) && (await get(alvo, "docs", "vazio.txt")).length === 0 && sha(await get(alvo, "avatars", "casa-1/logo.png")) === sha(OBJ["avatars/casa-1/logo.png"]));
-const r2 = await restaurar({ dst, destinoBucket: B, prefixo: P, alvo: criarCliente({ endpoint: "http://127.0.0.1:47803", ...cred }), manifesto: m3.manifesto, incluirVersoes: true });
+const r2 = await restaurar({ dst, destinoBucket: B, prefixo: P, alvo: criarCliente({ endpoint: "http://127.0.0.1:17803", ...cred }), manifesto: m3.manifesto, incluirVersoes: true });
 ok("restauração 'mais recente' põe a versão nova no lugar do original", sha(await get(alvo, "avatars", "casa-1/logo.png")) === sha(novoConteudo) && r2.problemas.length === 0);
 await put(alvo, "avatars", "casa-1/logo.png", OBJ["avatars/casa-1/logo.png"]);
 
@@ -116,7 +116,7 @@ const par = spawnSync("age-keygen", [], { encoding: "utf8" }), pub = /public key
 
 // linha de comando que o workflow usa (backup + verificação), contra os mesmos servidores
 {
-  const envC = { ...process.env, BACKUP_AGE_RECIPIENT: pub, BACKUP_RCLONE_REMOTE: "DEST:bkp/cli", BACKUP_DEST_ENDPOINT: "http://127.0.0.1:47802", BACKUP_DEST_ACCESS_KEY_ID: "S3RVER", BACKUP_DEST_SECRET_ACCESS_KEY: "S3RVER", BACKUP_S3_ENDPOINT: "http://127.0.0.1:47801", BACKUP_S3_ACCESS_KEY_ID: "S3RVER", BACKUP_S3_SECRET_ACCESS_KEY: "S3RVER" };
+  const envC = { ...process.env, BACKUP_AGE_RECIPIENT: pub, BACKUP_RCLONE_REMOTE: "DEST:bkp/cli", BACKUP_DEST_ENDPOINT: "http://127.0.0.1:17802", BACKUP_DEST_ACCESS_KEY_ID: "S3RVER", BACKUP_DEST_SECRET_ACCESS_KEY: "S3RVER", BACKUP_S3_ENDPOINT: "http://127.0.0.1:17801", BACKUP_S3_ACCESS_KEY_ID: "S3RVER", BACKUP_S3_SECRET_ACCESS_KEY: "S3RVER" };
   const rodar = (env) => new Promise((res) => { const p = spawn("node", ["scripts/backup/storage_bytes.mjs", "backup"], { env }); let stdout = "", stderr = ""; p.stdout.on("data", (d) => (stdout += d)); p.stderr.on("data", (d) => (stderr += d)); p.on("close", (status) => res({ status, stdout, stderr })); });   // assíncrono: os servidores S3 vivem neste processo
   const c1 = await rodar(envC);
   ok("CLI do workflow: copia, verifica e sai com 0, sem imprimir credenciais", c1.status === 0 && /verificação: \d+ conferidos, 0 problema/.test(c1.stdout) && !/S3RVER/.test(c1.stdout + c1.stderr), c1.stdout + c1.stderr);
