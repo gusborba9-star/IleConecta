@@ -32,6 +32,15 @@ test("o segredo é mascarado mesmo quando vaza numa mensagem de erro", () => {
   const r = run({ key: KEY, mode: "leak" }); assert.equal(r.status, 1);
   assert.ok(!r.out.includes(KEY) && !r.out.includes("ABCDEF1234567890"), r.out); assert.ok(r.out.includes("***"));
 });
+test("conta cujo webhook ouviria o teste: aborta (4) sem criar nada, com ou sem --conferir", () => {
+  for (const mode of ["ouve", "tudo", "sem-permissao", "muitos"]) for (const args of [[], ["--conferir"]]) {
+    const r = run({ key: KEY, mode, args }); assert.notEqual(r.status, 0, mode); if (mode !== "sem-permissao") assert.equal(r.status, 4, mode);
+    assert.ok(r.calls.length >= 2 && r.calls.every((c) => c.method === "GET"), mode);
+  }
+});
+test("--conferir em conta isolada: aprova só com leituras", () => {
+  for (const mode of ["livre", "desligado", "test"]) { const r = run({ key: KEY, mode, args: ["--conferir"] }); assert.equal(r.status, 0, r.out); assert.deepEqual(r.calls.map((c) => [c.method, c.path]), [["GET", "/v1/balance"], ["GET", "/v1/webhook_endpoints"]]); }
+});
 test("--cleanup só apaga objeto com a marca do script e só fala com api.stripe.com", () => {
   const r = run({ key: KEY, args: ["--cleanup"] }); assert.equal(r.status, 0, r.out);
   const del = r.calls.filter((c) => c.method === "DELETE").map((c) => c.path);

@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       acao:
-        description: "validar = roda os cenarios; limpar = remove so os clientes marcados por este teste"
+        description: "conferir = so leitura (chave e isolamento); validar = roda os cenarios; limpar = remove so os clientes marcados por este teste"
         type: choice
-        options: [validar, limpar]
-        default: validar
+        options: [conferir, validar, limpar]
+        default: conferir
 permissions: {}
 concurrency:
   group: stripe-teste-idempotencia
@@ -32,4 +32,9 @@ jobs:
           ACAO: ${{ inputs.acao }}
         run: |
           echo "::add-mask::$STRIPE_TEST_SECRET"
-          if [ "$ACAO" = "limpar" ]; then node scripts/stripe/validar_cobranca_automatica_teste.mjs --cleanup; else node scripts/stripe/validar_cobranca_automatica_teste.mjs; fi
+          case "$ACAO" in
+            conferir) node scripts/stripe/validar_cobranca_automatica_teste.mjs --conferir ;;
+            validar) node scripts/stripe/validar_cobranca_automatica_teste.mjs ;;
+            limpar) node scripts/stripe/validar_cobranca_automatica_teste.mjs --cleanup ;;
+            *) echo "acao desconhecida"; exit 2 ;;
+          esac

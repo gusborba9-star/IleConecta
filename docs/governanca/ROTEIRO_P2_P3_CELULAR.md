@@ -1,0 +1,50 @@
+# Roteiro do P2 e do P3 pelo celular — 25/12/2026
+
+**Estado: preparado; nada executado.** Cada bloco marcado com 🔒 altera algo hospedado e só começa com a autorização do proprietário. Valores nunca vão para a conversa. Motivos e riscos: `RECUPERACAO_DE_DESASTRES_NUVEM.md` e `VALIDACAO_STRIPE_TESTE_IDEMPOTENCIA.md`.
+Os dois são independentes. O P3 é o mais curto: 1 segredo.
+
+## P3 — V1 (cobrança automática em Stripe TEST)
+1. 🔒 Stripe: abrir a **área restrita (sandbox) "Área restrita de Ilê Conecta"** → Desenvolvedores → Chaves de API → copiar a chave secreta `sk_test_…`.
+   **Não usar a conta principal:** ela avisa a `platform-billing` publicada a cada pagamento aprovado, e o teste gravaria avisos rejeitados no banco de produção. O validador agora se recusa a rodar nela.
+2. 🔒 GitHub: Settings → Environments → criar `stripe-teste` (só a branch `main`, você como revisor) → segredo `STRIPE_TEST_SECRET`.
+3. Actions → *Stripe TESTE* → *Run workflow* → **conferir**. Só lê. Esperado: "Isolamento confirmado" e "pronta para validar".
+4. Mesmo workflow → **validar** (3 a 6 min). Esperado: **20/20**.
+5. Mesmo workflow → **limpar**. Remove também os 2 clientes de teste que sobraram de 19/12 e 25/12.
+
+| Resultado | O que fazer |
+|---|---|
+| 20/20 | P3 concluído; libera o P6 depois do P4 e do P5 |
+| "ABORTADO… webhook" | a chave é da conta principal: trocar pela da área restrita |
+| erro ao criar o pagamento | a área restrita está com cadastro incompleto e pode recusar cartão: criar outra área restrita, vazia, e repetir do passo 1 |
+| qualquer FAIL A–G | parar; não seguir para o P6 |
+
+## P2 — backup real e restauração comprovada
+### Fase A: preparar (uma vez)
+| # | Onde | Fazer | Guarda em |
+|---|---|---|---|
+| A1 🔒 | Cloudflare, R2 | buckets privados `ileconecta-backup` e `ileconecta-evidencias` | — |
+| A2 🔒 | bucket do backup | trava: 2 dias em `db/`, `schema/`, `complementos/`, `manifest/`; 30 dias em `storage/`, `storage-versoes/`, `storage-manifest/` | — |
+| A3 🔒 | R2, tokens | três: (1) backup, ler e gravar, só o bucket do backup; (2) restauração, **só ler**, só o bucket do backup; (3) evidências, ler e gravar, só o bucket das evidências | gerenciador de senhas |
+| A4 | página de chaves, no celular | gerar os dois pares; a **mestra** no gerenciador e em cópia fora da internet | gerenciador + papel |
+| A5 | Supabase, SQL Editor | copiar a chave do CPF/CNPJ (só leitura): `select decrypted_secret from vault.decrypted_secrets where name = 'tax_id_key';` | gerenciador |
+| A6 🔒 | Supabase, Storage, S3 | criar a chave de acesso | gerenciador |
+| A7 🔒 | GitHub, Environments | criar `backup` e `restauracao`: só `main`, você como aprovador; colar os segredos abaixo | — |
+
+**Ambiente `backup` (9):** `BACKUP_DB_URL` (só na fase B), `BACKUP_AGE_RECIPIENT` (as duas públicas), `BACKUP_DEST_ENDPOINT`, `BACKUP_DEST_ACCESS_KEY_ID` e `BACKUP_DEST_SECRET_ACCESS_KEY` (token 1), `BACKUP_S3_ACCESS_KEY_ID` e `BACKUP_S3_SECRET_ACCESS_KEY` (A6), `EVIDENCIA_ACCESS_KEY_ID` e `EVIDENCIA_SECRET_ACCESS_KEY` (token 3).
+**Ambiente `restauracao` (7):** `BACKUP_DEST_ENDPOINT`, `BACKUP_DEST_ACCESS_KEY_ID` e `BACKUP_DEST_SECRET_ACCESS_KEY` (token **2**), `BACKUP_AGE_KEY` (privada **do ensaio**, nunca a mestra), `ENSAIO_TAX_ID_KEY` (A5), `EVIDENCIA_ACCESS_KEY_ID` e `EVIDENCIA_SECRET_ACCESS_KEY` (token 3).
+
+### Fase B: primeira execução
+| # | Quem | Fazer | Só avança se |
+|---|---|---|---|
+| B1 | Claude | `p2_baseline.sql` | tudo `ok` |
+| B2 🔒 | Claude | instalar a janela (`backup_janela.sql`) | conferência do próprio arquivo |
+| B3 🔒 | você | na página, gerar a senha; colar o comando no SQL Editor (não liga o papel) e o `BACKUP_DB_URL` no GitHub | — |
+| B4 | você | Actions → **Conferir segredos do P2** → `backup` e depois `restauracao`. Não abre a janela nem acessa o banco | "Tudo certo" nos dois; o final da chave do ensaio é um dos dois mostrados no `backup` |
+| B5 🔒 | você | `select backup_ops.abrir(30);` e em seguida Actions → *Backup* → *Run workflow* → aprovar | execução verde |
+| B6 | Claude | conferir o fechamento da janela e a linha de base | motivo `copia_ok`; papel sem login; nada mudou |
+| B7 🔒 | você | em até 90 min: Actions → *Restauração de prova* → aprovar | `aprovado: true`, todos os itens PASS |
+| B8 🔒 | Claude | criar `edge_base_url` no cofre (`PACOTE_OPERACIONAL_P2.md` §5) | `p2_baseline.sql` mostra `válido` |
+
+**Concluído quando:** B7 aprovado e B8 válido. Só então o P4 pode ser autorizado. Antes de cada migration, uma cópia nova.
+**Se algo falhar:** a janela fecha sozinha; nada precisa ser desfeito no banco. Suspeita de vazamento: `papel_backup_suspender.sql`.
+O modo contínuo (vigia e cópia a cada hora) é a fase C, com autorização própria, antes da abertura.

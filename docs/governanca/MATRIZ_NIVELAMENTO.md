@@ -1,19 +1,19 @@
 # Matriz única de nivelamento GitHub × Vercel × Supabase (e Stripe TEST) — 25/12/2026
 
-**Esta é a única matriz vigente.** Substitui as tabelas datadas de `NIVELAMENTO_CONTINUO.md` (que continua valendo como método) e de `NIVELAMENTO_2026-12-17.md`. Tudo aqui foi lido em 25/12/2026, só leitura, depois do merge da #433; nada hospedado foi alterado.
+**Esta é a única matriz vigente.** Substitui as tabelas datadas de `NIVELAMENTO_CONTINUO.md` (que continua valendo como método) e de `NIVELAMENTO_2026-12-17.md`. Tudo aqui foi lido em 25/12/2026, só leitura, e repetido depois do merge da #434; nada hospedado foi alterado.
 
 ## 1. Estado de referência
 | Plataforma | Estado | Evidência |
 |---|---|---|
-| GitHub | `main` = `b4cdfd976e6c6faa21fcd36018836a9caf00df24` (merge da #433); ramo protegido por regra; única PR antiga aberta: #426 (só CI, nunca integrar) | API |
-| Vercel | produção `dpl_74KWqFGp73o8FkiGbW88S5PtHdrS` READY no mesmo SHA; `version.json` igual no domínio principal e no `www`; 0 erros de execução em 1 h | API, `version.json` |
+| GitHub | `main` = `5b28bbf101666950093ade851c4342820b847b88` (merge da #434); ramo protegido por regra; única PR antiga aberta: #426 (só CI, nunca integrar) | API |
+| Vercel | produção `dpl_R5iQpeWeZtepY3F5HBNFqCdfK5X5` READY no mesmo SHA; `version.json` igual no domínio principal e no `www`; 0 erros de execução em 1 h | API, `version.json` |
 | Supabase | 77 migrations registradas, última a 0230; antes e depois do merge: mesmas impressões de 674 funções, colunas, 168 políticas, 134 gatilhos, 32 papéis, permissões, 38 rotinas, cofre e 12 funções de borda | consulta de linha de base repetida |
 
 ## 2. Matriz
 Situação: **S** sincronizado · **V** só versionado (falta aplicar) · **D** divergente · **H** só hospedado · **?** não verificável por mim.
 | # | Objeto | GitHub | Hospedado | Sit. | Risco | Ação | Depende de | Concluído quando |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Site | `b4cdfd9` | Vercel produção `b4cdfd9` | **S** | — | — | — | `version.json` = `main` |
+| 1 | Site | `5b28bbf` | Vercel produção `5b28bbf` | **S** | — | — | — | `version.json` = `main` |
 | 2 | Esquema até a 0230 | migrations 0001–0230 | **3.069 objetos idênticos, 0 diferentes**, 1 textual aceita (`admin_recovery_get`) | **S** | — | — | — | `comparar.mjs banco` com `MAX_MIGRATION=230` = sincronizado |
 | 3 | 0231, 0232 | versionadas | definição antiga | **V** | baixo/médio | P4 | P2, V1 | impressão digital igual |
 | 4 | 0238, 0239, 0240 | versionadas | ausentes | **V** | **alto** (livro das casas ainda não tem trava contra alteração no próprio banco; estorno externo não é conciliado; exigência de segundo fator não existe) | P5 | P4 | livros 57/49 com o mesmo checksum |
@@ -31,7 +31,7 @@ Situação: **S** sincronizado · **V** só versionado (falta aplicar) · **D** 
 | 16 | Segredo `edge_base_url` | exigido pela 0241 | ausente no cofre | **D** | bloqueia P8 | P2 | autorização | existe com o formato certo |
 | 17 | Variáveis da Vercel | `isolamento.mjs` pronto | `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (públicas) ainda em produção, preview e development | **D** | médio (mitigado nas builds novas) | contenção, passo 1 | autorização | só o alvo production |
 | 18 | Proteção de deployments | — | login da Vercel e senha **desligados** | **D** | médio | contenção, passo 2 | autorização; revogar o *bypass* do alias antigo | preview antigo pede login |
-| 19 | Deployments antigos | `inventario_deployments.csv` (24/12) + 14 novos | 211 = 64 de produção + 147 previews; 104 previews e 46 de produção sem a guarda da #413 | **D** | médio (código antigo público; a RLS continua valendo) | resolvido pelo 18; exclusão só se não alcançar | 18 | idem |
+| 19 | Deployments antigos | `inventario_deployments.csv` (24/12) + 15 novos | 212 = 65 de produção + 147 previews; 104 previews e 46 de produção sem a guarda da #413 | **D** | médio (código antigo público; a RLS continua valendo) | resolvido pelo 18; exclusão só se não alcançar | 18 | idem |
 | 20 | Auth: senha vazada | — | desligada | **D** | baixo | ligar | plano Pro | aviso some do assessor |
 | 21 | Segundo fator do dono | 0240 | 0 fatores em 9 contas | **D** | médio | P10 | P5, P7, P8 | dono em aal2 |
 | 22 | Backup | código integrado; todas as execuções agendadas **puladas** (desligado) | papel `backup_leitura` sem login e sem senha; janela não instalada; nenhum backup existe | **D** | **alto** | P2 | contas, chaves e segredos do proprietário | restauração comprovada |
@@ -46,9 +46,9 @@ Situação: **S** sincronizado · **V** só versionado (falta aplicar) · **D** 
 ### 3.1 Duas contas de teste, dois papéis (não trocar as chaves)
 | Uso | Conta | Evidência |
 |---|---|---|
-| Cobrança da plataforma (`platform-billing`) e **V1** | conta **principal "Ilê Conecta", em modo de teste** | 23 PaymentIntents; nenhuma casa conectada |
-| Vendas das casas (`payments`, Connect) e **H2** | **sandbox "Área restrita de Ilê Conecta"** | 5 contas conectadas, 13 comissões |
-`STRIPE_TEST_SECRET` do ambiente `stripe-teste` deve ser a `sk_test_` da **conta principal**. Em LIVE, o Connect precisa estar habilitado na conta que `payments` usar: é dependência da abertura.
+| Cobrança da plataforma (`platform-billing`) | conta **principal "Ilê Conecta", em modo de teste** | 23 PaymentIntents; nenhuma casa conectada |
+| Vendas das casas (`payments`, Connect), **V1** e **H2** | **sandbox "Área restrita de Ilê Conecta"** | 5 contas conectadas, 13 comissões |
+**Correção (25/12, noite):** `STRIPE_TEST_SECRET` deve ser a `sk_test_` da **sandbox**, não a da conta principal como esta matriz dizia. A conta principal tem um webhook que leva `payment_intent.succeeded` à `platform-billing` hospedada: cada pagamento aprovado do V1 gravaria 2 linhas de aviso rejeitado em `platform_billing_events` (sem efeito financeiro). Na sandbox, nenhum webhook ouve os eventos do V1. O validador passou a conferir isso e aborta antes de criar qualquer objeto. Em LIVE, o Connect precisa estar habilitado na conta que `payments` usar: é dependência da abertura.
 
 ### 3.2 Confronto centavo a centavo (executado; `scripts/stripe/confronto_livro.mjs`)
 Real dos dois lados: API do Stripe em TESTE × livros do banco hospedado, só leitura.
@@ -72,9 +72,10 @@ Real dos dois lados: API do Stripe em TESTE × livros do banco hospedado, só le
 |---|---|---|---|
 | V1 | **não executado** (autoteste 20/20, Stripe simulado) | exige o segredo; o conector disponível cria cliente, mas não cria pagamento | 20/20 no workflow, a partir da `main` já com a 0243 |
 | H2 | **não executado** | exige P8 (0241, 0242, `payments`) e webhooks ampliados | cenários de `HOMOLOGACAO_API_REAL_LOCAL.md` + `h2_conferencia.sql` + confronto sem divergência nova |
-Resíduo: 2 clientes de teste sem cartão na sandbox (19/12 e 25/12, marca `idempotencia_0235`), criados ao testar o conector. O modo `limpar` do V1 não os alcança (outra conta); podem ser apagados no painel.
+Resíduo: 2 clientes de teste sem cartão na sandbox (19/12 e 25/12, marca `idempotencia_0235`), criados ao testar o conector. O modo `limpar` do V1 os remove quando rodar com a chave da sandbox.
 
 ## 4. Sequência até o lançamento
+Passo a passo do P2 e do P3 pelo celular: `ROTEIRO_P2_P3_CELULAR.md`.
 1. **P2:** contas, chaves e segredos do backup → primeiro backup → restauração comprovada; criar `edge_base_url`.
 2. **P3 (V1):** cadastrar `STRIPE_TEST_SECRET` → 20/20. Pode andar junto com o P2.
 3. **P4 → P5 → P6** (0231, 0232 → 0238, 0239, 0240 → 0234, 0235, 0243).

@@ -5,6 +5,7 @@
 //                        (cada chamada recebe chave nova, o que acontece ~24 h depois) e a "queda" (exceção injetada depois do Stripe aceitar).
 // Uso:  STRIPE_TEST_SECRET=sk_test_... node scripts/stripe/validar_cobranca_automatica_teste.mjs [--keep]
 //       node scripts/stripe/validar_cobranca_automatica_teste.mjs --cleanup   (remove SÓ os clientes marcados por este script)
+//       node scripts/stripe/validar_cobranca_automatica_teste.mjs --conferir  (só leitura: chave, modo e isolamento da conta; não cria nada)
 //       node scripts/stripe/validar_cobranca_automatica_teste.mjs --selftest  (sem rede nem segredo; prova a lógica do script)
 // Travas: só aceita sk_test_...; confere livemode=false na conta ANTES de qualquer escrita; aborta se QUALQUER resposta vier com livemode=true;
 // o segredo é mascarado em todo texto impresso; objetos criados levam metadata.teste=idempotencia_0235 e metadata.run.
@@ -17,6 +18,7 @@ const ARGS = new Set(process.argv.slice(2));
 const SELF = ARGS.has("--selftest");
 const CLEANUP_ONLY = ARGS.has("--cleanup");
 const KEEP = ARGS.has("--keep");
+const CHECK_ONLY = ARGS.has("--conferir");
 const TAG = "idempotencia_0235";
 const secret = SELF ? "sk_test_selftest" : (process.env.STRIPE_TEST_SECRET ?? "");
 
@@ -57,6 +59,17 @@ async function api(path, form, method) {
   const b = await api("/v1/balance");
   if (b.livemode !== false) { console.error("ABORTADO: não foi possível confirmar que a conta está em modo TESTE (livemode !== false)."); process.exit(3); }
   console.log("Conta Stripe em modo TESTE confirmada (livemode=false).");
+}
+
+// 4b) a conta não pode avisar NINGUÉM dos eventos deste teste: um webhook que ouça pagamento/cliente levaria as cobranças do teste ao banco de produção
+const EVENTO_DO_TESTE = /^(\*|payment_intent\..+|customer\..+|payment_method\..+|charge\.(succeeded|failed|pending|updated|captured|expired))$/;
+if (!CLEANUP_ONLY) {
+  const hooks = await api("/v1/webhook_endpoints?limit=100");
+  if (!Array.isArray(hooks.data) || hooks.has_more) { console.error("ABORTADO: não foi possível conferir os webhooks da conta. Nada foi criado."); process.exit(4); }
+  const ouvem = hooks.data.filter((h) => h.status !== "disabled" && (h.enabled_events ?? ["*"]).some((e) => EVENTO_DO_TESTE.test(e)));
+  if (ouvem.length) { console.error(`ABORTADO: esta conta de teste tem ${ouvem.length} webhook ativo que receberia os eventos do teste (${ouvem.map((h) => { try { return new URL(h.url).pathname; } catch { return "?"; } }).join(", ")}). Use a chave da área restrita (sandbox). Nada foi criado.`); process.exit(4); }
+  console.log("Isolamento confirmado: nenhum webhook desta conta recebe os eventos do teste.");
+  if (CHECK_ONLY) { console.log("Conferência concluída: pronta para validar. Nada foi criado."); process.exit(0); }
 }
 
 // 5) limpeza: remove SOMENTE clientes com a marca deste script (e confere a marca no objeto antes de apagar)
@@ -187,6 +200,7 @@ function makeFakeStripe() {
     const form = Object.fromEntries(new URLSearchParams(opts.body ?? ""));
     const flat = (o) => { const out = {}; for (const [k, v] of Object.entries(o)) { const mm = k.match(/^metadata\[(.+)\]$/); if (mm) (out.metadata ??= {})[mm[1]] = v; else out[k] = v; } return out; };
     if (p === "/v1/balance") return res(200, { object: "balance", livemode: false });
+    if (p === "/v1/webhook_endpoints") return res(200, { object: "list", has_more: false, data: [{ status: "enabled", url: "https://exemplo.invalid/functions/v1/payments", enabled_events: ["checkout.session.completed", "charge.refunded"] }] });
     if (p === "/v1/customers" && m === "POST") { const id = "cus_" + ++n; customers.set(id, { id, livemode: false, metadata: flat(form).metadata ?? {} }); return res(200, customers.get(id)); }
     if (p === "/v1/customers/search") { const t = u.searchParams.get("query").match(/'teste'\]:'([^']+)'/)?.[1]; return res(200, { livemode: false, has_more: false, data: [...customers.values()].filter((c) => c.metadata?.teste === t) }); }
     t = p.match(/^\/v1\/customers\/(cus_\d+)$/);
