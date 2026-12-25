@@ -4,7 +4,7 @@
 // Segredos entram só por variável de ambiente e nunca são impressos. Sem configuração completa, NÃO faz nada e diz o que falta.
 // Uso: node scripts/backup/backup_horario.mjs            (executa)    |   node scripts/backup/backup_horario.mjs --selftest   (sem rede e sem segredos)
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, rmSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { destinatarios, argsDe } from "./destinatarios.mjs";
@@ -48,12 +48,18 @@ export const SQL_EXCESSOS = `select concat_ws(', ', case when r.rolsuper then 's
   case when has_schema_privilege(r.oid, 'public', 'CREATE') then 'criação de objetos' end) from pg_roles r where r.rolname = current_user`;
 export function cifrar(arquivoIn, arquivoOut, recipient) { run("age", [...argsDe(recipient), "-o", arquivoOut, arquivoIn]); }
 
-/** Fecha a janela do banco pela própria credencial (backup_ops.encerrar só sabe REDUZIR acesso). Se não der, a janela vence sozinha e o fechamento automático do banco derruba o que sobrar. */
+/** Fecha a janela do banco pela própria credencial (backup_ops.encerrar só sabe REDUZIR acesso) e, já com o login desligado, derruba as sessões do papel, inclusive esta:
+ *  sem isso o pooler guardaria a conexão e a entregaria a quem entrasse logo depois. Se não der, a janela vence sozinha e a guarda do banco derruba o que sobrar. */
 export function encerrarJanela(env, ok) {
+  const marca = env.BACKUP_JANELA_MARCA;
   if (env.BACKUP_JANELA !== "true") return null;
-  const r = spawnSync("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-c", "set default_transaction_read_only = off", "-c", `select backup_ops.encerrar(${ok ? "true" : "false"})`, "-d", env.BACKUP_DB_URL], { env: { ...env, PGCONNECT_TIMEOUT: "15" }, encoding: "utf8", timeout: 30000 });
-  const fechou = r.status === 0 && /^ENCERRADA/.test(r.stdout.trim()), recusada = !fechou && /not permitted to log in|password authentication failed|SASL|no pg_hba|Tenant or user not found/i.test(String(r.stderr));
+  if (marca && existsSync(marca)) { console.log("janela do banco já encerrada por esta execução"); return true; }   // não tenta entrar à toa: recusas repetidas fazem o pooler bloquear o endereço
+  const r = spawnSync("psql", ["-X", "-q", "-At", "-c", "set default_transaction_read_only = off", "-c", `select backup_ops.encerrar(${ok ? "true" : "false"})`,
+    "-c", "select pg_terminate_backend(pid) from pg_stat_activity where usename = current_user and pid <> pg_backend_pid()",
+    "-c", "select pg_terminate_backend(pg_backend_pid())", "-d", env.BACKUP_DB_URL], { env: { ...env, PGCONNECT_TIMEOUT: "15" }, encoding: "utf8", timeout: 30000 });
+  const fechou = /^ENCERRADA$/m.test(String(r.stdout)), recusada = !fechou && /not permitted to log in|password authentication failed|invalid secret|SASL/i.test(String(r.stderr)) && !/CIRCUITBREAKER/.test(String(r.stderr));
   console.log(fechou ? "janela do banco encerrada" : recusada ? "janela do banco já estava fechada: a credencial não entra" : "::warning::não foi possível encerrar a janela agora; ela vence sozinha e o banco derruba as sessões");
+  if (marca && (fechou || recusada)) writeFileSync(marca, "");
   return fechou || recusada;
 }
 async function executar(env) {

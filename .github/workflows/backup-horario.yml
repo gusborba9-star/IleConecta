@@ -61,6 +61,7 @@ jobs:
           BACKUP_EXIGIR_COMPLETO: "true"
           BACKUP_EXIGIR_SOMENTE_LEITURA: "true"
           BACKUP_JANELA: "true"
+          BACKUP_JANELA_MARCA: /tmp/janela-encerrada
           PGSSLMODE: require
           BACKUP_S3_ENDPOINT: https://filsjhnfrpnqukedlkhf.supabase.co/storage/v1/s3
           BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
@@ -73,6 +74,7 @@ jobs:
         env:
           BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
           BACKUP_JANELA: "true"
+          BACKUP_JANELA_MARCA: /tmp/janela-encerrada
           PGSSLMODE: require
         run: node scripts/backup/backup_horario.mjs --encerrar
       - name: Evidência da cópia (só horário e resultado)

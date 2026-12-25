@@ -26,6 +26,8 @@ Nenhuma peça sozinha lê o backup **e** entra no banco. A chave **mestra** `age
 | segunda abertura com janela aberta | recusada; não estende o prazo nem derruba a cópia | `abrir` |
 | segunda execução do workflow | espera a primeira; depois encontra o banco fechado, reprova e não altera o conjunto existente | GitHub e banco |
 
+Encerrada pela cópia, nem a conexão guardada pelo pooler sobrevive. Fechada pelo proprietário ou vencida, a entrada direta é barrada na hora e uma conexão guardada pelo pooler pode durar até ~20 s. O pooler bloqueia por até 2 minutos o endereço que erra várias vezes: não insistir com a janela fechada.
+
 A guarda nasce na mesma transação que abre a janela (sem guarda não há janela) e só se remove quando não há janela, login nem sessão. **Limites:** se o executor morrer, a credencial ainda vale até o prazo da janela (8 a 10 min no contínuo; o que você escolher no manual). Se o `pg_cron` parar, novas entradas continuam barradas no prazo, mas uma sessão já aberta só cai com `fechar()` ou por inatividade (2 min). Se a senha for trocada por um invasor, a próxima cópia reprova: tratar como incidente.
 
 ## Conjunto selado: como a restauração não mistura execuções

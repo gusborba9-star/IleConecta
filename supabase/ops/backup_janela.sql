@@ -5,7 +5,7 @@
 --   2) o proprietário fecha (fechar);
 --   3) o prazo vence: o PostgreSQL passa a recusar a senha (VALID UNTIL), mesmo que nada mais funcione;
 --   4) a guarda (rotina criada pela PRÓPRIA abertura, na mesma transação: sem guarda não há janela) fecha o que venceu e derruba sessões que sobrarem,
---      inclusive as que o pooler mantém abertas depois que o cliente saiu ou caiu. Ela só se remove quando não há janela, login nem sessão.
+--      inclusive as que o pooler mantém abertas depois que o cliente saiu ou caiu, e a que entrar no instante em que o fechamento ainda não foi confirmado. Ela só se remove quando não há janela, login nem sessão.
 begin;
 create schema backup_ops;
 revoke all on schema backup_ops from public;
@@ -48,7 +48,7 @@ create function backup_ops.travar() returns void language plpgsql set search_pat
 create function backup_ops.fechar() returns text language plpgsql set search_path = '' as $f$
 begin
   perform backup_ops.travar();
-  return format('FECHADA: papel sem login, %s sessao(oes) derrubada(s)', backup_ops.desligar('proprietario'));
+  return format('FECHADA: papel sem login, %s sessao(oes) derrubada(s); a guarda confere em ate 20 s', backup_ops.desligar('proprietario'));
 end $f$;
 create function backup_ops.guarda() returns text language plpgsql set search_path = '' as $f$
 declare aberta boolean; vencida boolean; n int;
