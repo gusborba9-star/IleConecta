@@ -1,10 +1,10 @@
 # Painel de lançamento — estado vigente em 25/12/2026
 
-Estados: **testado** = provado localmente ou no CI · **pilha real** = provado no Supabase real local (CI) · **simulado** = o fornecedor externo é de mentira · **pendente** = depende de autorização, credencial ou serviço externo · **no ar** = em produção. Divergências, uma a uma: `MATRIZ_NIVELAMENTO.md`. Roteiro e detalhe: `FECHAMENTO_TECNICO_2026-12-24.md`. Histórico: `historico/PAINEL_LANCAMENTO_ATE_2026-12-23.md`.
+Estados: **testado** = provado localmente ou no CI · **pilha real** = provado no Supabase real local (CI) · **simulado** = o fornecedor externo é de mentira · **pendente** = depende de autorização, credencial ou serviço externo · **no ar** = em produção. Divergências, uma a uma: `MATRIZ_NIVELAMENTO.md`. P2 e P3 pelo celular: `ROTEIRO_P2_P3_CELULAR.md`. Roteiro e detalhe: `FECHAMENTO_TECNICO_2026-12-24.md`. Histórico: `historico/PAINEL_LANCAMENTO_ATE_2026-12-23.md`.
 
 | Camada | Estado | Evidência |
 |---|---|---|
-| Site | **no ar** no SHA `b4cdfd9` (`main`, merge da #433 em 25/12); 0 erros de execução na hora seguinte | Vercel, `version.json` |
+| Site | **no ar** no SHA `5b28bbf` (`main`, merge da #434 em 25/12); 0 erros de execução na hora seguinte | Vercel, `version.json` |
 | Banco hospedado | **no ar** na 0230; **idêntico ao repositório até a 0230** (3.069 objetos iguais, 1 diferença textual aceita) | `comparar.mjs banco` com a impressão digital lida em 25/12 |
 | Migrations 0231, 0232, 0234–0243 | testado · **pendente** de promoção | `verify_*`, job `pilha` |
 | Migration 0233 | **proibida** (substituída pela 0241) | lista branca do `PACOTE_OPERACIONAL_P2.md`; testes |

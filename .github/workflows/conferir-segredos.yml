@@ -1,0 +1,67 @@
+name: Conferir segredos do P2
+# Só leitura: confere nomes, formato e alcance dos segredos ANTES de abrir a janela do banco. Não conecta no banco, não copia, não grava e não imprime valor.
+# Cada job só recebe os segredos do próprio ambiente. Só a partir da main; nunca em pull_request.
+on:
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: "qual ambiente conferir"
+        type: choice
+        options: [backup, restauracao]
+        default: backup
+permissions:
+  contents: read
+concurrency:
+  group: conferir-segredos
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main' && inputs.ambiente == 'backup'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: backup
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix scripts/backup --omit=dev --ignore-scripts
+      - name: Conferir
+        env:
+          BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+          BACKUP_DEST_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
+          BACKUP_DEST_ACCESS_KEY_ID: ${{ secrets.BACKUP_DEST_ACCESS_KEY_ID }}
+          BACKUP_DEST_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_DEST_SECRET_ACCESS_KEY }}
+          BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          EVIDENCIA_ACCESS_KEY_ID: ${{ secrets.EVIDENCIA_ACCESS_KEY_ID }}
+          EVIDENCIA_SECRET_ACCESS_KEY: ${{ secrets.EVIDENCIA_SECRET_ACCESS_KEY }}
+        run: node scripts/backup/nuvem/conferir_segredos.mjs backup
+  restauracao:
+    if: github.ref == 'refs/heads/main' && inputs.ambiente == 'restauracao'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: restauracao
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+      - name: Conferir as chaves (antes de instalar bibliotecas; sem credencial do R2)
+        env:
+          BACKUP_AGE_KEY: ${{ secrets.BACKUP_AGE_KEY }}
+          ENSAIO_TAX_ID_KEY: ${{ secrets.ENSAIO_TAX_ID_KEY }}
+        run: node scripts/backup/nuvem/conferir_segredos.mjs chave
+      - run: npm ci --prefix scripts/backup --omit=dev --ignore-scripts
+        if: always()
+      - name: Conferir o alcance no R2 (sem a chave privada)
+        if: always()
+        env:
+          BACKUP_DEST_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
+          BACKUP_DEST_ACCESS_KEY_ID: ${{ secrets.BACKUP_DEST_ACCESS_KEY_ID }}
+          BACKUP_DEST_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_DEST_SECRET_ACCESS_KEY }}
+          EVIDENCIA_ACCESS_KEY_ID: ${{ secrets.EVIDENCIA_ACCESS_KEY_ID }}
+          EVIDENCIA_SECRET_ACCESS_KEY: ${{ secrets.EVIDENCIA_SECRET_ACCESS_KEY }}
+        run: node scripts/backup/nuvem/conferir_segredos.mjs restauracao
