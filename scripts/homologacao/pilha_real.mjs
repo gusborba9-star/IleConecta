@@ -202,7 +202,7 @@ async function janela() {
   const sql = readFileSync(join(raiz, "supabase/ops/backup_janela.sql"), "utf8"), antes = tenta(sql); ok("com o papel ligado a instalação é recusada e desfeita", !antes.ok && /já está com login/.test(antes.err) && psql("select count(*) from pg_namespace where nspname='backup_ops'") === "0", antes.err.slice(0, 160));
   psql("alter role backup_leitura with nologin"); ok("instalada como postgres, com o papel desligado; instalar não abre acesso", /^APROVADO/.test(psql(sql)) && fora());
   // o pg_cron fica ligado só com a guarda: as rotinas das migrations são desativadas antes
-  const adm = DB.replace("//postgres:", "//supabase_admin:"), rotinas = psql("select count(*) from cron.job"); psql("select cron.alter_job(jobid, active := false) from cron.job"); tenta("alter system set cron.launch_active_jobs = on;\nselect pg_reload_conf();", adm);
+  const adm = DB.replace("//postgres:", "//supabase_admin:"), rotinas = psql("select count(*) from cron.job"); psql("select cron.alter_job(jobid, active := false) from cron.job"); psql("select cron.schedule('sonda-inofensiva', '0 0 29 2 *', 'select 1')"); tenta("alter system set cron.launch_active_jobs = on;\nselect pg_reload_conf();", adm);
 
   // ---- abrir, expirar, segunda abertura ----
   ok("abrir: entra direto e pelo pooler; a guarda nasce junto", /^ABERTA/.test(abrir()) && entra() && await peloPooler() && guarda() === "1", tenta("select 1", viaPooler).err.slice(0, 200));
@@ -256,7 +256,7 @@ async function janela() {
   psql("alter role backup_leitura with login valid until 'infinity'; select cron.schedule('backup-janela-guarda','20 seconds','select backup_ops.guarda()')"); let i = 0; while (i++ < 50 && entra()) await espera(1000); ok("login ligado por fora da janela é desligado pela guarda", fora());
   psql("revoke pg_read_all_data from backup_leitura"); ok("papel suspenso não abre janela", /papel suspenso/.test(tenta("select backup_ops.abrir()").err)); psql("grant pg_read_all_data to backup_leitura");
   await sozinha(); for (let k = 0; k < 50 && guarda() !== "0"; k++) await espera(1000); tenta("alter system set cron.launch_active_jobs = off;\nselect pg_reload_conf();", adm);
-  psql(readFileSync(join(raiz, "supabase/ops/backup_janela_agendar.sql"), "utf8")); ok("agendamento: duas rotinas novas, nada além", Number(psql("select count(*) from cron.job")) === Number(rotinas) + 2);
+  psql("select cron.unschedule('sonda-inofensiva')"); psql(readFileSync(join(raiz, "supabase/ops/backup_janela_agendar.sql"), "utf8")); ok("agendamento: duas rotinas novas, nada além", Number(psql("select count(*) from cron.job")) === Number(rotinas) + 2);
   psql("select backup_ops.fechar(); select cron.unschedule(jobid) from cron.job where jobname like 'backup-janela-%'; drop schema backup_ops cascade; alter role backup_leitura with login valid until 'infinity'"); ok("removível sem deixar resto", psql("select count(*) from cron.job") === rotinas && entra());
 }
 /** Suspensão imediata, com uma sessão já aberta, e religação com senha nova. */
