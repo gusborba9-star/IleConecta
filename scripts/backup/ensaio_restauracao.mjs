@@ -24,12 +24,35 @@ export function retratoDoTexto(txt) {
 /** Diferenças entre o dump e o restaurado, só para as tabelas pedidas. */
 export const comparar = (a, b, tabelas) => tabelas.filter((t) => !a[t] || !b[t] || a[t].n !== b[t].n || a[t].h !== b[t].h).map((t) => `${t}: ${a[t]?.n ?? "ausente"} → ${b[t]?.n ?? "ausente"}`);
 
+/** ((a AND b) AND c) e (a AND b AND c) são a mesma condição: o PostgreSQL as escreve de um jeito antes e de outro depois de restaurar. Só tira o parêntese de um grupo AND dentro de AND (ou OR dentro de OR); a mistura dos dois fica intacta. */
+export function aplainar(txt) {
+  let i = 0;
+  const grupo = (raiz) => {                                              // devolve { ops: [texto], op: "AND" | "OR" | null }
+    const ops = [""], juntas = new Set();
+    const poe = (t) => { ops[ops.length - 1] += t; };
+    const filhos = [];
+    while (i < txt.length) {
+      const c = txt[i], q = c === "'" || c === '"' ? c : null;
+      if (q) { let j = i + 1; while (j < txt.length && (txt[j] !== q || txt[j + 1] === q)) j += txt[j] === q ? 2 : 1; poe(txt.slice(i, j + 1)); i = j + 1; continue; }
+      if (c === ")" && !raiz) { i++; break; }
+      if (c === "(") { i++; const g = grupo(false), t = `(${g.ops.join(` ${g.op} `)})`; filhos.push({ k: ops.length - 1, ini: ops.at(-1).length, t, g }); poe(t); continue; }
+      const m = /^ (AND|OR) /.exec(txt.slice(i, i + 5)); if (m) { juntas.add(m[1]); ops.push(""); i += m[0].length; continue; }
+      poe(c); i++;
+    }
+    const op = juntas.size === 1 ? [...juntas][0] : null;
+    if (juntas.size > 1) return { ops: [ops.join(" & ")], op: null };     // não acontece no texto do PostgreSQL (ele sempre separa com parênteses); se acontecer, não simplifica
+    if (op && !raiz) return { ops: ops.flatMap((o, k) => { const f = filhos.find((x) => x.k === k && x.ini === 0 && x.t === o); return f && f.g.op === op ? f.g.ops : [o]; }), op };
+    return { ops: raiz && op ? [ops.join(` ${op} `)] : ops, op: raiz ? null : op };
+  };
+  return grupo(true).ops.join("");
+}
 /** Objetos de um esquema em texto (pg_dump -s): { "FUNCTION abrir(uuid)": resumo do corpo }. Só do schema pedido; dono e comentários ficam de fora. */
 export function objetosDoEsquema(txt, schema = "public") {
   const out = {}, re = /^-- Name: (.*?); Type: ([A-Z ]+); Schema: (\S+); Owner: .*$/gm, marcas = [...txt.matchAll(re)];
   marcas.forEach((m, i) => {
     if (m[3] !== schema || m[2] === "SCHEMA" || m[2] === "COMMENT") return;
     const corpo = txt.slice(m.index + m[0].length, marcas[i + 1]?.index ?? txt.length).split("\n").filter((l) => l.trim() && !l.startsWith("--") && !/^\\(un)?restrict /.test(l) && !/ OWNER TO /.test(l));
+    if (m[2] === "TABLE" || m[2] === "CONSTRAINT") corpo.forEach((l, k) => { if (/ CHECK \(/.test(l)) corpo[k] = aplainar(l); });
     if (m[2] === "ACL") corpo.sort();                                  // a ordem dos GRANTs não muda a permissão
     out[`${m[2]} ${m[1]}`] = createHash("sha256").update(corpo.join("\n")).digest("hex");
   });

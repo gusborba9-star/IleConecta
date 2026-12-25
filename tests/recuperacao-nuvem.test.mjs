@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 import vigia, { decidir, rpoDoDia, rodar } from "../infra/vigia/vigia.js";
-import { retratoDoTexto, objetosDoEsquema } from "../scripts/backup/ensaio_restauracao.mjs";
+import { retratoDoTexto, objetosDoEsquema, aplainar } from "../scripts/backup/ensaio_restauracao.mjs";
 import { destinatarios } from "../scripts/backup/destinatarios.mjs";
 const semComentario = (f) => readFileSync(f, "utf8").replace(/^\s*#.*$/gm, ""), bk = semComentario(".github/workflows/backup-horario.yml"), rs = semComentario(".github/workflows/restauracao-nuvem.yml");
 const T = (s) => Date.parse(s), H = 3600000;
@@ -77,4 +77,10 @@ test("página do celular: sem rede possível, script conferido por hash, senha c
   els.host.value = "aws-0-us-east-1.pooler.supabase.com"; await els["gerar-senha"].onclick(); const url = await ler("saida-senha", 0), sql = await ler("saida-senha", 1), senha = new URL(url).password;
   assert.ok(senha.length >= 42 && !sql.includes(senha)); assert.match(sql, /with nologin/); const [, sal] = /4096:([^$]+)\$/.exec(sql), { verificador } = await import("../scripts/backup/senha_papel_backup.mjs"); assert.ok(sql.includes(verificador(senha, Buffer.from(sal, "base64"))));
   if (spawnSync("age", ["--version"]).status === 0) for (const k of [mestra, ensaio]) { const c = spawnSync("age", destinatarios(pub).flatMap((x) => ["-r", x]), { input: "conteúdo" }); const d = spawnSync("bash", ["-c", 'age -d -i <(printf "%s\\n" "$K")'], { input: c.stdout, env: { ...process.env, K: k } }); assert.equal(d.stdout.toString(), "conteúdo"); }
+});
+test("condição equivalente não é diferença; condição diferente é", () => {
+  const n = (x) => aplainar(`CONSTRAINT c CHECK (${x}),`);
+  assert.equal(n("(((a >= 1) AND (a <= 5)) AND (b > a))"), n("((a >= 1) AND (a <= 5) AND (b > a))")); assert.equal(n("((x = 1) OR ((y = 2) OR (z = 3)))"), n("((x = 1) OR (y = 2) OR (z = 3))"));
+  assert.notEqual(n("(((a) AND (b)) OR (c))"), n("((a) AND ((b) OR (c)))")); assert.notEqual(n("((a >= 1) AND (a <= 5))"), n("((a >= 1) AND (a <= 6))")); assert.notEqual(n("((a) AND (b))"), n("((a) OR (b))"));
+  const t = "CONSTRAINT c CHECK ((v ~ '( AND '::text) AND (length(v) < 3)),"; assert.equal(aplainar(t), t);
 });
