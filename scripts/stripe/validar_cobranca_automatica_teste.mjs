@@ -30,7 +30,7 @@ const secret = SELF ? "sk_test_selftest" : (process.env.STRIPE_TEST_SECRET ?? ""
 
 // 1) o segredo nunca aparece em texto impresso (mesmo dentro de mensagens de erro)
 const mask = (v) => String(v).split(secret).join("***").replace(/sk_(test|live)_[A-Za-z0-9_]+/g, "sk_$1_***");
-for (const k of ["log", "error"]) { const o = console[k].bind(console); console[k] = (...a) => o(...a.map((x) => (typeof x === "string" ? mask(x) : mask(JSON.stringify(x) ?? String(x))))); }
+for (const k of ["log", "error"]) { const o = console[k].bind(console); console[k] = (...a) => o(...(SELF ? ["[AUTOTESTE]"] : []), ...a.map((x) => (typeof x === "string" ? mask(x) : mask(JSON.stringify(x) ?? String(x))))); }
 
 for (const ev of ["uncaughtException", "unhandledRejection"]) process.on(ev, (e) => { console.error(`ERRO: ${e?.message ?? e}`); process.exit(1); });
 
@@ -38,19 +38,53 @@ for (const ev of ["uncaughtException", "unhandledRejection"]) process.on(ev, (e)
 if (!/^sk_test_[A-Za-z0-9_]{6,}$/.test(secret)) { console.error("Recusado: informe STRIPE_TEST_SECRET com uma chave de TESTE (sk_test_...). Chave de produção ou restrita fora do padrão nunca é aceita."); process.exit(2); }
 
 let bad = 0, total = 0;
-const ok = (n, c, d = "") => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}${d ? " — " + String(d).slice(0, 200) : ""}`); if (!c) bad++; };
+const ESPERADAS = 20; // menos que isto não é aprovação
+class Parada extends Error {}
+let motivoParada = null; // primeiro FAIL ou erro de API: nada mais é criado; só a limpeza dos clientes desta execução continua
+const parar = (m) => { motivoParada ??= m; throw new Parada(motivoParada); };
+const ok = (n, c, d = "") => {
+  if (motivoParada) parar(motivoParada);
+  total++; console.log(`${c ? "PASS" : "FAIL"} ${n}${d ? " — " + String(d).slice(0, 200) : ""}`);
+  if (!c) { bad++; parar(`FAIL em ${n.split(" ")[0]}`); }
+};
 const sleep = (ms) => new Promise((r) => setTimeout(r, SELF ? 0 : ms));
 const silent = { error() {}, log() {} };
 const runId = Date.now().toString(36);
 const created = []; // clientes criados NESTA execução (só estes são removidos no fim)
+// Inventário do que ESTA execução criou, montado pelas respostas do Stripe. Sai em qualquer término (aprovado, FAIL, erro, perda de isolamento, cancelamento).
+const inv = { clientes: new Set(), excluidos: new Set(), pagamentos: new Map() };
+function anotar(url, metodo, d) {
+  const c = new URL(String(url)).pathname, pi = d?.object === "payment_intent" ? d : d?.error?.payment_intent;
+  if (metodo === "POST" && c === "/v1/customers" && d?.id) inv.clientes.add(d.id);
+  if (metodo === "DELETE" && d?.deleted === true) inv.excluidos.add(d.id);
+  if (metodo === "POST" && c.startsWith("/v1/payment_intents") && pi?.id) inv.pagamentos.set(pi.id, pi.status ?? inv.pagamentos.get(pi.id) ?? "?");
+}
+process.on("exit", () => {
+  if (CHECK_ONLY || CLEANUP_ONLY) return;
+  const lista = (x) => ([...x].join(", ") || "nenhum"), ficaram = [...inv.clientes].filter((id) => !inv.excluidos.has(id));
+  console.log("\n== Objetos desta execução");
+  console.log(`Clientes criados (${inv.clientes.size}): ${lista(inv.clientes)}`);
+  console.log(`Clientes com exclusão confirmada (${inv.excluidos.size}): ${lista(inv.excluidos)}`);
+  console.log(`Clientes que PERMANECEM (${ficaram.length}): ${lista(ficaram)}`);
+  console.log(`PaymentIntents que permanecem (${inv.pagamentos.size}): ${lista([...inv.pagamentos].map(([id, s]) => `${id} [${s}]`))}`);
+});
+for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => { console.error(`INTERROMPIDO (${s}).`); process.exit(6); });
 
 // 3) TODA resposta do Stripe (inclusive as do adaptador) passa por esta guarda: livemode=true aborta na hora
 const rawFetch = SELF ? makeFakeStripe() : fetch;
 const guardedFetch = async (url, opts) => {
   if (!String(url).startsWith("https://api.stripe.com/")) throw new Error("destino fora do Stripe recusado");
   if (CHECK_ONLY && (opts?.method ?? "GET") !== "GET") { console.error("ABORTADO: a conferência é somente leitura e tentou escrever."); process.exit(5); }
-  const res = await rawFetch(url, opts);
+  const metodo = opts?.method ?? "GET";
+  if (motivoParada && metodo === "POST") throw new Parada(motivoParada);
+  let res;
+  try { res = await rawFetch(url, opts); } catch (e) { motivoParada ??= `sem resposta do Stripe em ${metodo} ${new URL(String(url)).pathname}`; throw e; }
   const data = await res.json().catch(() => ({}));
+  anotar(url, metodo, data);
+  // Respostas de erro que fazem parte dos cenários: recusa/autenticação do cartão (402) e a segunda de duas chamadas simultâneas com a mesma chave (409).
+  // Qualquer outra é erro de API e para o teste, mesmo que o código de cobrança a trate como "tentar depois".
+  const previsto = (res.status === 402 && data?.error?.type === "card_error") || (res.status === 409 && data?.error?.code === "idempotency_key_in_use");
+  if (!res.ok && !previsto && !CHECK_ONLY) motivoParada ??= `erro de API: ${metodo} ${new URL(String(url)).pathname.replace(/(cus|pi|pm)_\w+/g, "$1_…")} ${res.status} ${data?.error?.type ?? ""} ${data?.error?.code ?? ""}`.trim();
   if (data?.livemode === true || data?.error?.livemode === true) { console.error("ABORTADO: o Stripe respondeu livemode=true. Nada mais será feito."); process.exit(3); }
   return { ok: res.ok, status: res.status, json: async () => data };
 };
@@ -92,8 +126,8 @@ if (CHECK_ONLY) { console.log("Conferência concluída: pronta para validar. Nad
 async function removeCustomer(id, onlyRun) {
   const c = await api(`/v1/customers/${id}`);
   if (c.metadata?.teste !== TAG || (onlyRun && c.metadata?.run !== onlyRun)) return false;
-  await api(`/v1/customers/${id}`, undefined, "DELETE");
-  return true;
+  const d = await api(`/v1/customers/${id}`, undefined, "DELETE");
+  return d.deleted === true;
 }
 async function cleanupAll() {
   let n = 0, after;
@@ -132,6 +166,7 @@ function expiringKeys(adapter) { let n = 0; return { ...adapter, id: "stripe", c
 async function cenario(nome, pmToken, fn) {
   console.log(`\n== ${nome}`);
   await exigirIsolamento();
+  if (motivoParada) parar(motivoParada);
   const cust = await api("/v1/customers", { name: `TESTE idempotencia ${runId}`, metadata: { teste: TAG, run: runId } });
   created.push(cust.id);
   const pm = await api(`/v1/payment_methods/${pmToken}/attach`, { customer: cust.id });
@@ -199,21 +234,30 @@ try {
 
   console.log("\n== G) busca sem resultado");
   ok("G1 fatura nunca cobrada ⇒ null (nada a retomar)", (await real.findAutoCharge({ chargeId: uuid(), attempt: 1 })) === null);
+} catch (e) {
+  if (!(e instanceof Parada)) motivoParada ??= `erro inesperado: ${String(e?.message ?? e).slice(0, 200)}`;
+  console.error(`\nINTERROMPIDO no primeiro problema: ${motivoParada}. Nenhum cenário seguinte foi executado.`);
 } finally {
   await exigirIsolamento(); // apagar cliente também gera evento
   if (!KEEP) {
     let n = 0; for (const id of created) { try { if (await removeCustomer(id, runId)) n++; } catch (e) { console.error("limpeza:", e.message); } }
-    console.log(`\nLimpeza: ${n} cliente(s) desta execução removido(s) (PaymentIntents de teste permanecem como evidência).`);
+    console.log(`\nLimpeza: ${n} de ${created.length} cliente(s) desta execução removido(s) (PaymentIntents de teste permanecem como evidência).`);
+    if (n !== created.length) motivoParada ??= "limpeza incompleta: há cliente desta execução não excluído";
   } else console.log(`\n--keep: clientes mantidos: ${created.join(", ")}  (remova com --cleanup)`);
 }
-console.log(`\n${total - bad}/${total} verificações passaram${SELF ? " (autoteste, Stripe SIMULADO, sem rede)" : " (Stripe TESTE real)"}`);
-process.exit(bad ? 1 : 0);
+const aprovado = !motivoParada && bad === 0 && total === ESPERADAS;
+console.log(`\n${total - bad}/${ESPERADAS} verificações passaram${SELF ? " (autoteste, Stripe SIMULADO, sem rede)" : " (Stripe TESTE real)"}`);
+console.log(aprovado ? "RESULTADO: APROVADO" : `RESULTADO: REPROVADO (${motivoParada ?? `esperadas ${ESPERADAS}, executadas ${total}`})`);
+process.exit(aprovado ? 0 : 1);
 
 // ---- Stripe simulado SÓ para o autoteste da lógica do script ----
 function makeFakeStripe() {
-  const pis = [], customers = new Map(), keys = new Map(); let n = 0;
+  const pis = [], customers = new Map(), keys = new Map(); let n = 0, chamadas = 0;
   const res = (status, body) => ({ ok: status < 300, status, json: async () => body });
   return async (url, opts = {}) => {
+    // falha injetada (só existe no autoteste): "POST /v1/payment_intents@3=500" = a 3ª chamada desse tipo responde 500
+    const inj = (process.env.AUTOTESTE_FALHA ?? "").match(/^(\w+) (\S+)@(\d+)=(\d+)$/);
+    if (inj && (opts.method ?? "GET") === inj[1] && new URL(String(url)).pathname.replace(/cus_\d+/, "ID") === inj[2] && ++chamadas === Number(inj[3])) return res(Number(inj[4]), { error: { type: "api_error", code: "injetado" } });
     let t; const u = new URL(String(url)); const p = u.pathname; const m = opts.method ?? "GET";
     const form = Object.fromEntries(new URLSearchParams(opts.body ?? ""));
     const flat = (o) => { const out = {}; for (const [k, v] of Object.entries(o)) { const mm = k.match(/^metadata\[(.+)\]$/); if (mm) (out.metadata ??= {})[mm[1]] = v; else out[k] = v; } return out; };
@@ -230,7 +274,7 @@ function makeFakeStripe() {
     if (p === "/v1/payment_intents" && m === "POST") {
       const idem = opts.headers?.["Idempotency-Key"]; if (idem && keys.has(idem)) return res(200, keys.get(idem));
       const f = flat(form); const tok = String(f.payment_method).split("__")[0]; const id = "pi_" + ++n;
-      const base = { id, livemode: false, metadata: f.metadata };
+      const base = { id, object: "payment_intent", livemode: false, metadata: f.metadata };
       let out;
       if (tok === "pm_card_visa") out = { ok: true, st: 200, body: { ...base, status: "succeeded" } };
       else if (tok === "pm_card_chargeCustomerFail") out = { ok: false, st: 402, body: { error: { type: "card_error", code: "card_declined", decline_code: "generic_decline", payment_intent: { id } } } };
