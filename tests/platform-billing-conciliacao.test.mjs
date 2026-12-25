@@ -185,3 +185,25 @@ test("modo (platform-billing): contestação de outro modo ou sem livemode não 
     assert.equal(w.div.filter((d) => d.kind.startsWith("disputa_")).length, 0, JSON.stringify([mode, dLive, eLive]));
   }
 });
+
+// Valores do confronto real Stripe TEST × livro hospedado (25/12/2026): devolver Pix custou R$ 0,40; devolver cartão, zero.
+const comTarifa = (fee) => { const w = world(); w.fees = new Map(); w.adapter.refundFee = async () => (fee === null ? null : { feeCents: fee, balanceTx: "txn_1" });
+  w.store.refundFee = async (x) => { const k = `${x.mode}:${x.objectId}`; if (w.fees.has(k)) return false; w.fees.set(k, x); return true; }; return w; };
+test("tarifa de devolver Pix entra uma vez, no estorno próprio e no feito pelo painel", async () => {
+  const w = comTarifa(40);
+  for (const r of [R({ id: "pyr_a1" }), R({ id: "pyr_a1" }), R({ id: "pyr_b2", metadata: { pb_refund_id: RF, pb_kind: "credit" } })]) await applyRefundObject({ store: w.store, adapter: w.adapter, refund: r, log: silent });
+  assert.deepEqual([...w.fees.values()].map((x) => [x.objectId, x.chargeId, x.mode, x.feeCents, x.balanceTx]), [["pyr_a1", "c-1", "test", 40, "txn_1"], ["pyr_b2", "c-1", "test", 40, "txn_1"]]);
+});
+test("tarifa zero, desconhecida, estorno pendente ou modo errado não lançam nada; falha na tarifa não derruba o estorno", async () => {
+  for (const [fee, o] of [[0, {}], [null, {}], [40, { status: "pending" }], [40, { livemode: true }]]) { const w = comTarifa(fee); await applyRefundObject({ store: w.store, adapter: w.adapter, refund: R(o), log: silent }); assert.equal(w.fees.size, 0); }
+  const w = comTarifa(40); w.store.refundFee = async () => { throw new Error("função ausente"); };
+  assert.equal(await applyRefundObject({ store: w.store, adapter: w.adapter, refund: R(), log: silent }), "external_done");
+  assert.equal(w.ledger.size, 1);
+});
+test("adaptador lê a tarifa no lançamento de saldo do estorno", async () => {
+  const urls = []; const mk = (bt) => createStripeAdapter({ secret: "sk_test_x", webhookSecret: "whsec_x", log: silent, fetchImpl: async (u) => { urls.push(u); return { ok: true, status: 200, json: async () => bt }; } });
+  assert.deepEqual(await mk({ id: "txn_1", fee: 40, fee_details: [{ type: "stripe_fee", amount: 40 }] }).refundFee({ balance_transaction: "txn_1" }), { feeCents: 40, balanceTx: "txn_1" });
+  assert.match(urls[0], /\/v1\/balance_transactions\/txn_1$/);
+  assert.deepEqual(await mk({ id: "txn_2", fee: 0, fee_details: [] }).refundFee({ balance_transaction: "txn_2" }), { feeCents: 0, balanceTx: "txn_2" });
+  assert.equal(await mk({}).refundFee({ balance_transaction: null }), null);
+});

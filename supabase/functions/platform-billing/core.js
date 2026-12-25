@@ -479,6 +479,23 @@ async function chargeOfPayment({ store, adapter, pi }) {
   return cs ? (await store.chargeIdByRef(adapter.id, cs)) ?? null : null;
 }
 
+/**
+ * Tarifa que o Stripe cobra para devolver (ex.: Pix). A plataforma arca, então entra no livro como custo, uma vez por estorno.
+ * Nunca atrapalha o estorno: se falhar, a conciliação diária (janela de 3 dias) passa de novo pelo mesmo estorno.
+ */
+async function recordRefundFee({ store, adapter, refund, mode, chargeId, log }) {
+  if (typeof adapter.refundFee !== "function" || typeof store.refundFee !== "function") return;
+  try {
+    const f = await adapter.refundFee(refund);
+    if (!f || !(f.feeCents > 0)) return;
+    const pi = typeof refund.payment_intent === "string" ? refund.payment_intent : refund.payment_intent?.id ?? null;
+    const id = chargeId ?? (await chargeOfPayment({ store, adapter, pi }));
+    if (id) await store.refundFee({ chargeId: id, mode, objectId: refund.id, balanceTx: f.balanceTx, feeCents: f.feeCents });
+  } catch (e) {
+    log.error("refund_fee_failed", refund.id, msg(e));
+  }
+}
+
 /** Trata UM estorno já relido no Stripe. Idempotente: pode ser chamado por aviso, repetição ou conciliação, em qualquer ordem. */
 export async function applyRefundObject({ store, adapter, refund, event = null, log = console }) {
   const keyMode = adapter.mode ?? null;
@@ -492,6 +509,7 @@ export async function applyRefundObject({ store, adapter, refund, event = null, 
   if (plan.action === "divergence") { if (isMode(keyMode)) await dv(plan.kind); return "divergence"; }
   if (plan.action === "own_done") {
     await store[OWN_DONE[plan.kind]](plan.refundId, refund.id);
+    await recordRefundFee({ store, adapter, refund, mode, chargeId: null, log });
     return "own_done";
   }
   if (plan.action === "own_failed") {
@@ -506,6 +524,7 @@ export async function applyRefundObject({ store, adapter, refund, event = null, 
   if (!chargeId) { await dv("estorno_sem_fatura", { detail: { payment_intent: pi } }); return "sem_fatura"; }
   const bt = typeof refund.balance_transaction === "string" ? refund.balance_transaction : refund.balance_transaction?.id ?? null;
   const inserted = await store.ledgerExternal({ chargeId, mode, objectId: refund.id, balanceTx: bt, amountCents: Number(refund.amount) });
+  await recordRefundFee({ store, adapter, refund, mode, chargeId, log });
   if (inserted) await dv("estorno_externo", { detail: { charge_id: chargeId } });
   return inserted ? "external_done" : "external_already";
 }

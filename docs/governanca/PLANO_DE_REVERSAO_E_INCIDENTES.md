@@ -126,12 +126,12 @@ Também NÃO estão em nenhum backup do banco: **segredos** (recriar pelos nomes
 O workflow `backup-horario.yml` e o script `scripts/backup/backup_horario.mjs` **já existem, desligados** (variável `BACKUP_ATIVO`), provados de ponta a ponta em banco descartável (`verify_backup_horario`, 11/11; `tests/backup-horario.test.mjs`). Passo a passo das ações do proprietário e limites: `BACKUP_HORARIO_RPO.md`. Nada foi executado no hospedado.
 
 ## Promoção 0231–0242: sequência, reversão por etapa e entregas pendentes da Stripe (23/12/2026)
-**Sequência canônica (igual nos 4 documentos):** P0 merge #424 → P1 merge #425 → P1b merge da PR única de fechamento #429 → P2 preparação (export, fontes salvas, segredo `edge_base_url`) → P3 validador Stripe TEST da cobrança automática (V1) → P4 migrations 0231+0232 → P5 migrations 0238+0239+0240 → P6 migrations 0234+0235 → P7 funções `purge-files`, `account-recovery`, `support-admin`, `video`, `platform-billing` → P8 JANELA ÚNICA sem espera de rotina: migration 0241 → migration 0242 → publicar `payments` → P9 homologação Stripe TEST Connect (H2) → P10 segundo fator (MFA) → P11 migrations 0236+0237.
+**Sequência canônica (igual nos 4 documentos):** P0 merge #424 → P1 merge #425 → P1b merge da PR única de fechamento #429 → P2 preparação (export, fontes salvas, segredo `edge_base_url`) → P3 validador Stripe TEST da cobrança automática (V1) → P4 migrations 0231+0232 → P5 migrations 0238+0239+0240 → P6 migrations 0234+0235+0243 → P7 funções `purge-files`, `account-recovery`, `support-admin`, `video`, `platform-billing` → P8 JANELA ÚNICA sem espera de rotina: migration 0241 → migration 0242 → publicar `payments` → P9 homologação Stripe TEST Connect (H2) → P10 segundo fator (MFA) → P11 migrations 0236+0237.
 Detalhe, pré-checks e confirmações de cada etapa: `PLANO_PROMOCAO_UNICO_0231_0237.md` §6.3.
 | Etapa | Como reverter | Observação |
 |---|---|---|
 | P0/P1 merges | *Instant Rollback* da Vercel para o deploy anterior | o código das funções só muda quando publicado (P7/P8) |
-| P4–P6 migrations | `rollback/NNNN_rollback.sql` na ordem inversa (0235, 0234; 0240, 0239, 0238; 0232, 0231) | arquivam o histórico em `*_arquivo_NNNN`; reaplicar restaura; schema volta ao de 0230 |
+| P4–P6 migrations | `rollback/NNNN_rollback.sql` na ordem inversa (0243, 0235, 0234; 0240, 0239, 0238; 0232, 0231) | arquivam o histórico em `*_arquivo_NNNN`; reaplicar restaura; schema volta ao de 0230 |
 | P7 funções | republicar a fonte salva em P2 (ordem inversa) | uma por vez |
 | P8 janela | ordem inversa: republicar `payments` anterior → `0242_rollback` → `0241_rollback` | **nunca reverter a 0241 com a 0242 aplicada** (a rotina relativa quebraria; o `0241_rollback.sql` recusa — provado em `verify_rollback_0238_0242`) |
 | P9 H2 | desativar `payments-reconcile`; reverter 0242 se houver lançamento errado | o livro é imutável: erro se corrige com lançamento compensatório, nunca com edição |
