@@ -76,7 +76,7 @@ Supabase `filsjhnfrpnqukedlkhf` (Free, PG17, us-east-1): 77 migrations (última 
 | 0231, 0232, 0235(*), 0236, 0237, 0238, 0239, 0240 | independentes entre si | (*) 0235 reescreve rotinas que a 0234 criou: **0234 antes da 0235** |
 | 0241 | 0234 | cria o isolamento de endereço; exige o segredo `edge_base_url` (formato `^https://[a-z0-9]{10,40}\.supabase\.co$`) **antes de qualquer rotina por URL relativa** |
 | 0242 | 0234, 0238, 0241 | recusa aplicar sem a 0241; grava só URL relativa `/functions/v1/payments` |
-| `platform-billing` (publicar) | 0234+0235 aplicadas e V1 verde | V1 importa os mesmos módulos que serão publicados |
+| `platform-billing` (publicar) | 0234+0235+0243 aplicadas e V1 verde | V1 importa os mesmos módulos que serão publicados |
 | `purge-files`, `account-recovery`, `support-admin`, `video` | 0234/0235 (rotinas) | uma por vez, esperando uma rodada |
 | `payments` (publicar) | 0242 aplicada | `payments` novo sem a 0242 responde 500 a aviso de estorno; o hospedado v37 funciona com 0241+0242 (provado, 10/10) |
 | Endpoints de webhook Stripe | `payments` novo publicado | só então ampliar os eventos e pôr os segredos na lista; nunca antes |

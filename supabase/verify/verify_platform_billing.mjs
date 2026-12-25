@@ -38,7 +38,7 @@ const tableStore = {
   eventSeen: async (p, e) => (await q("select 1 from platform_billing_events where provider=$1 and event_id=$2", [p, e])).length > 0,
   logEvent: (row) => q("insert into platform_billing_events (provider,event_id,kind,charge_id,outcome,reason) values ($1,$2,$3,$4,$5,$6) on conflict do nothing", [row.provider, row.event_id, row.kind, row.charge_id ?? null, row.outcome, row.reason ?? null]),
   openWithRef: async (n) => q("select * from platform_charges where status in ('aberta','vencida','em_processamento') and provider_ref is not null order by updated_at desc limit $1", [n]),
-  paidWithoutFee: async (n) => q("select * from platform_charges where status='paga' and processor_fee_cents is null and paid_ref is not null limit $1", [n]),
+  paidWithoutFee: async (n) => q("select * from platform_charges where status in ('paga','estornada') and processor_fee_cents is null and paid_ref is not null limit $1", [n]),
 };
 const store = { ...realStore, ...tableStore };
 const silent = { error() {}, log() {} };

@@ -73,6 +73,7 @@ export function createStore(admin) {
       return data?.id ?? null;
     },
     ledgerExternal: ({ chargeId, mode, objectId, balanceTx, amountCents }) => rpc("platform_ledger_record_external", { p_charge: chargeId, p_mode: mode, p_object_id: objectId, p_balance_tx: balanceTx, p_amount_cents: amountCents }),
+    refundFee: ({ chargeId, mode, objectId, balanceTx, feeCents }) => rpc("platform_ledger_record_refund_fee", { p_charge: chargeId, p_mode: mode, p_object_id: objectId, p_balance_tx: balanceTx, p_fee_cents: feeCents }),
     divergence: ({ source, mode, object, kind, expected, ledger, detail }) => rpc("ledger_divergence_record", { p_source: source, p_mode: mode, p_object_id: object, p_kind: kind, p_expected: expected ?? null, p_ledger: ledger ?? null, p_detail: detail ?? {} }),
     async eventSeen(provider, eventId) {
       const { data, error } = await admin.from("platform_billing_events").select("id").eq("provider", provider).eq("event_id", eventId).maybeSingle();
@@ -96,8 +97,9 @@ export function createStore(admin) {
       if (recent.error) throw new Error(recent.error.message);
       return [...(proc.data ?? []), ...(recent.data ?? [])].slice(0, limit);
     },
+    /** Inclui as reembolsadas: o Stripe não devolve a tarifa, e o reembolso pode vir antes desta rotina. */
     async paidWithoutFee(limit) {
-      const { data, error } = await admin.from("platform_charges").select(COLS).eq("status", "paga").is("processor_fee_cents", null).not("paid_ref", "is", null).order("paid_at", { ascending: true }).limit(limit);
+      const { data, error } = await admin.from("platform_charges").select(COLS).in("status", ["paga", "estornada"]).is("processor_fee_cents", null).not("paid_ref", "is", null).order("paid_at", { ascending: true }).limit(limit);
       if (error) throw new Error(error.message);
       return data ?? [];
     },

@@ -180,6 +180,14 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
     },
 
     /** Leituras para conciliar sem depender de aviso: o estado real vem sempre do Stripe. */
+    /** Tarifa do próprio estorno (lançamento de saldo dele). null = ainda desconhecida, nunca zero presumido. */
+    async refundFee(refund) {
+      const ref = refund?.balance_transaction;
+      if (!ref) return null;
+      const bt = typeof ref === "string" ? await call(`/v1/balance_transactions/${encodeURIComponent(ref)}`) : ref;
+      const feeCents = feeFromBalanceTransaction(bt);
+      return feeCents === null ? null : { feeCents, balanceTx: String(bt.id) };
+    },
     getRefund: (id) => call(`/v1/refunds/${encodeURIComponent(id)}`),
     async refundsOfCharge(chargeId) {
       return ((await call(`/v1/refunds?charge=${encodeURIComponent(chargeId)}&limit=100`)).data ?? []);

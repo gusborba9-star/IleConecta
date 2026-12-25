@@ -64,7 +64,7 @@ Regra: uma etapa por vez, autorização própria, só avança com a confirmaçã
 | P3 | V1 (workflow `stripe-teste-idempotencia`) | 20/20 em modo TESTE | qualquer FAIL → não seguir para o P6 |
 | P4 | 0231 → 0232 | impressão digital igual à do repositório | diferença inesperada |
 | P5 | 0238 → 0239 → 0240 | livros 57/49 com o mesmo checksum; escrita recusada; exigência de MFA desligada | checksum mudou |
-| P6 | 0234 → 0235 | 38 rotinas iguais; 6 rotinas com chamada rastreada | agenda diferente |
+| P6 | 0234 → 0235 → 0243 | 38 rotinas iguais; 6 rotinas com chamada rastreada | agenda diferente |
 | P7 | `purge-files` → `account-recovery` → `support-admin` → `video` → `platform-billing`; depois, sem pressa, `push-notify`, `conecta`, `assistant-chat` | fonte = repositório; 401 sem segredo; 1 rodada sem anomalia | 5xx novo |
 | P8 | `p8_precheck.sql`; **0241 → 0242 → `payments`**; `p8_poscheck.sql` em 15 e 45 min | todas as linhas `ok` | reverter `payments`, 0242, 0241, nesta ordem |
 | P9 | H2 no Stripe TEST: cartão **e Pix**, total, parcial, parcial seguido de total, disputa, aviso perdido | cada linha da tabela com o esperado | lançamento duplicado, sem transação ou de outro modo |
