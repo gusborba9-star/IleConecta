@@ -13,6 +13,8 @@ globalThis.fetch = async (url, opts = {}) => {
     if (mode === "leak") throw new Error(`falha de rede com ${opts.headers.Authorization}`);
     return res(200, { livemode: false });
   }
+  // recusa real observada em 25/12/2026: a API v2 devolve 415 para corpo de formulário declarado
+  if (u.pathname.startsWith("/v2/") && Object.entries(opts.headers ?? {}).some(([k, v]) => k.toLowerCase() === "content-type" && !/^application\/json/.test(v))) return res(415, { error: { code: "wsp_415_illegal_request_content_type" } });
   if (u.pathname === "/v1/webhook_endpoints" || u.pathname === "/v2/core/event_destinations") {
     // STRIPE_FAKE_DESTINOS = { v1: [página, ...], v2: [página, ...] }: a n-ésima leitura de cada lista recebe a n-ésima página (a última se repete); ausente = lista vazia
     const v = u.pathname.startsWith("/v1") ? "v1" : "v2", D = JSON.parse(process.env.STRIPE_FAKE_DESTINOS ?? "{}")[v];

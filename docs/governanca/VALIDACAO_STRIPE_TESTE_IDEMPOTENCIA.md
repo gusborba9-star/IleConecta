@@ -39,6 +39,9 @@ Gatilho só manual (`workflow_dispatch`), sem `pull_request`/`push`/`schedule`; 
 ## 5.1 Isolamento da conta (25/12/2026)
 **Recusa por padrão.** Antes de qualquer escrita, em todas as ações, e de novo antes de cada cenário e da limpeza, o validador lê `/v1/webhook_endpoints` e `/v2/core/event_destinations` (inclui Amazon EventBridge e Azure) até a última página. Qualquer destino que não esteja `disabled` nas listas em que aparece aborta (código 4), seja qual for o evento: conhecido, curinga, futuro ou ausente. Lista incompleta, repetida, malformada, sem permissão ou com página apontando para outro endereço também aborta. `conferir` é só leitura por trava no ponto único de saída de rede. **Limite:** um webhook ligado durante um cenário só é percebido no início do seguinte; e o validador não enxerga avisos configurados por outra plataforma a que a conta esteja conectada, por isso a sandbox precisa ser nova.
 
+## 5.2 Primeira conferência real (25/12/2026, execução 51862087167): INCONCLUSIVA
+Sandbox `V1 isolada`, ambiente `stripe-teste` com aprovação e só `main`. `livemode=false` confirmado; lista v1 lida até o fim; lista v2 recusada pelo Stripe com 415, porque o validador declarava corpo de formulário numa leitura. Abortou (código 4) só com três leituras; nada criado. Correção: `Content-Type` só quando há corpo. O teste simulado não reproduzia essa recusa; agora reproduz.
+
 ## 6. Procedimento exato para o proprietário (nunca me envie a chave)
 1. No Stripe, crie uma **sandbox nova só para este teste, sem nenhum webhook**, e copie a chave secreta de teste `sk_test_…` dela (Desenvolvedores → Chaves de API). As duas contas de teste atuais têm webhook ativo para funções de produção e são recusadas pelo validador. Chaves restritas (`rk_…`) não são aceitas pelo script.
 2. No GitHub: repositório → Settings → Environments → **New environment** → nome `stripe-teste` (opcional: marcar "Required reviewers" com você mesmo e restringir a branch `main`).
