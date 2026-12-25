@@ -187,6 +187,22 @@ async function papel() {
   const lim = q(W + "select cron.unschedule('sonda');"); if (!lim.ok) console.log(lim.err.slice(0, 200));   // só o próprio papel remove a rotina dele
   ok("rotinas de volta ao estado anterior", psql("select count(*) from cron.job") === antes);
 }
+/** Janela do papel: o login só existe dentro dela e vence sozinho. Termina com o papel ligado, para o ensaio da suspensão. */
+async function janela() {
+  const url = readFileSync(join(DIR, "url_backup.txt"), "utf8"), entra = () => cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", url], "select count(*) from auth.users").ok, tenta = (q) => cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", DB], q);
+  const sql = readFileSync(join(raiz, "supabase/ops/backup_janela.sql"), "utf8"), antes = tenta(sql); ok("com o papel ligado a instalação é recusada e desfeita", !antes.ok && /já está com login/.test(antes.err) && psql("select count(*) from pg_namespace where nspname='backup_ops'") === "0", antes.err.slice(0, 160));
+  psql("alter role backup_leitura with nologin"); ok("instalada como postgres, com o papel desligado", /^APROVADO/.test(psql(sql))); ok("instalar não abre acesso", !entra());
+  ok("abrir: a credencial passa a entrar", /^ABERTA/.test(psql("select backup_ops.abrir(5)")) && entra());
+  ok("prazo fora de 5 a 60 minutos é recusado", !tenta("select backup_ops.abrir(600)").ok && !tenta("select backup_ops.abrir(null)").ok);
+  psql("alter role backup_leitura valid until '2020-01-01'"); ok("vencida, a senha é recusada mesmo sem ninguém fechar", !entra());
+  psql("select backup_ops.abrir(5)"); const p = spawn("psql", ["-X", "-q", "-At", "-d", url]); let s = ""; p.stdout.on("data", (d) => (s += d)); p.stdin.on("error", () => {}); const fim = new Promise((r) => p.on("close", r)); p.stdin.write("select 'dentro';\n"); for (let i = 0; i < 50 && !/dentro/.test(s); i++) await new Promise((r) => setTimeout(r, 100));
+  const f = psql("select backup_ops.fechar()"); p.stdin.end(); await fim; ok("fechar: derruba a sessão aberta e bloqueia a entrada", /dentro/.test(s) && / 1 sessao/.test(f) && !entra(), f);
+  psql("select backup_ops.abrir(5); update backup_ops.janelas set vence_em = now() where fechada_em is null"); ok("a rotina de fechamento fecha o que venceu e não mexe quando não há nada", /^FECHADA/.test(psql("select backup_ops.fechar_vencidas()")) && !entra() && psql("select backup_ops.fechar_vencidas()") === "nada a fechar");
+  psql("alter role backup_leitura with login"); ok("login ligado por fora da janela é fechado pela rotina", /^FECHADA/.test(psql("select backup_ops.fechar_vencidas()")) && !entra());
+  psql("revoke pg_read_all_data from backup_leitura"); ok("papel suspenso não abre janela", /papel suspenso/.test(tenta("select backup_ops.abrir()").err)); psql("grant pg_read_all_data to backup_leitura");
+  const a = psql("select count(*) from cron.job"); psql(readFileSync(join(raiz, "supabase/ops/backup_janela_agendar.sql"), "utf8")); ok("agendamento: duas rotinas novas, nada além", Number(psql("select count(*) from cron.job")) === Number(a) + 2); psql("select cron.unschedule('backup-janela-abrir'); select cron.unschedule('backup-janela-fechar')");
+  psql("select backup_ops.abrir(60); drop schema backup_ops cascade; alter role backup_leitura valid until 'infinity'"); ok("removível sem deixar resto", psql("select count(*) from cron.job") === a && entra());
+}
 /** Suspensão imediata, com uma sessão já aberta, e religação com senha nova. */
 async function suspender() {
   const url = readFileSync(join(DIR, "url_backup.txt"), "utf8"), entra = (u) => cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", u], "select count(*) from auth.users");
@@ -222,5 +238,5 @@ async function restaurar() {
 }
 
 const [, , fase, arg] = process.argv;
-try { await ({ montar, semear, papel, suspender, conferir: () => conferir(arg), restaurar }[fase])(); } catch (e) { ok(`fase ${fase} sem erro inesperado`, false, e.stack); }
+try { await ({ montar, semear, papel, janela, suspender, conferir: () => conferir(arg), restaurar }[fase])(); } catch (e) { ok(`fase ${fase} sem erro inesperado`, false, e.stack); }
 console.log(`\n${total - bad}/${total} verificações passaram (${fase}${arg ? " " + arg : ""}, pilha REAL local do Supabase)`); process.exit(bad ? 1 : 0);

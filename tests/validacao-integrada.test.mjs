@@ -10,7 +10,7 @@ const y = readFileSync(".github/workflows/validacao-integrada.yml", "utf8");
 test("roda em toda PR para a main, sem segredos e sem tolerar falha", () => {
   assert.match(y, /pull_request:\n\s+branches: \[main\]/);
   assert.doesNotMatch(y, /secrets\.|continue-on-error|environment:/);
-  for (const c of ["rotina_completa.mjs", "pilha_real.mjs montar", "pilha_real.mjs conferir antes", "backup_horario.mjs", "pilha_real.mjs restaurar", "pilha_real.mjs conferir depois", "ensaio_local.sh", "smoke_api_real.mjs"]) assert.ok(y.includes(c), c);
+  for (const c of ["rotina_completa.mjs", "pilha_real.mjs montar", "pilha_real.mjs conferir antes", "backup_horario.mjs", "pilha_real.mjs restaurar", "pilha_real.mjs conferir depois", "nuvem.sh isolar", "nuvem.sh restaurar", "nuvem.sh destruir", "pilha_real.mjs janela", "smoke_api_real.mjs"]) assert.ok(y.includes(c), c);
 });
 test("a pilha recusa endereço que não seja local e nunca aplica a 0233", () => {
   const r = spawnSync("node", ["scripts/homologacao/pilha_real.mjs", "montar"], { encoding: "utf8", env: { ...process.env, PILHA_DIR: "/tmp/pilha-teste", PILHA_API_URL: `https://${PRODUCAO}.supabase.co`, PILHA_DB_URL: `postgresql://postgres:x@db.${PRODUCAO}.supabase.co:5432/postgres` } });

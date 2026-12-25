@@ -86,6 +86,8 @@ jobs:
         run: |
           BACKUP_EXIGIR_SOMENTE_LEITURA=true BACKUP_DB_URL="$(cat "$PILHA_DIR/url_backup.txt")" BACKUP_S3_ENDPOINT="$PILHA_S3_URL" BACKUP_S3_ACCESS_KEY_ID="$PILHA_S3_KEY" BACKUP_S3_SECRET_ACCESS_KEY="$PILHA_S3_SECRET" BACKUP_S3_REGION="$PILHA_S3_REGION" \
             node scripts/backup/backup_horario.mjs
+      - name: Janela do papel - abre, vence sozinha, fecha e derruba
+        run: node scripts/homologacao/pilha_real.mjs janela
       - name: Suspensão imediata da credencial do backup
         run: node scripts/homologacao/pilha_real.mjs suspender
       - name: Destruir a pilha 1 e subir a pilha 2 (projeto novo e vazio)
@@ -94,10 +96,28 @@ jobs:
           bash "$GITHUB_WORKSPACE/scripts/homologacao/pilha_subir.sh"
       - run: node scripts/homologacao/pilha_real.mjs restaurar
       - run: node scripts/homologacao/pilha_real.mjs conferir depois
-      - name: Destruir tudo e repetir a restauração com o roteiro do P2 (o mesmo que o proprietário roda no computador dele)
+      # ---- o mesmo roteiro da restauração na nuvem (workflow restauracao-nuvem), fase por fase, com dados sintéticos ----
+      - name: Nuvem - preparar o ambiente isolado
         run: |
           cd /tmp/projeto && supabase stop --no-backup && cd "$GITHUB_WORKSPACE"
-          export ENSAIO_TAX_ID_KEY="$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pilha/estado.json")).chaveDoc')" ENSAIO_LOGIN_EMAIL="$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pilha/estado.json")).pessoas.donaA.email')" ENSAIO_LOGIN_SENHA="$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pilha/estado.json")).pessoas.donaA.senha')"
-          printf '%s\n' 'BACKUP_RCLONE_REMOTE="DEST:bkp/ile"' 'BACKUP_DEST_PROVIDER="Other"' 'BACKUP_DEST_REGION="us-east-1"' "BACKUP_AGE_KEY_FILE=\"$PILHA_AGE_KEY\"" > /tmp/ensaio.env
-          bash scripts/backup/ensaio_local.sh /tmp/ensaio.env
-          node -e 'const r=JSON.parse(require("fs").readFileSync(require("fs").readdirSync(".").find((f)=>f.startsWith("relatorio-ensaio-"))));if(!r.aprovado||r.itens.length<25)process.exit(1)'
+          bash scripts/backup/nuvem/nuvem.sh preparar
+      - name: Nuvem - baixar a cópia cifrada
+        run: bash scripts/backup/nuvem/nuvem.sh baixar
+      - name: Nuvem - sem isolamento provado nada é decifrado
+        run: if BACKUP_AGE_KEY=x bash scripts/backup/nuvem/nuvem.sh restaurar; then exit 1; fi
+      - name: Nuvem - provar o isolamento
+        run: bash scripts/backup/nuvem/nuvem.sh isolar
+      - name: Nuvem - decifrar, restaurar e conferir sem rede
+        run: |
+          export BACKUP_AGE_KEY="$(grep AGE-SECRET "$PILHA_AGE_KEY")" ENSAIO_TAX_ID_KEY="$(node -p 'JSON.parse(require("fs").readFileSync("/tmp/pilha/estado.json")).chaveDoc')"
+          bash scripts/backup/nuvem/nuvem.sh restaurar
+      - name: Nuvem - em falha, o detalhe (aqui os dados são sintéticos)
+        if: failure()
+        run: node -e 'try{for(const i of JSON.parse(require("fs").readFileSync("/opt/ensaio/publico/relatorio.json")).itens)if(!i.ok)console.log(i.criterio,i.nome,"|",i.detalhe)}catch(e){console.log(e.message)}'
+      - name: Nuvem - destruir o ambiente
+        if: always()
+        run: bash scripts/backup/nuvem/nuvem.sh destruir
+      - name: Nuvem - relatório no destino de evidências, só se tudo passou
+        run: |
+          EVIDENCIA_ENDPOINT=http://127.0.0.1:17802 EVIDENCIA_ACCESS_KEY_ID=S3RVER EVIDENCIA_SECRET_ACCESS_KEY=S3RVER EVIDENCIA_BUCKET=bkp EVIDENCIA_REGION=us-east-1 node scripts/backup/nuvem/evidencia.mjs restauracao /opt/ensaio/publico
+          if grep -rE "AGE-SECRET|@pilha|eyJ[A-Za-z0-9_-]{20}" /opt/ensaio/publico; then echo "relatório com conteúdo indevido"; exit 1; fi

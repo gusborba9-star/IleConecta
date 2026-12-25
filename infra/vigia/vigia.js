@@ -1,0 +1,64 @@
+// VIGIA do backup: Worker da Cloudflare, fora do GitHub e fora do Supabase, porque quem avisa não pode cair junto com quem é vigiado.
+//  minuto 7 de cada hora: aciona a cópia (workflow_dispatch). Minuto 15: se a desta hora não apareceu, aciona de novo (a janela do banco fecha aos 25).
+//  a cada 15 min: mede a idade da última cópia CONCLUÍDA e avisa por e-mail quando passa do limite e quando volta.
+//  1x por dia: fecha o RPO real do dia anterior (maior intervalo entre cópias). 1x por mês: pede a restauração de prova, que espera a aprovação do proprietário.
+// Não tem credencial do banco, nem do bucket do backup, nem chave age. Só: bucket de EVIDÊNCIAS (binding EVIDENCIAS), token do GitHub restrito a Actions deste repositório, e-mail.
+// Sem página pública: qualquer visita recebe 404.
+export const LIMITE_MIN = 90, LIMITE_ENSAIO_DIAS = 35, REPETIR_AVISO_H = 6;
+const min = (a, b) => Math.round((a - b) / 60000);
+
+/** Decide sem efeito colateral: { acionar, ensaio, avisos[] , estado }. */
+export function decidir({ agora, ultimo, restauracao, estado = {}, acionado = null }) {
+  const m = new Date(agora).getUTCMinutes(), idade = Number.isFinite(Date.parse(ultimo?.quando)) ? min(agora, Date.parse(ultimo.quando)) : null;
+  const inicioDaHora = agora - (agora % 3600000), avisos = [], novo = { ...estado };
+  const acionar = m >= 7 && m < 22 && !(Date.parse(ultimo?.quando) >= inicioDaHora) && (!acionado || agora - acionado >= 7 * 60000);
+  const regra = (nome, ruim, textoRuim, textoBom) => {
+    const a = estado[nome];
+    if (ruim && (!a || agora - a >= REPETIR_AVISO_H * 3600000)) { avisos.push({ nome, texto: textoRuim }); novo[nome] = agora; }
+    if (!ruim && a) { avisos.push({ nome, texto: textoBom, resolvido: true }); delete novo[nome]; }
+  };
+  regra("rpo", idade === null || idade > LIMITE_MIN, idade === null ? "Não existe nenhuma cópia concluída do banco." : `A última cópia concluída tem ${idade} minutos (limite ${LIMITE_MIN}).`, `As cópias voltaram ao normal: a última tem ${idade} minutos.`);
+  const r = Date.parse(restauracao?.quando), dias = Number.isFinite(r) ? (agora - r) / 86400000 : null, ruimR = dias === null || dias > LIMITE_ENSAIO_DIAS || restauracao.aprovado !== true;
+  regra("ensaio", ruimR, dias === null ? "Nenhuma restauração de prova foi registrada." : restauracao.aprovado !== true ? "A última restauração de prova REPROVOU: o backup pode não ser recuperável." : `A última restauração de prova tem ${Math.round(dias)} dias (limite ${LIMITE_ENSAIO_DIAS}).`, "A restauração de prova está em dia e aprovada.");
+  return { acionar, avisos, estado: novo, idade };
+}
+/** RPO real de um dia: maior intervalo sem cópia, contando a última do dia anterior e o fim do dia. */
+export function rpoDoDia(dia, horas, ultimaAnterior = null) {
+  const ini = Date.parse(`${dia}T00:00:00Z`), fim = ini + 86400000, t = [ultimaAnterior ?? ini, ...horas.map((h) => Date.parse(`${dia}T${h.slice(0, 2)}:${h.slice(2, 4)}:${h.slice(4, 6)}Z`)).sort((a, b) => a - b), fim];
+  let maior = 0; for (let i = 1; i < t.length; i++) maior = Math.max(maior, t[i] - t[i - 1]);
+  return { dia, copias: horas.length, maior_intervalo_min: Math.round(maior / 60000), dentro_do_limite: maior <= LIMITE_MIN * 60000 };
+}
+
+async function lerJson(b, k) { try { const o = await b.get(k); return o ? JSON.parse(await o.text()) : null; } catch { return null; } }
+async function acionarWorkflow(env, arquivo, inputs) {
+  const r = await fetch(`https://api.github.com/repos/${env.REPOSITORIO}/actions/workflows/${arquivo}/dispatches`, { method: "POST", signal: AbortSignal.timeout(15000),
+    headers: { Authorization: `Bearer ${env.TOKEN_GITHUB}`, Accept: "application/vnd.github+json", "User-Agent": "vigia-backup", "X-GitHub-Api-Version": "2022-11-28" }, body: JSON.stringify({ ref: "main", inputs }) });
+  if (!r.ok) throw new Error(`GitHub recusou o acionamento (${r.status})`);
+}
+async function avisar(env, assunto, texto) {
+  const r = await fetch("https://api.resend.com/emails", { method: "POST", signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${env.CHAVE_EMAIL}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: env.AVISO_DE, to: [env.AVISO_PARA], subject: assunto, text: texto }) });
+  if (!r.ok) throw new Error(`e-mail recusado (${r.status})`);
+}
+export async function rodar(env, agora) {
+  const b = env.EVIDENCIAS, d = new Date(agora), erros = [], tenta = async (n, f) => { try { await f(); return true; } catch (e) { erros.push(`${n}: ${e.message}`); return false; } };
+  const [ultimo, restauracao, mem] = await Promise.all([lerJson(b, "estado/ultimo.json"), lerJson(b, "estado/restauracao.json"), lerJson(b, "estado/vigia.json")]);
+  const x = decidir({ agora, ultimo, restauracao, estado: mem?.avisos ?? {}, acionado: mem?.acionado ?? null }), novo = { avisos: x.estado, acionado: mem?.acionado ?? null, rpo_ate: mem?.rpo_ate ?? null, ensaio_em: mem?.ensaio_em ?? null, visto: d.toISOString() };
+  if (env.LIGADA !== "sim") return { desligada: true };
+  if (x.acionar && await tenta("acionar", () => acionarWorkflow(env, "backup-horario.yml", { origem: "agendada" }))) novo.acionado = agora;
+  const mes = d.toISOString().slice(0, 7);
+  if (d.getUTCDate() >= 2 && d.getUTCHours() >= 12 && mem?.ensaio_em !== mes && await tenta("ensaio", () => acionarWorkflow(env, "restauracao-nuvem.yml", { motivo: "mensal" }))) novo.ensaio_em = mes;
+  const ontem = new Date(agora - 86400000).toISOString().slice(0, 10);
+  if (novo.rpo_ate !== ontem) await tenta("rpo", async () => {
+    const nomes = async (dia) => (await b.list({ prefix: `execucoes/${dia}/`, limit: 1000 })).objects.map((o) => o.key.split("/").at(-1).replace(".json", "")).sort(), ante = new Date(agora - 2 * 86400000).toISOString().slice(0, 10), u = (await nomes(ante)).at(-1);
+    const r = rpoDoDia(ontem, await nomes(ontem), u ? Date.parse(`${ante}T${u.slice(0, 2)}:${u.slice(2, 4)}:${u.slice(4, 6)}Z`) : null); await b.put(`rpo/${ontem}.json`, JSON.stringify(r)); novo.rpo_ate = ontem;
+  });
+  if (erros.length && !(mem?.avisos?.falha && agora - mem.avisos.falha < REPETIR_AVISO_H * 3600000)) { x.avisos.push({ nome: "falha", texto: `A vigia não conseguiu agir: ${erros.join("; ")}` }); novo.avisos.falha = agora; }
+  if (!erros.length) delete novo.avisos.falha;
+  for (const a of x.avisos) if (!await tenta("aviso", () => avisar(env, `${a.resolvido ? "Resolvido" : "ATENÇÃO"}: backup do Ilê Conecta`, a.texto))) { if (!a.resolvido) delete novo.avisos[a.nome]; else novo.avisos[a.nome] = mem.avisos[a.nome]; }   // sem entrega confirmada, tenta de novo na próxima
+  await b.put("estado/vigia.json", JSON.stringify(novo));
+  return { ...x, erros };
+}
+export default {
+  async scheduled(ev, env, ctx) { ctx.waitUntil(rodar(env, ev.scheduledTime)); },
+  async fetch() { return new Response("não encontrado", { status: 404 }); },
+};

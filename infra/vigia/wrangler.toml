@@ -1,0 +1,18 @@
+# Vigia do backup. Publicada só pelo proprietário, depois de autorizada. Nenhum segredo aqui: TOKEN_GITHUB e CHAVE_EMAIL são cadastrados no painel da Cloudflare.
+name = "ileconecta-vigia-backup"
+main = "vigia.js"
+compatibility_date = "2026-10-01"
+workers_dev = false
+preview_urls = false
+
+[triggers]
+crons = ["7,15,30,45 * * * *"]
+
+[vars]
+LIGADA = "nao"
+REPOSITORIO = "gusborba9-star/IleConecta"
+AVISO_DE = "Ilê Conecta <avisos@ileconecta.com.br>"
+
+[[r2_buckets]]
+binding = "EVIDENCIAS"
+bucket_name = "ileconecta-evidencias"

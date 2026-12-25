@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync, rmSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
+import { destinatarios, argsDe } from "./destinatarios.mjs";
 import { join } from "node:path";
 
 export const ATRASO_MAX_MIN = 90;
@@ -16,7 +17,7 @@ const STORAGE = ["BACKUP_S3_ENDPOINT", "BACKUP_S3_ACCESS_KEY_ID", "BACKUP_S3_SEC
 /** O que falta para o backup rodar (nomes só, nunca valores). */
 export function faltando(env) {
   const f = OBRIGATORIAS.filter((k) => !String(env[k] ?? "").trim());
-  if (env.BACKUP_AGE_RECIPIENT && !/^age1[0-9a-z]{50,}$/.test(String(env.BACKUP_AGE_RECIPIENT).trim())) f.push("BACKUP_AGE_RECIPIENT (formato age1… inválido: use a chave PÚBLICA)");
+  if (env.BACKUP_AGE_RECIPIENT && !destinatarios(env.BACKUP_AGE_RECIPIENT)) f.push("BACKUP_AGE_RECIPIENT (formato age1… inválido: use a chave PÚBLICA)");
   if (env.BACKUP_DB_URL && !/^postgres(ql)?:\/\//.test(String(env.BACKUP_DB_URL).trim())) f.push("BACKUP_DB_URL (formato inválido)");
   return f;
 }
@@ -59,7 +60,7 @@ export const SQL_EXCESSOS = `select concat_ws(', ', case when r.rolsuper then 's
   case when exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public','auth','storage','vault','supabase_migrations','cron') and n.nspname || '.' || c.relname <> 'cron.job_run_details'
     and c.relkind in ('r','p') and has_table_privilege(r.oid, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')) then 'escrita em tabelas' end,
   case when has_schema_privilege(r.oid, 'public', 'CREATE') then 'criação de objetos' end) from pg_roles r where r.rolname = current_user`;
-export function cifrar(arquivoIn, arquivoOut, recipient) { run("age", ["-r", recipient.trim(), "-o", arquivoOut, arquivoIn]); }
+export function cifrar(arquivoIn, arquivoOut, recipient) { run("age", [...argsDe(recipient), "-o", arquivoOut, arquivoIn]); }
 
 async function executar(env) {
   const falta = faltando(env);
@@ -102,6 +103,8 @@ async function executar(env) {
     if (naoApagou) console.log(`::warning::Retenção: ${naoApagou} cópia(s) antiga(s) não puderam ser apagadas (trava ou permissão do destino). O backup de agora está íntegro.`);
     console.log(`backup concluído ${man.quando}: dump ${man.dump_bytes} bytes, sha256 ${man.dump_sha256.slice(0, 12)}…`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+  // resumo sem dado nenhum do projeto, para as evidências (scripts/backup/nuvem/evidencia.mjs)
+  if (env.BACKUP_RESUMO_FILE) writeFileSync(env.BACKUP_RESUMO_FILE, JSON.stringify({ quando: agora.toISOString(), terminou: new Date().toISOString(), completa: !bytesFalhou, anterior_min: atrasado }));
   if (bytesFalhou) return 1;
   if (atrasado !== null) { console.log(`::error::A cópia anterior tinha ${atrasado} min (limite ${ATRASO_MAX_MIN}): o RPO de 1 h foi violado. Esta execução já refez a cópia.`); return 1; }
   return 0;
@@ -114,6 +117,7 @@ function selftest() {
   const bom = "drop trigger if exists a on auth.users; x\nselect cron.alter_job(cron.schedule('a'))\ndrop policy if exists p on storage.objects;";
   ok("complementos incompletos (papel sem visão das rotinas, dos gatilhos ou das políticas) reprovam o backup", !recusa(bom) && recusa("") && bom.split("\n").every((l) => recusa(bom.replace(l, ""))));
   ok("sem nada configurado: lista o que falta, só nomes", faltando({}).length === 3);
+  ok("duas chaves públicas passam; uma inválida no meio reprova", destinatarios(`${AGE} ${AGE}`)?.length === 2 && destinatarios(`${AGE},age1x`) === null && destinatarios("") === null);
   ok("chave PRIVADA no lugar da pública é recusada", faltando({ BACKUP_DB_URL: "postgres://x", BACKUP_AGE_RECIPIENT: "AGE-SECRET-KEY-1ABC", BACKUP_RCLONE_REMOTE: "d:b" }).some((x) => /inválido/.test(x)));
   ok("configuração completa passa", faltando({ BACKUP_DB_URL: "postgresql://u:p@h/db", BACKUP_AGE_RECIPIENT: AGE, BACKUP_RCLONE_REMOTE: "d:b" }).length === 0);
   ok("Storage só com as 3 variáveis", !storageConfigurado({ BACKUP_S3_ENDPOINT: "x" }) && storageConfigurado({ BACKUP_S3_ENDPOINT: "x", BACKUP_S3_ACCESS_KEY_ID: "a", BACKUP_S3_SECRET_ACCESS_KEY: "b" }));

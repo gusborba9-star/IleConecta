@@ -37,5 +37,3 @@ public/favicon-32.png
 playwright-report/
 test-results/
 dist-medida
-ensaio.env
-relatorio-ensaio-*.json
