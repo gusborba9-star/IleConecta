@@ -13,6 +13,7 @@ import { autoCharge } from "../../supabase/functions/platform-billing/core.js";
 import { createRegistry } from "../../supabase/functions/platform-billing/provider.js";
 import { createStripeAdapter, STRIPE_API_VERSION } from "../../supabase/functions/platform-billing/stripeAdapter.js";
 import { formBody } from "../../supabase/functions/platform-billing/logic.js";
+import { destinosAtivos } from "./isolamento_conta.mjs";
 
 const ARGS = new Set(process.argv.slice(2));
 const SELF = ARGS.has("--selftest");
@@ -20,6 +21,11 @@ const CLEANUP_ONLY = ARGS.has("--cleanup");
 const KEEP = ARGS.has("--keep");
 const CHECK_ONLY = ARGS.has("--conferir");
 const TAG = "idempotencia_0235";
+// opção desconhecida ou combinação ambígua não vira execução: "--conferri" não pode rodar o teste inteiro
+{
+  const estranhas = [...ARGS].filter((a) => !["--selftest", "--cleanup", "--keep", "--conferir"].includes(a));
+  if (estranhas.length || (CHECK_ONLY && ARGS.size > 1) || (CLEANUP_ONLY && ARGS.size > 1)) { console.error("Recusado: opção desconhecida ou combinação inválida. Nada foi feito."); process.exit(2); }
+}
 const secret = SELF ? "sk_test_selftest" : (process.env.STRIPE_TEST_SECRET ?? "");
 
 // 1) o segredo nunca aparece em texto impresso (mesmo dentro de mensagens de erro)
@@ -42,6 +48,7 @@ const created = []; // clientes criados NESTA execução (só estes são removid
 const rawFetch = SELF ? makeFakeStripe() : fetch;
 const guardedFetch = async (url, opts) => {
   if (!String(url).startsWith("https://api.stripe.com/")) throw new Error("destino fora do Stripe recusado");
+  if (CHECK_ONLY && (opts?.method ?? "GET") !== "GET") { console.error("ABORTADO: a conferência é somente leitura e tentou escrever."); process.exit(5); }
   const res = await rawFetch(url, opts);
   const data = await res.json().catch(() => ({}));
   if (data?.livemode === true || data?.error?.livemode === true) { console.error("ABORTADO: o Stripe respondeu livemode=true. Nada mais será feito."); process.exit(3); }
@@ -61,16 +68,24 @@ async function api(path, form, method) {
   console.log("Conta Stripe em modo TESTE confirmada (livemode=false).");
 }
 
-// 4b) a conta não pode avisar NINGUÉM dos eventos deste teste: um webhook que ouça pagamento/cliente levaria as cobranças do teste ao banco de produção
-const EVENTO_DO_TESTE = /^(\*|payment_intent\..+|customer\..+|payment_method\..+|charge\.(succeeded|failed|pending|updated|captured|expired))$/;
-if (!CLEANUP_ONLY) {
-  const hooks = await api("/v1/webhook_endpoints?limit=100");
-  if (!Array.isArray(hooks.data) || hooks.has_more) { console.error("ABORTADO: não foi possível conferir os webhooks da conta. Nada foi criado."); process.exit(4); }
-  const ouvem = hooks.data.filter((h) => h.status !== "disabled" && (h.enabled_events ?? ["*"]).some((e) => EVENTO_DO_TESTE.test(e)));
-  if (ouvem.length) { console.error(`ABORTADO: esta conta de teste tem ${ouvem.length} webhook ativo que receberia os eventos do teste (${ouvem.map((h) => { try { return new URL(h.url).pathname; } catch { return "?"; } }).join(", ")}). Use a chave da área restrita (sandbox). Nada foi criado.`); process.exit(4); }
-  console.log("Isolamento confirmado: nenhum webhook desta conta recebe os eventos do teste.");
-  if (CHECK_ONLY) { console.log("Conferência concluída: pronta para validar. Nada foi criado."); process.exit(0); }
+// 4b) a conta não pode avisar NINGUÉM: recusa por padrão se houver qualquer destino de eventos não desligado (ver isolamento_conta.mjs).
+// Vale para todas as ações, inclusive a limpeza (apagar cliente também gera evento), e é repetido antes de cada cenário: um webhook pode ser ligado no meio.
+async function exigirIsolamento() {
+  let ativos;
+  try { ativos = await destinosAtivos((caminho) => api(caminho)); }
+  catch (e) { console.error(`ABORTADO: não foi possível comprovar o isolamento da conta (${e.message}).`); return sairSemIsolamento(); }
+  if (!ativos.length) return;
+  console.error(`ABORTADO: a conta tem ${ativos.length} destino(s) de eventos ativo(s). O V1 exige uma área restrita própria, sem nenhum webhook.`);
+  for (const a of ativos) console.error(`  - ${a.id}: ${a.afetam.length ? `ouve ${a.afetam.join(", ")}` : `ouve eventos fora das famílias conhecidas (${a.eventos.join(", ")}); na dúvida, recusado`}`);
+  return sairSemIsolamento();
 }
+function sairSemIsolamento() {
+  console.error(created.length ? `Clientes de teste já criados e NÃO apagados, para não gerar mais eventos: ${created.join(", ")}` : "Nada foi criado.");
+  process.exit(4);
+}
+await exigirIsolamento();
+console.log("Isolamento confirmado: a conta não tem nenhum destino de eventos ativo.");
+if (CHECK_ONLY) { console.log("Conferência concluída: pronta para validar. Nada foi criado."); process.exit(0); }
 
 // 5) limpeza: remove SOMENTE clientes com a marca deste script (e confere a marca no objeto antes de apagar)
 async function removeCustomer(id, onlyRun) {
@@ -115,6 +130,7 @@ function expiringKeys(adapter) { let n = 0; return { ...adapter, id: "stripe", c
 
 async function cenario(nome, pmToken, fn) {
   console.log(`\n== ${nome}`);
+  await exigirIsolamento();
   const cust = await api("/v1/customers", { name: `TESTE idempotencia ${runId}`, metadata: { teste: TAG, run: runId } });
   created.push(cust.id);
   const pm = await api(`/v1/payment_methods/${pmToken}/attach`, { customer: cust.id });
@@ -183,6 +199,7 @@ try {
   console.log("\n== G) busca sem resultado");
   ok("G1 fatura nunca cobrada ⇒ null (nada a retomar)", (await real.findAutoCharge({ chargeId: uuid(), attempt: 1 })) === null);
 } finally {
+  await exigirIsolamento(); // apagar cliente também gera evento
   if (!KEEP) {
     let n = 0; for (const id of created) { try { if (await removeCustomer(id, runId)) n++; } catch (e) { console.error("limpeza:", e.message); } }
     console.log(`\nLimpeza: ${n} cliente(s) desta execução removido(s) (PaymentIntents de teste permanecem como evidência).`);
@@ -200,7 +217,8 @@ function makeFakeStripe() {
     const form = Object.fromEntries(new URLSearchParams(opts.body ?? ""));
     const flat = (o) => { const out = {}; for (const [k, v] of Object.entries(o)) { const mm = k.match(/^metadata\[(.+)\]$/); if (mm) (out.metadata ??= {})[mm[1]] = v; else out[k] = v; } return out; };
     if (p === "/v1/balance") return res(200, { object: "balance", livemode: false });
-    if (p === "/v1/webhook_endpoints") return res(200, { object: "list", has_more: false, data: [{ status: "enabled", url: "https://exemplo.invalid/functions/v1/payments", enabled_events: ["checkout.session.completed", "charge.refunded"] }] });
+    if (p === "/v1/webhook_endpoints") return res(200, { object: "list", has_more: false, data: [] });
+    if (p === "/v2/core/event_destinations") return res(200, { data: [], next_page_url: null, previous_page_url: null });
     if (p === "/v1/customers" && m === "POST") { const id = "cus_" + ++n; customers.set(id, { id, livemode: false, metadata: flat(form).metadata ?? {} }); return res(200, customers.get(id)); }
     if (p === "/v1/customers/search") { const t = u.searchParams.get("query").match(/'teste'\]:'([^']+)'/)?.[1]; return res(200, { livemode: false, has_more: false, data: [...customers.values()].filter((c) => c.metadata?.teste === t) }); }
     t = p.match(/^\/v1\/customers\/(cus_\d+)$/);

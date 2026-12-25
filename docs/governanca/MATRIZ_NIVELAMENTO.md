@@ -47,8 +47,8 @@ Situação: **S** sincronizado · **V** só versionado (falta aplicar) · **D** 
 | Uso | Conta | Evidência |
 |---|---|---|
 | Cobrança da plataforma (`platform-billing`) | conta **principal "Ilê Conecta", em modo de teste** | 23 PaymentIntents; nenhuma casa conectada |
-| Vendas das casas (`payments`, Connect), **V1** e **H2** | **sandbox "Área restrita de Ilê Conecta"** | 5 contas conectadas, 13 comissões |
-**Correção (25/12, noite):** `STRIPE_TEST_SECRET` deve ser a `sk_test_` da **sandbox**, não a da conta principal como esta matriz dizia. A conta principal tem um webhook que leva `payment_intent.succeeded` à `platform-billing` hospedada: cada pagamento aprovado do V1 gravaria 2 linhas de aviso rejeitado em `platform_billing_events` (sem efeito financeiro). Na sandbox, nenhum webhook ouve os eventos do V1. O validador passou a conferir isso e aborta antes de criar qualquer objeto. Em LIVE, o Connect precisa estar habilitado na conta que `payments` usar: é dependência da abertura.
+| Vendas das casas (`payments`, Connect) e **H2** | **sandbox "Área restrita de Ilê Conecta"** | 5 contas conectadas, 13 comissões |
+**Correção (25/12, noite):** o V1 não pode usar **nenhuma** das duas. Ambas têm webhook ativo para funções publicadas, e o teste não seria isolado (na principal, cada pagamento aprovado gravaria 2 linhas de aviso rejeitado em `platform_billing_events`, sem efeito financeiro). O V1 exige uma **sandbox nova, sem nenhum destino de eventos**; o validador lê as duas listas do Stripe até o fim e recusa por padrão (`scripts/stripe/isolamento_conta.mjs`). Em LIVE, o Connect precisa estar habilitado na conta que `payments` usar: é dependência da abertura.
 
 ### 3.2 Confronto centavo a centavo (executado; `scripts/stripe/confronto_livro.mjs`)
 Real dos dois lados: API do Stripe em TESTE × livros do banco hospedado, só leitura.
@@ -72,12 +72,12 @@ Real dos dois lados: API do Stripe em TESTE × livros do banco hospedado, só le
 |---|---|---|---|
 | V1 | **não executado** (autoteste 20/20, Stripe simulado) | exige o segredo; o conector disponível cria cliente, mas não cria pagamento | 20/20 no workflow, a partir da `main` já com a 0243 |
 | H2 | **não executado** | exige P8 (0241, 0242, `payments`) e webhooks ampliados | cenários de `HOMOLOGACAO_API_REAL_LOCAL.md` + `h2_conferencia.sql` + confronto sem divergência nova |
-Resíduo: 2 clientes de teste sem cartão na sandbox (19/12 e 25/12, marca `idempotencia_0235`), criados ao testar o conector. O modo `limpar` do V1 os remove quando rodar com a chave da sandbox.
+Resíduo: 2 clientes de teste sem cartão na sandbox (19/12 e 25/12, marca `idempotencia_0235`), criados ao testar o conector. O validador se recusa a rodar nessa conta, inclusive para limpar: apagar no painel ou deixar, são inofensivos.
 
 ## 4. Sequência até o lançamento
 Passo a passo do P2 e do P3 pelo celular: `ROTEIRO_P2_P3_CELULAR.md`.
 1. **P2:** contas, chaves e segredos do backup → primeiro backup → restauração comprovada; criar `edge_base_url`.
-2. **P3 (V1):** cadastrar `STRIPE_TEST_SECRET` → 20/20. Pode andar junto com o P2.
+2. **P3 (V1):** sandbox nova sem webhook → cadastrar `STRIPE_TEST_SECRET` → 20/20. Pode andar junto com o P2.
 3. **P4 → P5 → P6** (0231, 0232 → 0238, 0239, 0240 → 0234, 0235, 0243).
 4. **P7:** cinco funções prioritárias, depois as três restantes.
 5. **P8:** 0241 → 0242 → `payments`, na mesma janela.

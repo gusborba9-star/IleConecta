@@ -4,18 +4,18 @@
 Os dois são independentes. O P3 é o mais curto: 1 segredo.
 
 ## P3 — V1 (cobrança automática em Stripe TEST)
-1. 🔒 Stripe: abrir a **área restrita (sandbox) "Área restrita de Ilê Conecta"** → Desenvolvedores → Chaves de API → copiar a chave secreta `sk_test_…`.
-   **Não usar a conta principal:** ela avisa a `platform-billing` publicada a cada pagamento aprovado, e o teste gravaria avisos rejeitados no banco de produção. O validador agora se recusa a rodar nela.
+1. 🔒 Stripe: criar uma **área restrita (sandbox) nova, só para o V1**, no Brasil, e **não cadastrar nenhum webhook nela**. Desenvolvedores → Chaves de API → copiar a `sk_test_…` dela.
+   **Nenhuma das duas contas de teste atuais serve:** as duas têm webhook ativo apontando para funções de produção (`checkout.session.*`, `payment_intent.succeeded`, `charge.refunded`). O validador recusa qualquer conta com destino de eventos ativo, seja qual for o evento.
 2. 🔒 GitHub: Settings → Environments → criar `stripe-teste` (só a branch `main`, você como revisor) → segredo `STRIPE_TEST_SECRET`.
 3. Actions → *Stripe TESTE* → *Run workflow* → **conferir**. Só lê. Esperado: "Isolamento confirmado" e "pronta para validar".
-4. Mesmo workflow → **validar** (3 a 6 min). Esperado: **20/20**.
-5. Mesmo workflow → **limpar**. Remove também os 2 clientes de teste que sobraram de 19/12 e 25/12.
+4. Mesmo workflow → **validar** (3 a 6 min). Esperado: **20/20**. Os clientes de teste são apagados no fim; **limpar** só é preciso se a execução for interrompida.
 
 | Resultado | O que fazer |
 |---|---|
 | 20/20 | P3 concluído; libera o P6 depois do P4 e do P5 |
-| "ABORTADO… webhook" | a chave é da conta principal: trocar pela da área restrita |
-| erro ao criar o pagamento | a área restrita está com cadastro incompleto e pode recusar cartão: criar outra área restrita, vazia, e repetir do passo 1 |
+| "ABORTADO: a conta tem … destino(s) de eventos ativo(s)" | a chave é de uma conta com webhook: usar a da área restrita nova. Não desligar os webhooks das contas atuais |
+| "não foi possível comprovar o isolamento" | nada foi criado; me mandar a mensagem (não contém a chave) |
+| erro ao criar o pagamento | a área restrita nova pode exigir cadastro para aceitar cartão de teste: parar e me avisar |
 | qualquer FAIL A–G | parar; não seguir para o P6 |
 
 ## P2 — backup real e restauração comprovada
