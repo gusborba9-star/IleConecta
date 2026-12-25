@@ -1,0 +1,69 @@
+name: Restauração de prova (nuvem)
+# Prova que o backup real volta: baixa a cópia cifrada, corta a rede, decifra, restaura num Supabase local e descartável, confere tudo e destrói. Sem computador próprio.
+# O ambiente "restauracao" exige a aprovação do proprietário (pelo celular) ANTES de qualquer segredo existir para o job. Só a partir da main; nunca em pull_request.
+# Este job não tem credencial do banco de produção nem pode gravar no backup. O job do backup não tem a chave privada. Nenhum dos dois consegue o que o outro consegue.
+# Ver docs/governanca/RECUPERACAO_DE_DESASTRES_NUVEM.md.
+on:
+  workflow_dispatch:
+    inputs:
+      motivo:
+        description: "por que esta restauração"
+        type: choice
+        options: [ensaio, mensal, incidente]
+        default: ensaio
+permissions:
+  contents: read
+concurrency:
+  group: restauracao-nuvem
+  cancel-in-progress: false
+jobs:
+  restauracao:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: restauracao
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with: { node-version: 22 }
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb   # v1.7.3
+        with: { version: 2.122.1 }
+      - name: Ferramentas (cliente PostgreSQL 17, age, rclone)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17 age rclone
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - run: npm ci --prefix scripts/backup --omit=dev --ignore-scripts
+      - name: Preparar o ambiente isolado
+        run: bash scripts/backup/nuvem/nuvem.sh preparar
+      - name: Baixar a cópia, ainda cifrada
+        env:
+          BACKUP_RCLONE_REMOTE: "DEST:ileconecta-backup"
+          BACKUP_DEST_REGION: auto
+          BACKUP_DEST_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
+          BACKUP_DEST_ACCESS_KEY_ID: ${{ secrets.BACKUP_DEST_ACCESS_KEY_ID }}
+          BACKUP_DEST_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_DEST_SECRET_ACCESS_KEY }}
+          NUVEM_EXIGIR_SO_LEITURA: "true"
+        run: bash scripts/backup/nuvem/nuvem.sh baixar
+      - name: Provar o isolamento
+        run: bash scripts/backup/nuvem/nuvem.sh isolar
+      - name: Decifrar, restaurar e conferir (sem rede)
+        env:
+          BACKUP_AGE_KEY: ${{ secrets.BACKUP_AGE_KEY }}
+          ENSAIO_TAX_ID_KEY: ${{ secrets.ENSAIO_TAX_ID_KEY }}
+        run: bash scripts/backup/nuvem/nuvem.sh restaurar
+      - name: Destruir o ambiente
+        if: always()
+        run: bash scripts/backup/nuvem/nuvem.sh destruir
+      - name: Relatório para o bucket de evidências
+        if: always()
+        env:
+          EVIDENCIA_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
+          EVIDENCIA_ACCESS_KEY_ID: ${{ secrets.EVIDENCIA_ACCESS_KEY_ID }}
+          EVIDENCIA_SECRET_ACCESS_KEY: ${{ secrets.EVIDENCIA_SECRET_ACCESS_KEY }}
+          EVIDENCIA_BUCKET: ileconecta-evidencias
+        run: node scripts/backup/nuvem/evidencia.mjs restauracao /opt/ensaio/publico

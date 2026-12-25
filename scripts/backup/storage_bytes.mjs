@@ -5,17 +5,34 @@
 //  - VERSÕES: se o conteúdo mudou na origem, o novo vai para storage-versoes/<bucket>/<chave>/<sha256-16>, e o original fica intacto.
 //  - SIGILO: na linha de comando cada arquivo é cifrado com `age` ANTES de sair (sufixo .age); o manifesto leva nomes e hashes, nunca conteúdo. O log não mostra nomes.
 //  - INTEGRIDADE: o md5 lido é conferido com o ETag da origem, e o enviado com o ETag gravado no destino;
-//    cada rodada grava um manifesto storage-manifest/AAAA-MM-DD/HHMMSS.json (chave, tamanho e sha256 do original; tamanho, ETag e sha256 do que foi gravado).
+//    cada rodada grava uma lista storage-manifest/<execução>.json, presa ao dump da mesma execução por conjunto.mjs (chave, tamanho e sha256 do original; tamanho, ETag e sha256 do que foi gravado).
 //  - VERIFICAÇÃO: `verificar` relê do destino o que foi gravado na rodada (sha256), confere o resto por tamanho e ETag e compara com a lista atual da origem (nada faltando).
 //  - RESTAURAÇÃO: `restaurar` recria os objetos num S3 alvo conferindo o sha256 e, se informado, as linhas de storage.objects do banco restaurado.
 // Credenciais só por variável de ambiente; nunca impressas.
 import { S3Client, ListBucketsCommand, ListObjectsV2Command, GetObjectCommand, PutObjectCommand, HeadObjectCommand, CreateBucketCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
+import { destinatarios, argsDe } from "./destinatarios.mjs";
+import { nomeDosArquivos, sha256 } from "./conjunto.mjs";
 
 export function criarCliente({ endpoint, accessKeyId, secretAccessKey, region = "us-east-1" }) {
   return new S3Client({ endpoint, region, credentials: { accessKeyId, secretAccessKey }, forcePathStyle: true, maxAttempts: 4,
     requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED" });   // vários destinos S3 (ex.: Backblaze B2) recusam os cabeçalhos x-amz-checksum que o SDK novo manda por padrão; a integridade é conferida aqui por sha256/md5
+}
+/** Leitura de uma cópia já baixada (espelho em disco), com a mesma interface do cliente S3: é o que a restauração isolada usa, sem rede. Só lê. */
+export function clienteLocal(dir, prefixo = "") {
+  const pre = prefixo ? `${prefixo}/` : "";                              // o espelho guarda os caminhos sem o prefixo do destino
+  const raiz = resolve(dir), arq = (k) => { if (!k.startsWith(pre)) throw new Error("chave fora do espelho"); const p = resolve(raiz, k.slice(pre.length)); if (!p.startsWith(raiz + sep)) throw new Error("chave fora do espelho"); if (!existsSync(p)) throw new Error("NoSuchKey"); return p; };
+  const anda = (d) => (existsSync(d) ? readdirSync(d, { withFileTypes: true }) : []).flatMap((e) => (e.isDirectory() ? anda(join(d, e.name)) : [join(d, e.name)]));
+  return { send: async (c) => {
+    const n = c.constructor.name, i = c.input;
+    if (n === "GetObjectCommand") return { Body: [readFileSync(arq(i.Key))] };
+    if (n === "HeadObjectCommand") return { ContentLength: statSync(arq(i.Key)).size };
+    if (n === "ListObjectsV2Command") return { Contents: anda(raiz).map((p) => ({ Key: pre + p.slice(raiz.length + 1).split(sep).join("/"), Size: statSync(p).size })).filter((o) => o.Key.startsWith(i.Prefix ?? "")) };
+    throw new Error(`espelho só de leitura: ${n} recusado`);
+  } };
 }
 /** "DEST:bucket/prefixo" -> { bucket, prefixo } (o "DEST:" é o nome do remote do rclone usado no dump). */
 export function destinoDeRemote(remote) {
@@ -50,7 +67,7 @@ const tipoDe = (r) => ({ ...(r.ContentType ? { ContentType: r.ContentType } : {}
 
 /** Cifra/decifra com `age` (binário, sem arquivo temporário). Só a chave PÚBLICA existe no runner; a privada fica com o proprietário. */
 const age = (args, corpo) => { const r = spawnSync("age", args, { input: corpo, maxBuffer: 1 << 30 }); if (r.error || r.status !== 0) throw new Error(`age falhou: ${String(r.error?.message ?? r.stderr).slice(0, 160)}`); return r.stdout; };
-export const cifradorAge = (recipient) => (corpo) => age(["-r", recipient.trim()], corpo);
+export const cifradorAge = (recipient) => (corpo) => age(argsDe(recipient), corpo);
 export const decifradorAge = (arquivoDaChave) => (corpo) => age(["-d", "-i", arquivoDaChave], corpo);
 /** Nome do arquivo para log: o repositório é público e o caminho leva id de pessoa e nome de arquivo. */
 export const paraLog = (b, k) => `${b}/#${createHash("sha256").update(k).digest("hex").slice(0, 12)}`;
@@ -67,9 +84,9 @@ async function gravar({ dst, bucket, chave, lido, cifrar }) {
 
 /** Copia o que falta. O que já foi copiado é reconhecido pelo ÚLTIMO manifesto (ETag da origem), porque o objeto cifrado não tem o ETag do original;
  *  assim um arquivo trocado na origem também não é baixado de novo a cada hora (a cota de saída do Supabase é limitada). */
-export async function copiar({ src, dst, destinoBucket, prefixo = "", agora = new Date(), log = () => {}, cifrar = null }) {
+export async function copiar({ src, dst, destinoBucket, prefixo = "", agora = new Date(), log = () => {}, cifrar = null, execucao = null }) {
   const buckets = (await src.send(new ListBucketsCommand({}))).Buckets?.map((b) => b.Name) ?? [], ext = cifrar ? ".age" : "";
-  const man = { quando: agora.toISOString(), cifrado: !!cifrar, buckets: [], resumo: { copiados: 0, ignorados: 0, versoes: 0, falhas: 0, bytes: 0 } };
+  const man = { ...(execucao ? { execucao } : {}), quando: agora.toISOString(), cifrado: !!cifrar, buckets: [], resumo: { copiados: 0, ignorados: 0, versoes: 0, falhas: 0, bytes: 0 } };
   const ultimo = await ultimoManifesto({ dst, destinoBucket, prefixo }), atual = new Map(), original = new Map();
   if (ultimo) for (const b of JSON.parse((await lerComHash(dst, destinoBucket, ultimo)).corpo.toString("utf8")).buckets) for (const o of b.objetos) {
     if (o.acao === "falha") continue;
@@ -89,20 +106,22 @@ export async function copiar({ src, dst, destinoBucket, prefixo = "", agora = ne
         }
         const l = await lerComHash(src, b, o.Key);
         if (ehMd5(etag) && etag !== l.md5) throw new Error("integridade: md5 lido difere do ETag da origem");
-        const item = { chave: o.Key, tamanho: l.bytes, md5: l.md5, sha256: l.sha256, etag_origem: etag };
+        const item = { chave: o.Key, tipo: l.tipo, tamanho: l.bytes, md5: l.md5, sha256: l.sha256, etag_origem: etag };
         if (!ex) { itens.push({ ...item, ...await gravar({ dst, bucket: destinoBucket, chave: kDest, lido: l, cifrar }), acao: "copiado" }); man.resumo.copiados++; man.resumo.bytes += l.bytes; continue; }
         // mudou na origem: guarda como VERSÃO, o original do backup fica como está
         const kV = chaveVersao(prefixo, b, o.Key, l.sha256) + ext, tem = noDestino.get(kV);
-        const g = tem ? { destino: kV, destino_tamanho: Number(tem.Size), destino_etag: norm(tem.ETag) } : await gravar({ dst, bucket: destinoBucket, chave: kV, lido: l, cifrar });
+        const g = tem ? { destino: kV, destino_tamanho: Number(tem.Size), destino_etag: norm(tem.ETag), destino_sha256: (await lerComHash(dst, destinoBucket, kV)).sha256 } : await gravar({ dst, bucket: destinoBucket, chave: kV, lido: l, cifrar });
         itens.push(preservado(), { ...item, ...g, acao: tem ? "versao_ja_existia" : "versao" }); if (tem) man.resumo.ignorados++; else { man.resumo.versoes++; man.resumo.bytes += l.bytes; }
       } catch (e) { man.resumo.falhas++; itens.push({ chave: o.Key, erro: String(e.message ?? e).slice(0, 200), acao: "falha" }); log(`falha ${paraLog(b, o.Key)}: ${String(e.message ?? e).slice(0, 160)}`); }
     }
     man.buckets.push({ nome: b, objetos: itens });
   }
-  let chaveMan = `${prefixo ? prefixo + "/" : ""}storage-manifest/${agoraTxt(agora)}.json`;
-  for (let n = 2; await dst.send(new HeadObjectCommand({ Bucket: destinoBucket, Key: chaveMan })).then(() => true, () => false); n++) chaveMan = `${prefixo ? prefixo + "/" : ""}storage-manifest/${agoraTxt(agora)}-${n}.json`;   // nunca sobrescreve um manifesto
-  await dst.send(new PutObjectCommand({ Bucket: destinoBucket, Key: chaveMan, Body: Buffer.from(JSON.stringify(man)), ContentType: "application/json" }));
-  man.manifesto = chaveMan;
+  let chaveMan = `${prefixo ? prefixo + "/" : ""}${execucao ? nomeDosArquivos(execucao) : `storage-manifest/${agoraTxt(agora)}.json`}`;
+  if (execucao && await dst.send(new HeadObjectCommand({ Bucket: destinoBucket, Key: chaveMan })).then(() => true, () => false)) throw new Error("já existe uma lista de arquivos com o identificador desta execução");
+  if (!execucao) for (let n = 2; await dst.send(new HeadObjectCommand({ Bucket: destinoBucket, Key: chaveMan })).then(() => true, () => false); n++) chaveMan = `${prefixo ? prefixo + "/" : ""}storage-manifest/${agoraTxt(agora)}-${n}.json`;   // nunca sobrescreve um manifesto
+  const corpoMan = Buffer.from(JSON.stringify(man));
+  await dst.send(new PutObjectCommand({ Bucket: destinoBucket, Key: chaveMan, Body: corpoMan, ContentType: "application/json" }));
+  man.manifesto = chaveMan; man.manifesto_sha256 = sha256(corpoMan);
   return man;
 }
 
@@ -144,7 +163,7 @@ export async function restaurar({ dst, destinoBucket, prefixo = "", alvo, manife
       const l = await lerComHash(dst, destinoBucket, escolhido.destino); let corpo;
       try { corpo = man.cifrado ? decifrar(l.corpo) : l.corpo; } catch { out.problemas.push(`não decifra: ${b.nome}/${o.chave}`); continue; }
       if (escolhido.sha256 && createHash("sha256").update(corpo).digest("hex") !== escolhido.sha256) { out.problemas.push(`sha256 difere ao restaurar: ${b.nome}/${o.chave}`); continue; }
-      await alvo.send(new PutObjectCommand({ Bucket: b.nome, Key: o.chave, Body: corpo, ContentLength: corpo.length, ...l.tipo }));
+      await alvo.send(new PutObjectCommand({ Bucket: b.nome, Key: o.chave, Body: corpo, ContentLength: corpo.length, ...(escolhido.tipo ?? l.tipo) }));
       out.restaurados++;
     }
   }
@@ -172,18 +191,21 @@ export async function ultimoManifesto({ dst, destinoBucket, prefixo = "" }) {
 // ---- linha de comando: backup | restaurar (credenciais por ambiente) ----
 const cli = async () => {
   const env = process.env, modo = process.argv[2];
-  const { bucket, prefixo } = destinoDeRemote(env.BACKUP_RCLONE_REMOTE);
-  const dst = criarCliente({ endpoint: env.BACKUP_DEST_ENDPOINT, accessKeyId: env.BACKUP_DEST_ACCESS_KEY_ID, secretAccessKey: env.BACKUP_DEST_SECRET_ACCESS_KEY, region: env.BACKUP_DEST_REGION || "us-east-1" });
+  const espelho = modo === "restaurar" && env.BACKUP_ESPELHO_DIR;
+  const { bucket, prefixo } = espelho ? { bucket: "espelho", prefixo: env.BACKUP_ESPELHO_PREFIXO ?? "" } : destinoDeRemote(env.BACKUP_RCLONE_REMOTE);
+  const dst = espelho ? clienteLocal(espelho, prefixo) : criarCliente({ endpoint: env.BACKUP_DEST_ENDPOINT, accessKeyId: env.BACKUP_DEST_ACCESS_KEY_ID, secretAccessKey: env.BACKUP_DEST_SECRET_ACCESS_KEY, region: env.BACKUP_DEST_REGION || "us-east-1" });
   const src = criarCliente({ endpoint: env.BACKUP_S3_ENDPOINT, accessKeyId: env.BACKUP_S3_ACCESS_KEY_ID, secretAccessKey: env.BACKUP_S3_SECRET_ACCESS_KEY, region: env.BACKUP_S3_REGION || "us-east-1" });
   if (modo === "backup") {
-    if (!/^age1[0-9a-z]{50,}$/.test(String(env.BACKUP_AGE_RECIPIENT ?? "").trim())) { console.log("::error::BACKUP_AGE_RECIPIENT ausente ou inválido: os arquivos só saem cifrados."); return 1; }
-    const m = await copiar({ src, dst, cifrar: cifradorAge(env.BACKUP_AGE_RECIPIENT), destinoBucket: bucket, prefixo, log: (x) => console.log(`::warning::${x}`) });
+    if (!destinatarios(env.BACKUP_AGE_RECIPIENT)) { console.log("::error::BACKUP_AGE_RECIPIENT ausente ou inválido: os arquivos só saem cifrados."); return 1; }
+    const m = await copiar({ src, dst, cifrar: cifradorAge(env.BACKUP_AGE_RECIPIENT), destinoBucket: bucket, prefixo, execucao: env.BACKUP_EXECUCAO || null, log: (x) => console.log(`::warning::${x}`) });
     console.log(`bytes do Storage: ${m.resumo.copiados} copiado(s), ${m.resumo.ignorados} já presentes, ${m.resumo.versoes} versão(ões), ${m.resumo.falhas} falha(s), ${m.resumo.bytes} bytes; manifesto ${m.manifesto}`);
     const v = await verificar({ src, dst, destinoBucket: bucket, prefixo, manifesto: m.manifesto });
     console.log(`verificação: ${v.conferidos} conferidos, ${v.problemas.length} problema(s)`); 
     const porTipo = {}; for (const p of v.problemas) { const t = p.split(":")[0]; porTipo[t] = (porTipo[t] ?? 0) + 1; }
     for (const [t, n] of Object.entries(porTipo)) console.log(`::error::${t}: ${n} arquivo(s)`);   // sem nomes: o log do repositório é público; os nomes estão no manifesto
-    return m.resumo.falhas || v.problemas.length ? 1 : 0;
+    if (m.resumo.falhas || v.problemas.length) return 1;
+    if (env.BACKUP_ARQUIVOS_SAIDA) writeFileSync(env.BACKUP_ARQUIVOS_SAIDA, JSON.stringify({ nome: m.manifesto.slice(prefixo ? prefixo.length + 1 : 0), sha256: m.manifesto_sha256, conferidos: v.conferidos }));
+    return 0;
   }
   if (modo === "restaurar") { // reenvia os arquivos ao projeto RESTAURADO (RESTAURAR_S3_*); nunca à produção
     if (!env.RESTAURAR_S3_ENDPOINT || env.RESTAURAR_S3_ENDPOINT.includes("filsjhnfrpnqukedlkhf")) { console.log("::error::RESTAURAR_S3_ENDPOINT ausente ou do projeto de produção: recusado."); return 1; }

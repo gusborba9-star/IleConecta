@@ -13,7 +13,7 @@ const base = mkdtempSync(join(tmpdir(), "bkv-")), dest = join(base, "dest"), bin
 writeFileSync(join(bin, "rclone"), `#!/usr/bin/env node
 const fs=require("fs"),path=require("path");const a=process.argv.slice(2);const map=(p)=>p.replace(/^d:/,${JSON.stringify(dest)}+"/");
 const walk=(d)=>fs.existsSync(d)?fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(d,e.name)):[path.join(d,e.name)]):[];
-if(a[0]==="lsjson"){const root=map(a[a.length-1]);const off=Number(process.env.FAKE_OFFSET_MIN||0);console.log(JSON.stringify(walk(root).map(f=>({Path:path.relative(root,f),ModTime:new Date(fs.statSync(f).mtimeMs-off*60000).toISOString()}))));}
+if(a[0]==="lsjson"){const root=map(a[a.length-1]);console.log(JSON.stringify(walk(root).map(f=>({Path:path.relative(root,f),ModTime:new Date(fs.statSync(f).mtimeMs).toISOString()}))));}
 else if(a[0]==="copyto"){const t=map(a[2]);fs.mkdirSync(path.dirname(t),{recursive:true});fs.copyFileSync(a[1],t);}
 else if(a[0]==="deletefile"){fs.rmSync(map(a[1]),{force:true});}
 else {process.exit(2);}
@@ -41,7 +41,8 @@ ok("complementos levam os privilégios padrão endurecidos (visitante sem escrit
 ok("complementos citam só o NOME do segredo do cofre, nunca o valor", /recriar no cofre.*: cron_secret/.test(comp) && !comp.includes("VALOR-SECRETO-DO-COFRE"));
 const man = JSON.parse(readFileSync(join(dest, f.find((x) => x.startsWith("manifest/"))), "utf8")); ok("manifesto com hash do dump e dos complementos", /^[0-9a-f]{64}$/.test(man.dump_sha256) && /^[0-9a-f]{64}$/.test(man.complementos_sha256) && man.dump_bytes > 10000);
 ok("sem as variáveis do Storage: avisa que os arquivos (bytes) NÃO foram copiados", /Bytes do Storage NÃO copiados/.test(r.stdout));
-r = go({ FAKE_OFFSET_MIN: "200" });
+{ const t = new Date(Date.now() - 200 * 60000).toISOString(); for (const x of readdirSync(join(dest, "manifest"))) rmSync(join(dest, "manifest", x), { recursive: true }); mkdirSync(join(dest, "manifest", t.slice(0, 10)), { recursive: true }); writeFileSync(join(dest, "manifest", t.slice(0, 10), `${t.slice(11, 19).replace(/:/g, "")}-${"a".repeat(16)}.json`), "{}"); }
+r = go();
 ok("cópia anterior com 200 min: refaz o backup MAS falha (exit 1) e acusa RPO violado", r.status === 1 && /RPO de 1 h foi violado/.test(r.stdout) && /backup concluído/.test(r.stdout), r.stdout.slice(-200));
 r = go({ BACKUP_DB_URL: "postgresql://postgres:SENHA_SECRETA_123@127.0.0.1:5544/naoexiste" });
 ok("banco inacessível: falha (exit 1) com erro claro e sem vazar a senha", r.status === 1 && /Backup falhou/.test(r.stdout) && !/SENHA_SECRETA_123/.test(r.stdout + r.stderr), r.stdout.slice(-160));

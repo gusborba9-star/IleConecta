@@ -44,7 +44,7 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 ## 4. Tabela de pré-condições
 | Item | Estado atual comprovado | Evidência | Pendência | Ação necessária | Exige autorização específica? |
 |---|---|---|---|---|---|
-| `main`, deploy, produção | `492a143` (merge da #431); produção READY no mesmo SHA; login e painel conferidos pelo proprietário em 24/12 | git/API, `version.json` | nenhuma | reconferir no início do P2 | não (leitura) |
+| `main`, deploy, produção | `64fada3` (merge da #432); produção READY no mesmo SHA; login e painel conferidos pelo proprietário em 24/12 | git/API, `version.json` | nenhuma | reconferir no início do P2 | não (leitura) |
 | **PR única de fechamento #429** | **integrada** em 24/12 (`ab07036`) | git/API | nenhuma | — | não |
 | Correções do workflow de backup (#430) | **integradas** em 24/12 (`d94059b`) | git/API | nenhuma | — | não |
 | Baseline do banco | 77 migrations, última 0230; 38 rotinas; livros 57/49; 0 eventos pendentes; 3 extensões; `health_cron` antiga | `p2_baseline.sql` (leitura, 23/12) | repetir no dia | rodar no início e no fim do P2 | não (leitura) |
@@ -53,8 +53,8 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 | Segredos de funções (16 nomes, §3.7 da PREPARACAO) | não listáveis por mim (valores não são legíveis) | — | conferir presença no painel | você confere por nome | não (você) |
 | Export de segurança | **não feito** | — | gerar §3 | executar §3 | **sim** (dump do hospedado) |
 | Destino externo do backup (R2/B2/S3) | não configurado (sem evidência) | ambiente `backup` não verificável (API do GitHub 403 neste ambiente) | criar bucket privado com trava de retenção + credencial restrita a ele (listar, ler, gravar, apagar) | você cria | **sim** (credencial) |
-| Chave `age` | sem evidência de existência | — | gerar par; guardar a privada fora do GitHub | `age-keygen` no seu computador; só a pública vai ao GitHub | **sim** (cadastrar a pública como segredo) |
-| URL do banco (pooler, modo sessão, papel `backup_leitura`) | papel **não criado** | — | criar papel e senha; montar a URL | `supabase/ops/papel_backup_leitura.sql` | **sim** |
+| Chave `age` | sem evidência de existência | — | gerar par; guardar a privada fora do GitHub | página `scripts/backup/gerador/pagina.html`, no celular; a mestra nunca vai ao GitHub | **sim** (cadastrar a pública como segredo) |
+| URL do banco (pooler, modo sessão, papel `backup_leitura`) | papel criado em 25/12, **desligado e sem senha** | — | criar papel e senha; montar a URL | `supabase/ops/papel_backup_leitura.sql` | **sim** |
 | Segredos do ambiente `backup` + variável `BACKUP_ATIVO` | **não verificáveis** (403) | — | cadastrar (nomes no `BACKUP_HORARIO_RPO.md`) | você cadastra; rodar o workflow à mão uma vez | **sim** |
 | Restauração na **pilha real do Supabase** (local, dados sintéticos) | **provada de ponta a ponta**: Auth, RLS, MFA, Storage e arquivos | workflow `validacao-integrada`, job `pilha` | — | — | não |
 | Restauração **hospedada** | **nunca ensaiada**; bytes do Storage nunca copiados do real | — | ensaio em projeto/banco descartável | executar §8 | **sim** (credenciais) |
@@ -84,7 +84,7 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 | P2.4 | salvar fonte de cada função hospedada e `comparar.mjs`/`comparar_cron.mjs` | arquivos guardados fora do projeto | função sem fonte guardada |
 | P2.5 | exportar `cron.job` (38) e nomes de segredos | 38 linhas | número diferente |
 | P2.6 | criar `edge_base_url` (§5) — **única alteração hospedada** | `p2_baseline.sql` → `válido` e todas as linhas `ok` | `INVÁLIDO/duplicado` → corrigir antes de seguir |
-| P2.7 | ensaio de restauração do dump **num Supabase local descartável** com `bash scripts/backup/ensaio_local.sh` (`BACKUP_HORARIO_RPO.md`; §8) | relatório com `aprovado: true` (B1–B10) | qualquer critério exigido falha |
+| P2.7 | ensaio de restauração do dump **num Supabase local descartável** pelo workflow *Restauração de prova (nuvem)* (`RECUPERACAO_DE_DESASTRES_NUVEM.md`; §8) | relatório com `aprovado: true` (B1–B10) | qualquer critério exigido falha |
 | P2.8 | repetir `p2_baseline.sql` | mesmas linhas `ok` | mudou algo |
 **Interrupção imediata:** divergência de SHA; `p2_baseline` com linha reprovada; dump que não restaura; segredo inválido/duplicado; qualquer erro novo em produção durante a janela. **Recuperação:** como o P2 só lê (exceto o segredo), reverter = apagar/corrigir o segredo e repetir a partir do P2.1.
 
