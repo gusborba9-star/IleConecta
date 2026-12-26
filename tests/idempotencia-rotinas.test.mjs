@@ -38,6 +38,10 @@ function payWorld() {
   const store = {
     pendingSources: async () => [...new Set([...w.pays.values()].filter((p) => p.status === "confirmado").map((p) => p.source))].map((s) => ({ kind: s.kind, id: s.id })),
     confirmedPaymentsOf: async (kind, id) => [...w.pays.values()].filter((p) => p.status === "confirmado" && p.source.id === id),
+    // o cancelamento abre sozinho um pedido aprovado (gatilho open_auto_refund): é ele que a rotina conclui
+    paymentById: async (id) => w.pays.get(id) ?? null,
+    approvedRefundRequest: async (pid) => (w.semPedido || w.pays.get(pid).status === "estornado" ? null : { id: "rr_" + pid, payment_id: pid }),
+    completeRefund: async (rid) => store.completeCancelRefund(rid.slice(3)),
     // espelha complete_cancel_refund: trava a linha, 2ª chamada devolve 'ja_estornado' e não duplica o razão
     completeCancelRefund: async (pid) => { await tick(); const p = w.pays.get(pid); if (p.status === "estornado") return "ja_estornado"; p.status = "estornado"; w.ledger.push(pid, pid, pid); return "estornado"; },
     paymentsMissingFee: async () => [...w.pays.values()].filter((p) => p.status !== "pendente" && p.fee == null),
@@ -55,6 +59,11 @@ test("refund-sweep: normal e repetida — estorna uma vez e a 2ª execução nã
   assert.equal(x.w.pays.get("p1").status, "estornado");
   assert.equal(x.w.effective.get("cs_p1"), 1);
   assert.equal(x.w.ledger.length, 3, "um estorno = 3 lançamentos, nunca 6");
+});
+test("refund-sweep: cancelamento sem pedido aberto segue pelo caminho direto, também uma vez só", async () => {
+  const x = payWorld(); x.add("p1"); x.w.semPedido = true;
+  await paymentsRun(x); await paymentsRun(x);
+  assert.equal(x.w.pays.get("p1").status, "estornado"); assert.equal(x.w.effective.get("cs_p1"), 1); assert.equal(x.w.ledger.length, 3);
 });
 for (const [modo, nome] of [["timeout_depois", "queda depois do efeito (timeout)"], ["http500", "erro 500 do provedor"], ["rede", "falha de rede"]]) {
   test(`refund-sweep: ${nome} — não duplica e recupera na execução seguinte`, async () => {

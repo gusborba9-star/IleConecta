@@ -234,6 +234,8 @@
         "npm:@fontsource/cinzel@^5.3.0",
         "npm:@fontsource/cormorant-garamond@^5.3.0",
         "npm:@fontsource/dancing-script@^5.3.0",
+        "npm:@fontsource/dm-sans@^5.3.1",
+        "npm:@fontsource/fraunces@^5.3.2",
         "npm:@livekit/components-react@^2.9.26",
         "npm:@radix-ui/react-accordion@^1.2.0",
         "npm:@radix-ui/react-alert-dialog@^1.1.1",

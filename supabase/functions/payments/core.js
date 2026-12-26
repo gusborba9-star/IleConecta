@@ -480,6 +480,14 @@ export async function settleSource({ registry, store, kind, sourceId, log = cons
   for (const pay of pays) {
     try {
       if (!pay.provider_ref || !pay.stripe_account_id) { failed++; continue; }
+      // O banco abre sozinho um pedido aprovado quando a pessoa cancela: é ele que se conclui aqui, na hora. Sem isto o dinheiro voltava, mas o
+      // registro ficava à espera do aviso do provedor, e a rotina que deveria socorrer um aviso perdido também era recusada.
+      const rr = await store.approvedRefundRequest(pay.id);
+      if (rr) {
+        const err = await executeRefund({ registry, store, rr, log });
+        if (err) { log.error("settle_failed", pay.id, err); failed++; } else refunded++;
+        continue;
+      }
       const r = await registry.forPayment(pay).refund({
         ref: pay.provider_ref, account: pay.stripe_account_id,
         correlation: { payment_id: pay.id, reason: "cancelamento" }, idempotencyKey: `cancel_refund_${pay.id}`,

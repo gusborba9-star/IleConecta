@@ -167,7 +167,7 @@ export default function ContractModal({ service, initialSlot, proposal, onClose,
             <legend className="text-sm font-semibold">Como você quer receber?</legend>
             {([["presencial", "Presencial", "Você vai até a casa; horário combinado com ela."], ["distancia", "À distância", "Por vídeo, chamada ou transmissão."]] as const).map(([id, label, hint]) => (
               <label key={id} className={`cursor-pointer rounded-xl border p-3 flex gap-3 items-start ${modality === id ? "border-primary bg-primary/5" : "border-border hover:bg-muted"}`}>
-                <input type="radio" name="modality" className="mt-1 h-4 w-4" checked={modality === id} onChange={() => setModality(id)} />
+                <input type="radio" name="modality" className="mt-1 h-4 w-4 shrink-0" checked={modality === id} onChange={() => setModality(id)} />
                 <span><span className="block text-sm font-semibold">{label}</span><span className="block text-sm text-muted-foreground">{hint}</span></span>
               </label>
             ))}

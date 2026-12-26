@@ -25,7 +25,7 @@ test("horários no fuso de Brasília: chip, hora e bloco de data", () => {
 });
 
 test("botão principal por tipo e com horário escolhido", () => {
-  assert.equal(primaryLabel("ritual"), "Participar");
+  assert.equal(primaryLabel("ritual"), "Reservar vaga");
   assert.equal(primaryLabel("jogo"), "Agendar horário");
   assert.equal(primaryLabel("jogo", "2026-11-01T22:30:00Z"), "Agendar 19h30");
   assert.equal(primaryLabel("servico"), "Contratar");

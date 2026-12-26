@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Button, Card } from "@/components/base";
@@ -18,9 +18,9 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-/** Financeiro da plataforma (Blueprint §19.6). Fechado por padrão: só consulta o banco ao abrir, e cada consulta fica registrada. */
+/** Financeiro da plataforma (Blueprint §19.6). Tem tela própria: abre já com o resumo do período; cada consulta fica registrada. */
 export default function FinancePanelCard() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [tab, setTab] = useState<Tab>("resumo");
   const [days, setDays] = useState(30);
   const [busy, setBusy] = useState(false);
@@ -36,6 +36,8 @@ export default function FinancePanelCard() {
     if (which === "resumo") setSummary(readSummary(res.data));
     else setAnoms(readAnomalies(res.data));
   }, []);
+
+  useEffect(() => { void load("resumo", 30); }, [load]);
 
   const toggle = () => {
     const next = !open;

@@ -1,3 +1,4 @@
+import { showFirstError } from "@/lib/formErrors";
 import { useEffect, useState } from "react";
 import { toastSaveError } from "@/lib/planGuard";
 import { Plus, X } from "lucide-react";
@@ -65,6 +66,7 @@ export default function RitualForm({ open, onClose, initial, initialStreamUrl, o
     const result = validateRitual({ ...form, streamUrl: showStream ? form.streamUrl : "" });
     if (!result.ok) {
       setErrors(result.errors);
+      showFirstError();
       return;
     }
     setSaving(true);
@@ -74,7 +76,7 @@ export default function RitualForm({ open, onClose, initial, initialStreamUrl, o
     else toastSaveError("Não foi possível salvar. Tente novamente.");
   };
 
-  const err = (k: string) => errors[k] && <p className="text-sm text-[hsl(var(--danger))] mt-1">{errors[k]}</p>;
+  const err = (k: string) => errors[k] && <p data-form-error role="alert" className="text-sm text-[hsl(var(--danger))] mt-1">{errors[k]}</p>;
 
   return (
     <Modal open={open} onClose={onClose} title={initial ? "Editar ritual" : "Novo ritual"} maxWidth="max-w-xl">
@@ -122,7 +124,7 @@ export default function RitualForm({ open, onClose, initial, initialStreamUrl, o
           <div className="grid gap-2">
             {RITUAL_MODES.map((m) => (
               <label key={m.id} className={`cursor-pointer rounded-xl border p-3 flex gap-3 items-start transition ${form.mode === m.id ? "border-primary bg-primary/5" : "border-border hover:bg-muted"}`}>
-                <input type="radio" name="mode" className="mt-1 h-4 w-4" checked={form.mode === m.id} onChange={() => set({ mode: m.id })} />
+                <input type="radio" name="mode" className="mt-1 h-4 w-4 shrink-0" checked={form.mode === m.id} onChange={() => set({ mode: m.id })} />
                 <span>
                   <span className="block text-sm font-semibold">{m.label}</span>
                   <span className="block text-sm text-muted-foreground">{m.hint}</span>

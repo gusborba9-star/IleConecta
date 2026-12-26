@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, Card, Input } from "@/components/base";
+import { useConfirm } from "@/components/base/Confirm";
+import { approvalProblem, defaultAccount, rankCandidates, type CandidateAccount } from "@/lib/recoveryAdminCore";
 import { supabase } from "@/lib/supabase";
 
 type Row = { id: string; created_at: string; status: string; lane: string; recommendation: string | null; round: number; contact_email: string; candidate_user_id: string | null; notify_at: string; best_score: number };
 type Reason = { code: string; label: string; weight: number; strong: boolean; result: "confere" | "parecido" | "nao_confere" | "nao_respondeu" };
 type Detail = {
   id: string; status: string; lane: string; recommendation: string | null; round: number; contact_email: string; claimed: Record<string, string>; answers: Record<string, unknown>;
-  evaluation: { reasons?: Reason[]; best?: { ratio?: number; strong_hits?: number; strong_miss?: number } } | null; word_checked: boolean | null; ip: string | null; previous_requests: number;
-  candidate_accounts: { user_id: string; type: string; name: string | null; house_name: string | null; current_email: string | null; linked_emails: string[] }[];
+  evaluation: { reasons?: Reason[]; best?: { user_id?: string; ratio?: number; strong_hits?: number; strong_miss?: number } } | null; word_checked: boolean | null; ip: string | null; previous_requests: number;
+  candidate_user_id?: string | null; candidates?: unknown; candidate_accounts: CandidateAccount[];
 };
 type Scoring = { weights: Record<string, number>; approve: { minStrongHits: number; minRatio: number }; second: { minStrongHits: number; minRatio: number }; minAnswered: number; [k: string]: unknown };
 
@@ -20,6 +22,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Só o dono decide. O sistema sugere (regras fixas, sem IA) e explica; a decisão é sempre humana. Ninguém vê nem define senha. */
 export default function AdminRecoveryCard() {
+  const confirm = useConfirm();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [open, setOpen] = useState<Detail | null>(null);
   const [account, setAccount] = useState("");
@@ -41,12 +44,18 @@ export default function AdminRecoveryCard() {
     if (error || !data) return void toast.error("Não foi possível abrir o pedido.");
     const d = data as Detail;
     setOpen(d); setNote("");
-    setAccount(d.candidate_accounts[0]?.user_id ?? "");
+    setAccount(defaultAccount(rankCandidates(d)));
   };
 
   const decide = async (decision: "aprovar" | "recusar" | "segunda_rodada") => {
     if (!supabase || !open || busy) return;
-    if (decision === "aprovar" && !UUID.test(account.trim())) return void toast.error("Escolha ou informe a conta que será recuperada.");
+    if (decision === "aprovar") {
+      const list = rankCandidates(open), id = account.trim(), problem = UUID.test(id) ? approvalProblem(list, id, note) : "Escolha ou informe a conta que será recuperada.";
+      if (problem) return void toast.error(problem);
+      const c = list.find((x) => x.user_id === id);
+      const ok = await confirm({ title: "Entregar esta conta?", message: `${c ? `${c.house_name || c.name || "Sem nome"} (${mask(c.current_email)}, final ${id.slice(-4)})` : `Conta ${id}`} passará a usar ${open.contact_email}.${c?.suggested ? "" : " Atenção: esta NÃO é a conta que o sistema comparou."}`, confirmLabel: "Aprovar", danger: true });
+      if (!ok) return;
+    }
     setBusy(true);
     const { error } = await supabase.rpc("admin_recovery_decide", { p_id: open.id, p_decision: decision, p_account: decision === "aprovar" ? account.trim() : null, p_note: note.trim() || null });
     setBusy(false);
@@ -123,7 +132,7 @@ export default function AdminRecoveryCard() {
             {open.word_checked === true && <Badge tone="muted">Palavra de segurança conferida</Badge>}
           </div>
           <div>
-            <div className="text-sm font-semibold mb-1">Motivos do sistema</div>
+            <div className="text-sm font-semibold mb-1">Motivos do sistema (sobre a conta comparada)</div>
             <ul className="space-y-1 text-sm">
               {(open.evaluation?.reasons ?? []).map((r) => (
                 <li key={r.code} className="flex justify-between gap-2 border-b border-border/60 py-1"><span>{r.label}{r.strong ? " ★" : ""}</span><span className={r.result === "confere" ? "text-emerald-700 dark:text-emerald-400" : r.result === "nao_confere" ? "text-destructive" : "text-muted-foreground"}>{RES[r.result]}</span></li>
@@ -138,15 +147,15 @@ export default function AdminRecoveryCard() {
           </div>
           <div className="space-y-2">
             <div className="text-sm font-semibold">Conta a recuperar</div>
-            {open.candidate_accounts.map((c) => (
+            {rankCandidates(open).map((c) => (
               <label key={c.user_id} className="flex items-start gap-2 rounded-xl border border-border p-2 text-sm">
                 <input type="radio" name="rec-account" className="mt-1" checked={account === c.user_id} onChange={() => setAccount(c.user_id)} />
-                <span className="min-w-0"><span className="font-semibold">{c.house_name || c.name || "Sem nome"}</span> ({c.type})<br /><span className="text-xs text-muted-foreground break-all">Atual: {mask(c.current_email)}{c.linked_emails.length > 1 ? ` · vinculados: ${c.linked_emails.map(mask).join(", ")}` : ""}</span></span>
+                <span className="min-w-0"><span className="font-semibold">{c.house_name || c.name || "Sem nome"}</span> ({c.type}, final {c.user_id.slice(-4)}){c.suggested ? <> <Badge tone="forest">Conta comparada</Badge></> : <> <Badge tone="muted">Só parecida ({Math.round(c.score * 100)}%)</Badge></>}<br /><span className="text-xs text-muted-foreground break-all">Atual: {mask(c.current_email)}{c.linked_emails.length > 1 ? ` · vinculados: ${c.linked_emails.map(mask).join(", ")}` : ""}</span></span>
               </label>
             ))}
             {open.lane === "sem_conta" && <p className="text-xs text-muted-foreground">Nenhuma conta combinou. Se você identificar a conta por outro meio, informe o ID dela abaixo; caso contrário, recuse.</p>}
             <Input aria-label="ID da conta" placeholder="ID da conta (se não estiver na lista)" value={account} onChange={(e) => setAccount(e.target.value)} />
-            <Input aria-label="Observação interna" placeholder="Observação interna (opcional)" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+            <Input aria-label="Observação interna" placeholder="Observação interna (obrigatória se não for a conta comparada)" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={busy} onClick={() => void decide("aprovar")}>Aprovar e vincular e-mail novo</Button>

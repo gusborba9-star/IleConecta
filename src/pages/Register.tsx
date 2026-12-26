@@ -135,7 +135,7 @@ export default function Register() {
             onClick={() => setType("commercial")}
             icon={Store}
             title="Casa espiritual"
-            desc="Publique trabalhos, rituais e organize sua presença na demonstração."
+            desc="Publique rituais e serviços, receba pela plataforma e organize a sua casa."
           />
         </div>
 

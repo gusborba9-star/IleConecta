@@ -46,7 +46,7 @@ export function dateTile(iso) {
 
 /** Texto do botão principal; no jogo com horário escolhido: "Agendar 19h30". */
 export function primaryLabel(segment, slotIso) {
-  if (segment === "ritual") return "Participar";
+  if (segment === "ritual") return "Reservar vaga";
   if (segment === "jogo") return slotIso ? `Agendar ${timeLabel(slotIso)}` : "Agendar horário";
   return "Contratar";
 }
@@ -54,7 +54,7 @@ export function primaryLabel(segment, slotIso) {
 /** Frase curta abaixo do botão: o que o cliente pode fazer, sem manual. Só fala de pagamento quando ele existe. */
 export function cardHint(segment, payOn, noButton = false) {
   if (noButton) return "Combine o horário e o pagamento direto com a casa pela conversa.";
-  if (segment === "ritual") return payOn ? "Clique em participar, faça o pagamento e sua vaga é confirmada." : "Clique em participar para reservar sua vaga; o pagamento é combinado com a casa.";
+  if (segment === "ritual") return payOn ? "Reserve, faça o pagamento e sua vaga é confirmada." : "Reserve aqui a sua vaga; o pagamento é combinado com a casa.";
   if (segment === "jogo") return payOn ? "Escolha o dia e o horário, faça o pagamento e sua consulta é agendada automaticamente." : "Escolha o dia e o horário para agendar; o pagamento é combinado com a casa.";
   return payOn ? "Contrate pelo app, acompanhe cada etapa e receba o aviso quando a casa iniciar e concluir." : "Faça o pedido pelo app e acompanhe; o pagamento é combinado com a casa.";
 }

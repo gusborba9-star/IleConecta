@@ -8,6 +8,7 @@ import { schedulePlanDowngrade, undoPlanDowngrade } from "@/lib/planChange";
 import { PLAN_RANK, type PlanChangeStatus } from "@/lib/planChangeCore";
 import { startSubscribe, startUpgrade } from "@/lib/platformBilling";
 import { FREE_PLAN_NAME, type HousePlanId } from "@/lib/platformConfigCore";
+import { useTaxIdGate } from "@/components/house/useTaxIdGate";
 import { formatMoney } from "@/lib/pricing";
 
 const TERMS = <Link to="/termos" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Termos de Uso</Link>;
@@ -18,6 +19,7 @@ const TERMS = <Link to="/termos" target="_blank" rel="noopener noreferrer" class
  */
 export default function PlanChangePanel({ status, target, onClose, onChanged }: { status: PlanChangeStatus; target: HousePlanId; onClose: () => void; onChanged: () => void }) {
   const { config } = usePlatformConfig();
+  const taxId = useTaxIdGate();
   const [busy, setBusy] = useState<string | null>(null);
   const name = (p: HousePlanId) => (p === "gratis" ? FREE_PLAN_NAME : config.pricing.plans[p].name);
   const monthly = target === "gratis" ? 0 : config.pricing.plans[target].monthly;
@@ -30,6 +32,7 @@ export default function PlanChangePanel({ status, target, onClose, onChanged }: 
     if (target === "gratis") return;
     if (up && target === "base") return;
     setBusy(method);
+    if (!(await taxId.ensure())) return setBusy(null);
     const error = await (up && target !== "base" ? startUpgrade(target, method) : startSubscribe(target, method));
     if (error) { setBusy(null); toast.error(error); }
   };
@@ -63,6 +66,7 @@ export default function PlanChangePanel({ status, target, onClose, onChanged }: 
           {!status.subscribed && target !== "gratis" && (
             <>
               <p className="text-sm mt-1">Você paga <strong>{formatMoney(monthly)}</strong> agora. Ao confirmar o pagamento, o plano é liberado na hora e a mensalidade passa a vencer neste mesmo dia, todo mês. Você cancela quando quiser, em Planos.</p>
+              {taxId.field}
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" variant="gold" disabled={busy !== null} onClick={() => void pay("pix")}>{busy === "pix" ? "Abrindo…" : `Pagar ${formatMoney(monthly)} com Pix`}</Button>
                 <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void pay("card")}>{busy === "card" ? "Abrindo…" : "Pagar com cartão"}</Button>
@@ -74,6 +78,7 @@ export default function PlanChangePanel({ status, target, onClose, onChanged }: 
           {up && quote && (
             <>
               <p className="text-sm mt-1">Hoje você paga só a diferença dos <strong>{quote.daysLeft} dias</strong> que faltam no ciclo: <strong>{formatMoney(quote.amountCents / 100)}</strong> (plano {name(status.plan)} {formatMoney(quote.oldCents / 100)} → {name(target)} {formatMoney(quote.newCents / 100)} por mês). Ao confirmar, os novos recursos são liberados na hora. O seu vencimento continua em <strong>{brDate(quote.cycleEnd)}</strong>, já com o valor do plano novo.</p>
+              {taxId.field}
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" variant="gold" disabled={busy !== null} onClick={() => void pay("pix")}>{busy === "pix" ? "Abrindo…" : `Pagar ${formatMoney(quote.amountCents / 100)} com Pix`}</Button>
                 <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void pay("card")}>{busy === "card" ? "Abrindo…" : "Pagar com cartão"}</Button>

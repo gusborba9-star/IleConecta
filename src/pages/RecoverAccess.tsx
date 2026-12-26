@@ -152,7 +152,7 @@ export function RecoverAccess() {
                   <Mark key="plano" on={blanks.has("plan")}>
                     <div><Label htmlFor="ra-plan">Plano da casa</Label>
                       <select id="ra-plan" className={SELECT} value={f.plan} onChange={(e) => set("plan")(e.target.value)}>
-                        <option value="">Prefiro não responder</option><option value="gratis">Grátis</option><option value="essencial">Essencial</option><option value="profissional">Profissional</option><option value="maximo">Máximo</option><option value={NL}>Não lembro</option>
+                        <option value="">Prefiro não responder</option><option value="gratis">Grátis</option><option value="essencial">Essencial</option><option value="profissional">Profissional</option><option value="maximo">Premium</option><option value={NL}>Não lembro</option>
                       </select></div>
                   </Mark>
                 ),

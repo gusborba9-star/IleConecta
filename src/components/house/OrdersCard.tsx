@@ -1,3 +1,4 @@
+import { useConfirm } from "@/components/base/Confirm";
 import { useCallback, useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
@@ -22,6 +23,7 @@ export default function OrdersCard({ refreshKey = 0, onChanged }: { refreshKey?:
   const [seats, setSeats] = useState<SeatRefunds | null>(null);
   const [promos, setPromos] = useState<MyPromo[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const confirm = useConfirm();
   const { hash } = useLocation();
   // O caminho vindo da exclusão de uma publicação (/planos#pedidos) chega com a seção já aberta, mesmo que ela só apareça depois do login carregar.
   const openOnHash = useCallback((el: HTMLDetailsElement | null) => {
@@ -42,7 +44,7 @@ export default function OrdersCard({ refreshKey = 0, onChanged }: { refreshKey?:
   }, [isRemoteAuth, refreshKey]);
 
   const cancel = async (chargeId: string, money: string) => {
-    if (!window.confirm(`Cancelar esta compra e pedir o reembolso de ${money}? Os créditos não usados deste pacote serão retirados do seu saldo.`)) return;
+    if (!(await confirm({ title: `Cancelar esta compra e pedir o reembolso de ${money}?`, message: `Os créditos não usados deste pacote serão retirados do seu saldo.`, confirmLabel: "Pedir reembolso", danger: true }))) return;
     setBusy(chargeId);
     const r = await requestRefund(chargeId);
     setBusy(null);
@@ -77,7 +79,7 @@ export default function OrdersCard({ refreshKey = 0, onChanged }: { refreshKey?:
   };
 
   const cancelPlan = async (chargeId: string, money: string) => {
-    if (!window.confirm(`Cancelar a assinatura e pedir o reembolso de ${money}? A casa volta ao plano Grátis (os dados são mantidos) e a cobrança mensal será encerrada. Este pedido vale uma única vez por casa.`)) return;
+    if (!(await confirm({ title: `Cancelar a assinatura e pedir o reembolso de ${money}?`, message: `A casa volta ao plano Grátis (os dados são mantidos) e a cobrança mensal será encerrada. Este pedido vale uma única vez por casa.`, confirmLabel: "Pedir reembolso", danger: true }))) return;
     setBusy(chargeId);
     const r = await requestPlanRefund(chargeId);
     setBusy(null);
@@ -88,7 +90,7 @@ export default function OrdersCard({ refreshKey = 0, onChanged }: { refreshKey?:
   };
 
   const cancelSeat = async (chargeId: string, money: string) => {
-    if (!window.confirm(`Cancelar a vaga extra e pedir o reembolso de ${money}? A vaga é retirada da casa assim que o estorno for aprovado. Este pedido vale só para a primeira contratação desta vaga.`)) return;
+    if (!(await confirm({ title: `Cancelar a vaga extra e pedir o reembolso de ${money}?`, message: `A vaga é retirada da casa assim que o estorno for aprovado. Este pedido vale só para a primeira contratação desta vaga.`, confirmLabel: "Pedir reembolso", danger: true }))) return;
     setBusy(chargeId);
     const r = await requestSeatRefund(chargeId);
     setBusy(null);

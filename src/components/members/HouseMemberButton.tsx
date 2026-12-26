@@ -4,7 +4,7 @@ import { Users } from "lucide-react";
 import { Button } from "@/components/base";
 import { fetchMemberRequestState, requestMembership, type MemberRequestState } from "@/lib/memberRequests";
 
-/** Botão "Quero ser membro" da página da casa: pedido único; só vira vínculo se a casa aceitar. Some quando não se aplica. */
+/** Botão "Ser membro" da página da casa: pedido único; só vira vínculo se a casa aceitar. Some quando não se aplica. */
 export default function HouseMemberButton({ ownerId }: { ownerId: string }) {
   const [s, setS] = useState<MemberRequestState | null>(null);
   const [busy, setBusy] = useState(false);
@@ -22,6 +22,6 @@ export default function HouseMemberButton({ ownerId }: { ownerId: string }) {
       setBusy(false);
       if (r.ok) toast.success("Pedido enviado. A casa responde pela conversa."); else toast.error(r.error ?? "Não foi possível enviar agora.");
       await load();
-    }}><Users className="h-4 w-4 shrink-0" aria-hidden /> Quero ser membro</Button>
+    }}><Users className="h-4 w-4 shrink-0" aria-hidden /> Ser membro</Button>
   );
 }

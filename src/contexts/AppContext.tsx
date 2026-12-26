@@ -1,3 +1,4 @@
+import { DEFAULT_COVER } from "@/lib/localArt";
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Conversation, HouseUser, Message, Post, Purchase, Ritual, Story, User } from "@/types";
 import { clearAll, loadKey, saveKey } from "@/lib/storage";
@@ -258,14 +259,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         state: data.state,
         country: data.country,
         createdAt: new Date().toISOString(),
-        avatar: `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(data.name)}`,
+        avatar: "",
       };
       const user: User =
         data.type === "commercial"
           ? {
               ...base,
               type: "commercial",
-              cover: "https://images.unsplash.com/photo-1502786129293-79981df4e689?w=1600&h=600&fit=crop",
+              cover: DEFAULT_COVER,
               category: data.category || "Casa Espiritual",
               tags: [],
               rating: 5,

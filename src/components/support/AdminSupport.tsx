@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { usePlatformConfig } from "@/contexts/PlatformConfigContext";
+import { useAskReason } from "@/components/base/Confirm";
 import { Badge, Button, Card, Input, Textarea } from "@/components/base";
 import ChatAttachment from "@/components/chat/ChatAttachment";
 import {
@@ -98,10 +99,11 @@ function EmailCard() {
 
 function PartyCard({ title, p, caseId }: { title: string; p: Party | null; caseId: string }) {
   const { can } = usePlatformConfig();
+  const askReason = useAskReason();
   const [ident, setIdent] = useState<{ nome: string | null; email: string | null; guardada_ate: string } | null>(null);
   const look = async () => {
-    const reason = window.prompt("Motivo da consulta da identidade retida (mín. 10 letras):") ?? "";
-    if (reason.trim().length < 10) return;
+    const reason = await askReason({ title: "Consultar a identidade guardada?", message: "Os dados aparecem só nesta tela.", min: 10, confirmLabel: "Consultar" });
+    if (!reason) return;
     const r = await adminIdentity(p!.id, reason, caseId);
     if (r.ok) setIdent(r.data); else toast.error(r.error);
   };
@@ -149,6 +151,7 @@ function Facts({ facts }: { facts: Record<string, unknown> }) {
 
 function CaseDossier({ id, onBack }: { id: string; onBack: () => void }) {
   const { can } = usePlatformConfig();
+  const askReason = useAskReason();
   const [d, setD] = useState<Dossier | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [channel, setChannel] = useState<"autor" | "envolvido" | "interna">("autor");
@@ -178,12 +181,12 @@ function CaseDossier({ id, onBack }: { id: string; onBack: () => void }) {
     toast.success(okMsg);
     await load();
   };
-  const ask = (q: string, min = 5) => { const v = window.prompt(q) ?? ""; return v.trim().length >= min ? v.trim() : null; };
+  const ask = (title: string, min = 5) => askReason({ title, min });
   const lastFacts = d.fatos[d.fatos.length - 1];
   const firstFacts = d.fatos[0];
 
   const userAction = async (action: "send_password_reset" | "resend_confirmation" | "account_state", userId: string) => {
-    const reason = ask("Motivo (mín. 5 letras):"); if (!reason) return;
+    const reason = await ask("Qual é o motivo?"); if (!reason) return;
     setBusy(true);
     const r = await adminAccountAction(action, userId, reason, id);
     setBusy(false);
@@ -212,7 +215,7 @@ function CaseDossier({ id, onBack }: { id: string; onBack: () => void }) {
           <h3 className="font-display font-bold text-lg">Fatos da plataforma</h3>
           <div className="flex gap-2">
             {d.fatos.length > 1 && <Button size="sm" variant="ghost" onClick={() => setShowFirst((v) => !v)}>{showFirst ? "Ver mais recente" : "Ver primeira coleta"}</Button>}
-            {!closed && <Button size="sm" variant="outline" disabled={busy} onClick={() => { const r = ask("Motivo para atualizar os fatos (mín. 5 letras):"); if (r) void run(() => adminRefreshFacts(id, r), "Fatos atualizados (a coleta anterior continua guardada)."); }}>Atualizar fatos</Button>}
+            {!closed && <Button size="sm" variant="outline" disabled={busy} onClick={async () => { const r = await ask("Motivo para atualizar os fatos"); if (r) void run(() => adminRefreshFacts(id, r), "Fatos atualizados (a coleta anterior continua guardada)."); }}>Atualizar fatos</Button>}
           </div>
         </div>
         {(showFirst ? firstFacts : lastFacts) ? <><div className="text-[11px] text-muted-foreground">Coletado em {when((showFirst ? firstFacts : lastFacts).em)}</div><Facts facts={(showFirst ? firstFacts : lastFacts).fatos} /></> : <p className="text-sm text-muted-foreground">Sem item ligado ao relato.</p>}
@@ -254,7 +257,7 @@ function CaseDossier({ id, onBack }: { id: string; onBack: () => void }) {
 
           <div className="border-t border-border/60 pt-3 space-y-2">
             <div className="flex flex-wrap gap-2">
-              {(["em_analise", "aguardando_pessoa", "aguardando_envolvido"] as const).map((s) => <Button key={s} size="sm" variant="ghost" disabled={busy || c.status === s} onClick={() => { const r = ask("Motivo (mín. 5 letras):"); if (r) void run(() => adminSetStatus(id, s, r), "Estado atualizado."); }}>{STATUS_LABEL[s]}</Button>)}
+              {(["em_analise", "aguardando_pessoa", "aguardando_envolvido"] as const).map((s) => <Button key={s} size="sm" variant="ghost" disabled={busy || c.status === s} onClick={async () => { const r = await ask("Qual é o motivo?"); if (r) void run(() => adminSetStatus(id, s, r), "Estado atualizado."); }}>{STATUS_LABEL[s]}</Button>)}
             </div>
             <div className="flex flex-wrap gap-2">
               <select aria-label="Decisão" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={decision} onChange={(e) => setDecision(e.target.value)}>
@@ -282,8 +285,8 @@ function CaseDossier({ id, onBack }: { id: string; onBack: () => void }) {
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void userAction("send_password_reset", p.id)}>Enviar recuperação de senha</Button>
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void userAction("resend_confirmation", p.id)}>Reenviar confirmação</Button>
                 {can("contas") && <>
-                <Button size="sm" variant="danger" disabled={busy} onClick={() => { const r = ask("Motivo da suspensão (mín. 10 letras):", 10); if (r) void run(() => adminSuspend(p.id, r, id), "Conta suspensa."); }}>Suspender</Button>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => { const r = ask("Motivo da reativação (mín. 10 letras):", 10); if (r) void run(() => adminUnsuspend(p.id, r), "Conta reativada."); }}>Reativar</Button>
+                <Button size="sm" variant="danger" disabled={busy} onClick={async () => { const r = await ask("Motivo da suspensão", 10); if (r) void run(() => adminSuspend(p.id, r, id), "Conta suspensa."); }}>Suspender</Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={async () => { const r = await ask("Motivo da reativação", 10); if (r) void run(() => adminUnsuspend(p.id, r), "Conta reativada."); }}>Reativar</Button>
                 </>}
               </div>
             </div>

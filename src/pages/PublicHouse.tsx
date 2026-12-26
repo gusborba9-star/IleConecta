@@ -87,7 +87,7 @@ export default function PublicHousePage() {
         </div>
         <div className="px-4 sm:px-6 pb-5">
           <div className="relative z-10 -mt-12 w-fit rounded-full p-1.5 bg-card shadow-card">
-            <Avatar src={house.avatar ?? `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(house.name)}`} name={house.name} size={96} className="ring-2 ring-gold" />
+            <Avatar src={house.avatar ?? undefined} name={house.name} size={96} className="ring-2 ring-gold" />
           </div>
           <div className="mt-3 flex items-center gap-2 flex-wrap">
             <h1 className="font-display font-bold text-2xl md:text-3xl leading-tight">{house.name}</h1>
