@@ -42,6 +42,19 @@ Gatilho só manual (`workflow_dispatch`), sem `pull_request`/`push`/`schedule`; 
 ## 5.2 Primeira conferência real (25/12/2026, execução 51862087167): INCONCLUSIVA
 Sandbox `V1 isolada`, ambiente `stripe-teste` com aprovação e só `main`. `livemode=false` confirmado; lista v1 lida até o fim; lista v2 recusada pelo Stripe com 415, porque o validador declarava corpo de formulário numa leitura. Abortou (código 4) só com três leituras; nada criado. Correção: `Content-Type` só quando há corpo. O teste simulado não reproduzia essa recusa; agora reproduz.
 
+**Segunda conferência (execução 51864514713, `main` `2eb7818`): APROVADA.** `livemode=false`, duas listas lidas até o fim, nenhum destino ativo, nada criado.
+
+## 5.3 Parada imediata e prestação de contas (25/12/2026)
+Termos do proprietário para a execução real, que o código anterior não cumpria (seguia após um FAIL e não listava os objetos): no **primeiro** FAIL ou erro de API nada mais é criado e nenhum cenário seguinte roda; só os clientes desta execução são apagados, com exclusão confirmada pelo Stripe. Se o isolamento for perdido, nem isso: os clientes ficam e são listados. Só são tolerados os erros que fazem parte dos cenários: cartão recusado ou com autenticação (402) e chave de idempotência em uso nas chamadas simultâneas (409). Todo término imprime os IDs de clientes criados, excluídos e remanescentes e dos PaymentIntents. Aprovado só com exatamente 20/20 e limpeza completa. Linhas do autoteste saem marcadas com `[AUTOTESTE]`.
+
+## 5.4 Revisão adversária antes da execução real (25/12/2026)
+Três defeitos do próprio teste, corrigidos antes de gastar a execução:
+1. **Cenários B e E não provavam a retomada.** A chave "expirada" recomeçava a contagem a cada rodada e saía igual; o Stripe devolveria a cobrança antiga mesmo com a retomada quebrada. Agora nunca se repete. As validações anteriores destes dois cenários (autoteste 20/20) não provavam esse ponto no V1.
+2. **Contagem pela busca.** A busca do Stripe pode levar cerca de 1 min para mostrar um pagamento novo: reprovaria F à toa e poderia não enxergar uma duplicata. A unicidade passou a ser provada pela lista de pagamentos do cliente de cada cenário, que é imediata.
+3. **Simulador otimista.** Agora atrasa a busca e usa os estados reais do Stripe.
+
+`tests/stripe-validador-sabotagem.test.mjs` quebra a cobrança de 7 formas numa cópia e exige que o V1 reprove cada uma.
+
 ## 6. Procedimento exato para o proprietário (nunca me envie a chave)
 1. No Stripe, crie uma **sandbox nova só para este teste, sem nenhum webhook**, e copie a chave secreta de teste `sk_test_…` dela (Desenvolvedores → Chaves de API). As duas contas de teste atuais têm webhook ativo para funções de produção e são recusadas pelo validador. Chaves restritas (`rk_…`) não são aceitas pelo script.
 2. No GitHub: repositório → Settings → Environments → **New environment** → nome `stripe-teste` (opcional: marcar "Required reviewers" com você mesmo e restringir a branch `main`).
