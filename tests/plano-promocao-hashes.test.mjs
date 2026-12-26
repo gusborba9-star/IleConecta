@@ -16,7 +16,7 @@ test("hash de cada migration 0231–0244 e de cada reversão no plano único con
   }
 });
 test("cada função citada tem o hash do conjunto de arquivos conferido", () => {
-  const fns = { payments: "f734e521", video: "b30b4dcc", "account-recovery": "1aab49d9", "platform-billing": "1fd3b701", "purge-files": "cf92cf7e", "support-admin": "9b7f49f0", "push-notify": "98e7c324", "assistant-chat": "10ebda75", conecta: "a8366b5b" };
+  const fns = { payments: "fe5b633a", video: "b30b4dcc", "account-recovery": "1aab49d9", "platform-billing": "1fd3b701", "purge-files": "cf92cf7e", "support-admin": "9b7f49f0", "push-notify": "98e7c324", "assistant-chat": "10ebda75", conecta: "a8366b5b" };
   for (const [slug, pre] of Object.entries(fns)) {
     const files = []; const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) e.isDirectory() ? walk(`${d}/${e.name}`) : files.push(`${d}/${e.name}`); };
     walk(`supabase/functions/${slug}`);

@@ -495,6 +495,13 @@ test("checkout CAS: outra sessão foi gravada no meio -> NÃO sobrescreve, 409 e
   assert.equal(c.store.payments.get("p1").provider_ref, "cs_CONCORRENTE");
 });
 
+test("dois toques em pagar, em segundos diferentes: o segundo vai para a página que ficou registrada, sem erro e sem trocar a referência", async () => {
+  const base = { id: "p1", gross_cents: 10000, fee_cents: 1500, provider_ref: null, stripe_account_id: null };
+  const corrida = (grava) => { const c = setup([{ ...base }]); const pay = { ...c.store.payments.get("p1") }, orig = c.store.attachCheckout; c.store.attachCheckout = async (p, a) => { Object.assign(c.store.payments.get("p1"), { stripe_account_id: a.account, provider_ref: "cs_PRIMEIRA" }, grava); return orig(p, a); }; return { c, abrir: () => core.openCheckout(openArgs(c, pay)) }; };
+  const x = corrida({}); assert.deepEqual(await x.abrir(), { url: "https://pay/open" }); assert.equal(x.c.store.payments.get("p1").provider_ref, "cs_PRIMEIRA");
+  for (const g of [{ status: "confirmado" }, { provider_ref: null, status: "falhou" }]) await assert.rejects(corrida(g).abrir(), /Outra cobrança já foi aberta/, JSON.stringify(g));
+});
+
 test("checkout CAS: mesma sessão gravada por abertura concorrente (idempotência) é benigna", async () => {
   const c = setup([{ id: "p1", gross_cents: 10000, fee_cents: 1500, provider_ref: null, stripe_account_id: null }]);
   const pay = { ...c.store.payments.get("p1") };

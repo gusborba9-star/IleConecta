@@ -37,7 +37,7 @@ Documento de comando da reta final. A divergência item a item entre plataformas
 | Moderação | promessa garantida: orientação, advertência, contestação, só aquele anúncio sai e volta ao corrigir |
 | Segurança | segundo fator, bloqueio por senha errada, contato externo recusado no Grátis, sem envio a terceiros |
 
-Provas: `npm run test:jornadas` 50/50 · unitários 1362/1362 · Connect 128/128 · rotina completa do banco, funções, financeiro e backup 189/189.
+Provas: `npm run test:jornadas` 50/50 · unitários 1363/1363 · Connect 128/128 · rotina completa do banco, funções, financeiro e backup 189/189.
 
 ## 3. O que falta testar, e só dá com o serviço real
 | Teste | Depende de | Aceite |
