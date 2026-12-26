@@ -1,0 +1,194 @@
+{
+ "fonte": "supabase/supabase, apps/docs/spec/api_v1_openapi.json (x-fga-permissions), lida em 26/12/2026: permissão → leituras que ela sozinha abre",
+ "permissoes": {
+  "action_runs_read": [
+   "/v1/projects/{ref}/actions",
+   "/v1/projects/{ref}/actions/{run_id}",
+   "/v1/projects/{ref}/actions/{run_id}/logs"
+  ],
+  "action_runs_write": [],
+  "advisors_read": [
+   "/v1/projects/{ref}/advisors/performance",
+   "/v1/projects/{ref}/advisors/security"
+  ],
+  "analytics_logs_read": [
+   "/v1/projects/{ref}/analytics/endpoints/logs",
+   "/v1/projects/{ref}/analytics/endpoints/logs.all",
+   "/v1/projects/{ref}/analytics/endpoints/metrics",
+   "/v1/projects/{ref}/analytics/metrics"
+  ],
+  "analytics_usage_read": [
+   "/v1/projects/{ref}/analytics/endpoints/functions.combined-stats",
+   "/v1/projects/{ref}/analytics/endpoints/usage.api-counts",
+   "/v1/projects/{ref}/analytics/endpoints/usage.api-requests-count"
+  ],
+  "api_gateway_keys_read": [
+   "/v1/projects/{ref}/api-keys",
+   "/v1/projects/{ref}/api-keys/legacy",
+   "/v1/projects/{ref}/api-keys/{id}"
+  ],
+  "api_gateway_keys_secret_read": [],
+  "api_gateway_keys_write": [],
+  "auth_config_read": [
+   "/v1/projects/{ref}/config/auth",
+   "/v1/projects/{ref}/config/auth/sso/providers",
+   "/v1/projects/{ref}/config/auth/sso/providers/{provider_id}",
+   "/v1/projects/{ref}/config/auth/third-party-auth",
+   "/v1/projects/{ref}/config/auth/third-party-auth/{tpa_id}"
+  ],
+  "auth_config_write": [],
+  "auth_signing_keys_read": [
+   "/v1/projects/{ref}/config/auth/signing-keys",
+   "/v1/projects/{ref}/config/auth/signing-keys/legacy",
+   "/v1/projects/{ref}/config/auth/signing-keys/{id}"
+  ],
+  "auth_signing_keys_write": [],
+  "backups_read": [
+   "/v1/projects/{ref}/database/backups",
+   "/v1/projects/{ref}/database/backups/restore-point",
+   "/v1/projects/{ref}/database/backups/schedule"
+  ],
+  "backups_write": [],
+  "branching_development_create": [],
+  "branching_development_delete": [],
+  "branching_development_read": [
+   "/v1/branches/{branch_id_or_ref}",
+   "/v1/projects/{ref}/branches",
+   "/v1/projects/{ref}/branches/{name}"
+  ],
+  "branching_development_write": [
+   "/v1/branches/{branch_id_or_ref}/diff"
+  ],
+  "branching_production_create": [],
+  "branching_production_delete": [],
+  "branching_production_read": [
+   "/v1/branches/{branch_id_or_ref}",
+   "/v1/projects/{ref}/branches",
+   "/v1/projects/{ref}/branches/{name}"
+  ],
+  "branching_production_write": [
+   "/v1/branches/{branch_id_or_ref}/diff"
+  ],
+  "custom_domain_read": [
+   "/v1/projects/{ref}/custom-hostname"
+  ],
+  "custom_domain_write": [],
+  "data_api_config_read": [
+   "/v1/projects/{ref}/postgrest"
+  ],
+  "data_api_config_secret_read": [],
+  "data_api_config_write": [],
+  "database_config_read": [
+   "/v1/projects/{ref}/config/database/postgres"
+  ],
+  "database_config_write": [],
+  "database_jit_read": [
+   "/v1/projects/{ref}/database/jit"
+  ],
+  "database_jit_write": [
+   "/v1/projects/{ref}/database/jit/list"
+  ],
+  "database_migrations_read": [
+   "/v1/projects/{ref}/database/migrations",
+   "/v1/projects/{ref}/database/migrations/{version}"
+  ],
+  "database_migrations_write": [],
+  "database_network_bans_read": [],
+  "database_network_bans_write": [],
+  "database_network_restrictions_read": [
+   "/v1/projects/{ref}/network-restrictions"
+  ],
+  "database_network_restrictions_write": [],
+  "database_pooling_config_read": [
+   "/v1/projects/{ref}/config/database/pooler"
+  ],
+  "database_pooling_config_write": [],
+  "database_read": [
+   "/v1/projects/{ref}/config/database/pgbouncer",
+   "/v1/projects/{ref}/database/context",
+   "/v1/projects/{ref}/database/openapi",
+   "/v1/projects/{ref}/types/typescript"
+  ],
+  "database_readonly_config_read": [
+   "/v1/projects/{ref}/readonly"
+  ],
+  "database_readonly_config_write": [],
+  "database_ssl_config_read": [
+   "/v1/projects/{ref}/ssl-enforcement"
+  ],
+  "database_ssl_config_write": [],
+  "database_webhooks_config_write": [],
+  "database_write": [],
+  "edge_functions_read": [
+   "/v1/projects/{ref}/functions",
+   "/v1/projects/{ref}/functions/{function_slug}",
+   "/v1/projects/{ref}/functions/{function_slug}/body"
+  ],
+  "edge_functions_secrets_read": [
+   "/v1/projects/{ref}/secrets"
+  ],
+  "edge_functions_secrets_write": [],
+  "edge_functions_write": [],
+  "infra_add_ons_read": [
+   "/v1/projects/{ref}/billing/addons"
+  ],
+  "infra_add_ons_write": [],
+  "infra_disk_config_read": [
+   "/v1/projects/{ref}/config/disk",
+   "/v1/projects/{ref}/config/disk/autoscale",
+   "/v1/projects/{ref}/config/disk/util"
+  ],
+  "infra_disk_config_write": [],
+  "infra_read_replicas_write": [],
+  "members_read": [
+   "/v1/organizations/{slug}/members"
+  ],
+  "organization_admin_read": [
+   "/v1/organizations/{slug}",
+   "/v1/organizations/{slug}/entitlements"
+  ],
+  "organization_admin_write": [
+   "/v1/organizations/{slug}/project-claim/{token}"
+  ],
+  "organization_projects_create": [],
+  "organization_projects_read": [
+   "/v1/organizations/{slug}/projects"
+  ],
+  "organizations_create": [],
+  "organizations_read": [
+   "/v1/organizations"
+  ],
+  "project_admin_read": [
+   "/v1/projects/{ref}",
+   "/v1/projects/{ref}/claim-token",
+   "/v1/projects/{ref}/health",
+   "/v1/projects/{ref}/jit-access",
+   "/v1/projects/{ref}/restore"
+  ],
+  "project_admin_write": [
+   "/v1/projects/{ref}/pgsodium"
+  ],
+  "projects_read": [
+   "/v1/projects"
+  ],
+  "realtime_config_read": [
+   "/v1/projects/{ref}/config/realtime"
+  ],
+  "realtime_config_write": [],
+  "snippets_read": [
+   "/v1/snippets",
+   "/v1/snippets/{id}"
+  ],
+  "storage_config_read": [
+   "/v1/projects/{ref}/config/storage"
+  ],
+  "storage_config_write": [],
+  "storage_read": [
+   "/v1/projects/{ref}/storage/buckets"
+  ],
+  "vanity_subdomain_read": [
+   "/v1/projects/{ref}/vanity-subdomain"
+  ],
+  "vanity_subdomain_write": []
+ }
+}
