@@ -268,7 +268,7 @@ export default function PostCard({ post }: { post: Post }) {
         <ActionBtn active={liked} onClick={() => toggleLike(post.id)} icon={Heart} label="Curtir" activeClass="text-primary" />
         <ActionBtn onClick={() => setShowComments((v) => !v)} icon={MessageCircle} label={commentsLocked ? "Comentários" : "Comentar"} />
         <ActionBtn onClick={() => void share()} icon={Share2} label="Compartilhar" />
-        {savedIds && <ActionBtn active={saved} onClick={() => void toggleSave()} icon={Bookmark} label={saved ? "Salvo" : "Salvar"} activeClass="text-primary" />}
+        {savedIds && <ActionBtn active={saved} onClick={() => void toggleSave()} icon={Bookmark} label={saved ? "Salvo" : "Salvar"} name={saved ? "Salvo, retirar publicação" : "Salvar publicação"} activeClass="text-primary" />}
       </div>
 
       {showComments && (
@@ -346,6 +346,7 @@ export default function PostCard({ post }: { post: Post }) {
 function ActionBtn({
   icon: Icon,
   label,
+  name,
   active,
   activeClass,
   onClick,
@@ -353,6 +354,8 @@ function ActionBtn({
 }: {
   icon: LucideIcon;
   label: string;
+  /** Nome para leitor de tela, quando o rótulo curto se confunde com outro botão. */
+  name?: string;
   active?: boolean;
   activeClass?: string;
   onClick?: () => void;
@@ -362,6 +365,7 @@ function ActionBtn({
     <button
       onClick={onClick}
       disabled={disabled}
+      aria-label={name}
       className={cn(
         "h-11 min-w-0 rounded-xl flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap hover:bg-muted transition disabled:opacity-50",
         active ? activeClass : "text-muted-foreground"
