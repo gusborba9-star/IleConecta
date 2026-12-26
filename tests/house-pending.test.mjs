@@ -60,12 +60,12 @@ test("destinos: a equipe vai ao atendimento, a titular às telas próprias; tudo
 });
 
 test("coerência com o SQL: todo tipo e toda aba emitidos pela migration existem na tela, e o contrário", () => {
-  const sql = readFileSync(new URL("../supabase/migrations/0130_central_de_pendencias_casa.sql", import.meta.url), "utf8");
-  const body = sql.slice(sql.indexOf("create or replace function public.house_pending_center"));
+  const sql = readFileSync(new URL("../supabase/migrations/0247_lacunas_do_blueprint.sql", import.meta.url), "utf8");
+  const from = sql.slice(sql.search(/function public\.house_pending_center/i)), body = from.slice(0, from.indexOf("$function$;"));
   const kinds = new Set([...body.matchAll(/select '([a-z_]+)'(?:::text)? kind|select '([a-z_]+)',/g)].map((m) => m[1] ?? m[2]));
   for (const k of kinds) assert.ok(k in HOUSE_KIND_LABELS, `tela não conhece '${k}'`);
   for (const k of Object.keys(HOUSE_KIND_LABELS)) assert.ok(kinds.has(k), `tela tem '${k}' que o SQL não emite`);
-  for (const tab of ["atendimento", "pedidos", "mensalidades", "avaliacoes", "moderacao", "suporte", "cobranca", "cadastro", "assistente"]) assert.ok(body.includes(`'${tab}'`), `SQL não usa a aba '${tab}'`);
+  for (const tab of ["atendimento", "pedidos", "mensalidades", "avaliacoes", "moderacao", "suporte", "cobranca", "cadastro", "assistente", "tarefas"]) assert.ok(body.includes(`'${tab}'`), `SQL não usa a aba '${tab}'`);
 });
 
 test("filtros e prazos reaproveitam o mesmo comportamento da central da administração", () => {

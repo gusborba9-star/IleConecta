@@ -51,6 +51,7 @@ const EquipeConvite = lazy(() => import("@/pages/EquipeConvite"));
 const Atendimento = lazy(() => import("@/pages/Atendimento"));
 const Mensalidades = lazy(() => import("@/pages/Mensalidades"));
 const Pessoas = lazy(() => import("@/pages/Pessoas"));
+const Saved = lazy(() => import("@/pages/Saved"));
 const MemberInvite = lazy(() => import("@/pages/MemberInvite"));
 const Info = lazy(() => import("@/pages/Info"));
 const PublicHousePage = lazy(() => import("@/pages/PublicHouse"));
@@ -153,6 +154,7 @@ export default function App() {
         <Route path="/atendimento" element={<Atendimento />} />
         <Route path="/mensalidades" element={<Navigate to="/perfil?aba=mensalidades" replace />} />
         <Route path="/pessoas" element={<Pessoas />} />
+        <Route path="/salvos" element={<Saved />} />
         <Route path="/convite/:token" element={<MemberInvite />} />
         <Route path="/pagamento/retorno" element={<PaymentReturn />} />
         <Route path="/pagamento/conta" element={<PaymentAccountReturn />} />

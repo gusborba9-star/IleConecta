@@ -1,5 +1,5 @@
 import { DEFAULT_COVER } from "@/lib/localArt";
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Conversation, HouseUser, Message, Post, Purchase, Ritual, Story, User } from "@/types";
 import { clearAll, loadKey, saveKey } from "@/lib/storage";
 import { seedConversations, seedPosts, seedRituals, seedStories, seedUsers } from "@/lib/mockData";
@@ -61,6 +61,8 @@ interface AppState {
   createPost: (post: Omit<Post, "id" | "createdAt" | "likes" | "comments">, opts?: { cardPath?: string }) => Promise<Post | null>;
   /** Recarrega casas e publicações reais do servidor (sem efeito no modo demonstração). */
   refreshRemote: () => Promise<void>;
+  /** Traz publicações que não estão entre as mais novas do feed (link antigo, salvos). */
+  ensurePosts: (ids: string[]) => Promise<void>;
   addStory: (story: Omit<Story, "id" | "createdAt">) => Story;
   toggleLike: (postId: string) => void;
   /** Exclui a publicação (só a casa dona). Devolve null se saiu, ou a mensagem do motivo. */
@@ -132,13 +134,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const extraPosts = useRef(new Set<string>());
   const refreshRemote = async () => {
     if (!isSupabaseConfigured) return;
-    const [houses, feed, locks, dels] = await Promise.all([fetchRemoteHouses(), fetchRemotePosts(), fetchMyPostTextLocks(), fetchMyPostDeleteStates()]);
+    const [houses, recent, locks, dels, extra] = await Promise.all([fetchRemoteHouses(), fetchRemotePosts(), fetchMyPostTextLocks(), fetchMyPostDeleteStates(), fetchRemotePosts([...extraPosts.current])]);
+    const known = new Set(recent.posts.map((p) => p.id));
+    const feed = { ...recent, posts: [...recent.posts, ...extra.posts.filter((p) => !known.has(p.id))] };
     setRemoteHouses(houses);
     const fresh = feed.posts.map((p) => (locks.has(p.id) || dels.has(p.id) ? { ...p, ...(locks.has(p.id) ? { textLock: locks.get(p.id) } : {}), ...(dels.has(p.id) ? { deleteInfo: dels.get(p.id) } : {}) } : p));
     setRemotePosts((prev) => mergeFeedComments(prev, fresh));
     setRemoteCommenters((prev) => mergeById(prev, feed.commenters));
+  };
+
+  const ensurePosts = async (ids: string[]) => {
+    const missing = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id) && !remotePosts.some((p) => p.id === id)).slice(0, 100);
+    if (!isSupabaseConfigured || missing.length === 0) return;
+    missing.forEach((id) => extraPosts.current.add(id));
+    const got = (await fetchRemotePosts(missing)).posts;
+    setRemotePosts((prev) => [...prev, ...got.filter((p) => !prev.some((x) => x.id === p.id))]);
   };
 
   const remoteUserId = remoteUser?.id ?? null;
@@ -149,6 +162,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } else {
       setRemoteHouses([]);
       setRemotePosts([]);
+      extraPosts.current.clear();
       setRemoteCommenters([]);
     }
      
@@ -215,6 +229,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     isRemoteAuth: isSupabaseConfigured,
     authReady,
     refreshRemote,
+    ensurePosts,
     posts: allPosts,
     stories: exposed.stories,
     rituals: exposed.rituals,
