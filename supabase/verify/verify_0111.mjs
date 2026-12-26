@@ -13,7 +13,10 @@ await su.query(`alter role service_role bypassrls; grant usage on schema public,
   grant execute on all functions in schema public to anon, authenticated, service_role;`);
 for (const [f, m] of PERMS) await su.query(part(f, m));
 await su.query(part("0111_plano_gratis.sql", "-- ============ 7) permissões: só o servidor chama as funções internas ============"));
-const q = (c, sql, p) => c.query(sql, p).then((r) => ({ rows: r.rows }), (e) => ({ err: e.message }));
+// O produto conta os dias pela data de São Paulo; o banco (hospedado e CI) roda em UTC. Entre 21h e 24h de Brasília as duas datas diferem:
+// os cenários precisam ser montados com a data do produto, senão este teste falha só nesse horário.
+const HOJE = "(now() at time zone 'America/Sao_Paulo')::date";
+const q = (c, sql, p) => c.query(sql.replace(/\bcurrent_date\b/g, HOJE), p).then((r) => ({ rows: r.rows }), (e) => ({ err: e.message }));
 const sv = (sql, p) => q(su, sql, p);
 const as = async (uid, fn) => { const c = await connect(name); try { await c.query(`select set_config('test.uid',$1,false), set_config('test.role','authenticated',false)`, [uid]); await c.query("set role authenticated"); return await fn(c); } finally { await c.end(); } };
 await sv(`update platform_settings set value = jsonb_set(jsonb_set(value, '{enabled}', 'true'), '{methods,plan}', '["pix","card","card_recurring"]') where key='billing_config'`);
