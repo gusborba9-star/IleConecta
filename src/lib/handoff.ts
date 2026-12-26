@@ -16,6 +16,21 @@ export async function takeConversation(conversationId: string): Promise<boolean>
   return !error;
 }
 
+export interface Colleague { id: string | null; name: string }
+/** Quem pode receber esta conversa (a titular e a equipe que responde). Vazio quando não há ninguém, ou antes da 0247. */
+export async function fetchColleagues(conversationId: string): Promise<Colleague[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc("handoff_colleagues", { p_conv: conversationId });
+  if (error) return [];
+  return ((data as { staff_id: string | null; name: string; titular: boolean }[] | null) ?? []).map((r) => ({ id: r.staff_id, name: r.titular ? "Titular da casa" : String(r.name) }));
+}
+/** Passa a conversa a outra pessoa da casa: ela é avisada e a assistente continua parada. Devolve o erro em português, ou null. */
+export async function transferConversation(conversationId: string, to: string | null): Promise<string | null> {
+  if (!supabase) return "Sem conexão.";
+  const { error } = await supabase.rpc("handoff_transfer", { p_conv: conversationId, p_to: to });
+  return !error ? null : /não pode receber/.test(error.message) ? error.message : "Não foi possível passar a conversa. Tente de novo.";
+}
+
 /** Devolve a conversa à assistente. */
 export async function releaseConversation(conversationId: string): Promise<boolean> {
   if (!supabase) return false;

@@ -49,7 +49,7 @@ test.describe("editar publicação e cuidar dos comentários", () => {
     const box = page.getByLabel("Editar texto da publicação");
     await expect(box).toHaveValue("Meu post");
     await box.fill("Meu post corrigido");
-    await page.getByRole("button", { name: "Salvar" }).click();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText("Publicação atualizada.")).toBeVisible();
     await expect(page.locator(`#post-${MINE}`)).toContainText("Meu post corrigido");
     await expect(page.locator(`#post-${MINE}`)).toContainText("editado");
@@ -68,11 +68,11 @@ test.describe("editar publicação e cuidar dos comentários", () => {
     await expect(page.getByLabel("Editar texto da publicação")).toHaveCount(0);
     await expect(page.locator(`#post-${MINE}`)).toContainText("Meu post");
     await more(page, MINE).click(); await page.getByRole("menuitem", { name: "Editar texto" }).click();
-    await page.getByRole("button", { name: "Salvar" }).click();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByLabel("Editar texto da publicação")).toHaveCount(0);
     await more(page, MINE).click(); await page.getByRole("menuitem", { name: "Editar texto" }).click();
     await page.getByLabel("Editar texto da publicação").fill("   ");
-    await expect(page.getByRole("button", { name: "Salvar" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Salvar", exact: true })).toBeDisabled();
     expect(patches(calls)).toHaveLength(0);
   });
 
@@ -82,12 +82,12 @@ test.describe("editar publicação e cuidar dos comentários", () => {
     await more(page, CARD).click(); await page.getByRole("menuitem", { name: "Editar texto" }).click();
     await page.getByLabel("Editar texto da publicação").fill("a".repeat(401));
     await expect(page.locator(`#post-${CARD}`)).toContainText("401/400");
-    await expect(page.getByRole("button", { name: "Salvar" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Salvar", exact: true })).toBeDisabled();
     await expect(page.locator(`#post-${CARD}`)).toContainText("A imagem e as letras do card não mudam.");
     await page.getByRole("button", { name: "Cancelar" }).click();
     await more(page, MINE).click(); await page.getByRole("menuitem", { name: "Editar texto" }).click();
     await page.getByLabel("Editar texto da publicação").fill("a".repeat(2000));
-    await expect(page.getByRole("button", { name: "Salvar" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Salvar", exact: true })).toBeEnabled();
   });
 
   test("servidor recusa a edição: mostra o motivo e mantém o texto antigo", async ({ page }) => {
@@ -95,7 +95,7 @@ test.describe("editar publicação e cuidar dos comentários", () => {
     await page.goto("/comunidade");
     await more(page, MINE).click(); await page.getByRole("menuitem", { name: "Editar texto" }).click();
     await page.getByLabel("Editar texto da publicação").fill("chame no whatsapp");
-    await page.getByRole("button", { name: "Salvar" }).click();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText("No Plano Grátis, a divulgação")).toBeVisible();
     await expect(page.getByLabel("Editar texto da publicação")).toBeVisible();
     await page.getByRole("button", { name: "Cancelar" }).click();
@@ -108,7 +108,7 @@ test.describe("editar publicação e cuidar dos comentários", () => {
     await page.goto("/comunidade");
     await more(page, MINE).click(); await page.getByRole("menuitem", { name: "Editar texto" }).click();
     await page.getByLabel("Editar texto da publicação").fill("novo");
-    await page.getByRole("button", { name: "Salvar" }).click();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText("Não foi possível salvar agora. Tente novamente.")).toBeVisible();
     await expect(page.getByText("duplicate key")).toHaveCount(0);
   });
@@ -199,7 +199,7 @@ test.describe("editar publicação e cuidar dos comentários", () => {
     await page.goto("/comunidade");
     await more(page, MINE).click(); await page.getByRole("menuitem", { name: "Corrigir texto (1 vez)" }).click();
     await page.getByLabel("Editar texto da publicação").fill("Corrigido");
-    await page.getByRole("button", { name: "Salvar" }).click();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText("Publicação atualizada.")).toBeVisible();
     await more(page, MINE).click();
     await expect(page.getByRole("menuitem", { name: /texto/i })).toHaveCount(0);
@@ -221,7 +221,7 @@ test.describe("editar publicação e cuidar dos comentários", () => {
     await page.goto("/comunidade");
     await more(page, MINE).click(); await page.getByRole("menuitem", { name: "Corrigir texto (1 vez)" }).click();
     await page.getByLabel("Editar texto da publicação").fill("Tentativa");
-    await page.getByRole("button", { name: "Salvar" }).click();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
     await expect(page.getByText(/só pode ser corrigido uma vez/).first()).toBeVisible();
     await page.getByRole("button", { name: "Cancelar" }).click();
     await expect(page.locator(`#post-${MINE}`)).toContainText("Meu post");

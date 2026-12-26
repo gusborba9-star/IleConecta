@@ -1,3 +1,4 @@
+import TasksCard from "@/components/house/TasksCard";
 import HousePendingCard from "@/components/house/HousePendingCard";
 import HouseIndicatorsCard from "@/components/house/HouseIndicatorsCard";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -102,7 +103,7 @@ function Conversations({ link }: { link: StaffLink }) {
           <div className="mt-0.5 text-xs leading-tight text-muted-foreground">Você atende pela casa</div>
         </div>
       </header>
-      <HandoffBar conversationId={open.id} handoff={handoff} viewer="house" canAct={canReply} onChange={() => void loadThread(open)} />
+      <HandoffBar conversationId={open.id} handoff={handoff} viewer="house" staff canAct={canReply} onChange={() => void loadThread(open)} />
       <div ref={listRef} className="h-[55dvh] overflow-y-auto overscroll-contain bg-muted/30 px-2.5 py-3 sm:px-4" aria-live="polite">
         {msgs.length === 0 && <p className="text-center text-sm text-muted-foreground py-8">Nenhuma mensagem ainda.</p>}
         {decorateMessages(msgs, (m) => (m.fromAssistant ? "assistente" : m.fromHouse ? `casa:${m.staffName ?? ""}` : "cliente")).map(({ message: m, newDay, sameSenderAsPrev }) => (
@@ -304,6 +305,7 @@ export default function Atendimento() {
         <p className="text-sm text-muted-foreground mt-1">Você atende como <strong>{link.staffName}</strong>. Aparece só o que a casa liberou para você.</p>
       </Card>
 
+      <TasksCard staff />
       {link.perms.some((p) => ["chat_read", "chat_reply", "orders", "members"].includes(p)) && <HousePendingCard />}
       {link.perms.some((p) => ["chat_read", "chat_reply", "orders", "members"].includes(p)) && <Link to="/pessoas" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary underline">Ver as pessoas da casa</Link>}
 

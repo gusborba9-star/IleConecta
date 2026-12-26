@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { Avatar, Badge, Button, Card, Input } from "@/components/base";
 import { useApp } from "@/contexts/AppContext";
+import TasksCard, { type TaskPerson } from "@/components/house/TasksCard";
 import { fetchHousePeople, fetchPersonTimeline } from "@/lib/housePeople";
 import {
   EVENT_LABELS, SEGMENTS, SEGMENT_HINTS, SEGMENT_LABELS, agoText, eventDetailText, eventTarget,
@@ -53,7 +54,7 @@ function Timeline({ personId }: { personId: string }) {
   );
 }
 
-function PersonRow({ p, showMoney }: { p: HousePerson; showMoney: boolean }) {
+function PersonRow({ p, showMoney, onTask }: { p: HousePerson; showMoney: boolean; onTask?: (p: TaskPerson) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <li className="rounded-xl border border-border p-3 space-y-2 pillow">
@@ -72,7 +73,7 @@ function PersonRow({ p, showMoney }: { p: HousePerson; showMoney: boolean }) {
       <div className="flex flex-wrap gap-1.5">
         {p.segments.map((s) => <Badge key={s} tone={TONE[s] ?? "muted"}>{SEGMENT_LABELS[s]}</Badge>)}
       </div>
-      {open && <div className="pt-1"><Timeline personId={p.personId} /></div>}
+      {open && <div className="space-y-2 pt-1"><Timeline personId={p.personId} />{onTask && <Button size="sm" variant="outline" onClick={() => onTask({ id: p.personId, name: p.name })}>Nova tarefa para {p.name}</Button>}</div>}
     </li>
   );
 }
@@ -86,6 +87,8 @@ export function PeopleBoard() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const seq = useRef(0);
+  const [taskFor, setTaskFor] = useState<TaskPerson | null>(null);
+  const clearTask = useCallback(() => setTaskFor(null), []);
 
   useEffect(() => {
     const t = setTimeout(() => setQuery(search), 350);
@@ -113,6 +116,8 @@ export function PeopleBoard() {
         <h1 className="font-display font-bold text-2xl">Pessoas da casa</h1>
         <p className="text-sm text-muted-foreground">Quem tem relação com a sua casa e a história de cada uma. Serve para atender e acompanhar; nada aqui é enviado a ninguém.</p>
       </div>
+
+      {view?.role === "titular" && <TasksCard person={taskFor} onPersonUsed={clearTask} />}
 
       <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Segmentos">
         {SEGMENTS.map((s) => {
@@ -143,7 +148,7 @@ export function PeopleBoard() {
         ) : (
           <>
             <p className="text-xs text-muted-foreground">{view.total} {view.total === 1 ? "pessoa" : "pessoas"}</p>
-            <ul className="space-y-2">{view.items.map((p) => <PersonRow key={p.personId} p={p} showMoney={showMoney} />)}</ul>
+            <ul className="space-y-2">{view.items.map((p) => <PersonRow key={p.personId} p={p} showMoney={showMoney} onTask={showMoney ? setTaskFor : undefined} />)}</ul>
             {view.items.length < view.total && (
               <Button variant="outline" disabled={busy} onClick={() => void load(segment, query, view.items.length)}>Mostrar mais</Button>
             )}

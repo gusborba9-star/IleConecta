@@ -76,15 +76,15 @@ export interface RemoteFeed {
   commenters: User[];
 }
 
-export async function fetchRemotePosts(): Promise<RemoteFeed> {
-  if (!supabase) return { posts: [], commenters: [] };
-  const { data, error } = await supabase
+/** As publicações mais novas ou, com `only`, as pedidas (link antigo, salvos): o feed traz só as 50 mais novas. */
+export async function fetchRemotePosts(only?: string[]): Promise<RemoteFeed> {
+  if (!supabase || only?.length === 0) return { posts: [], commenters: [] };
+  const query = supabase
     .from("posts")
     .select(
       "id, house_id, kind, category, event_id, content, image_url, card_style, card_image_path, card_scrim, card_font, card_size, card_color, card_align, card_pos, card_bold, card_italic, edited_at, comments_off, created_at, houses(owner_id), post_likes(user_id)"
-    )
-    .order("created_at", { ascending: false })
-    .limit(50);
+    );
+  const { data, error } = await (only ? query.in("id", only) : query).order("created_at", { ascending: false }).limit(only ? 100 : 50);
   if (error || !data) return { posts: [], commenters: [] };
 
   // Contagem pública de curtidas: a tabela só mostra ao visitante as próprias curtidas.

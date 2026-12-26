@@ -19,7 +19,7 @@ export const SEGMENT_HINTS = {
 };
 export const EVENT_LABELS = {
   seguiu: "Seguiu a casa", conversa: "Conversa", mensagem: "Mensagem", assistente_passada_para_casa: "Assistente passou o assunto", assistente_assumida: "Casa assumiu a conversa",
-  assistente_devolvida: "Conversa devolvida", pedido: "Pedido", pedido_concluido: "Pedido concluído", reserva: "Reserva em ritual", membro: "Membro", membro_saiu: "Saiu dos membros",
+  assistente_devolvida: "Conversa devolvida", assistente_transferida: "Conversa passada a um colega", tarefa: "Tarefa aberta", tarefa_concluida: "Tarefa concluída", pedido: "Pedido", pedido_concluido: "Pedido concluído", reserva: "Reserva em ritual", membro: "Membro", membro_saiu: "Saiu dos membros",
   mensalidade: "Mensalidade", avaliacao: "Avaliação", reembolso: "Reembolso",
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -85,7 +85,7 @@ export function eventDetailText(kind, detail) {
 /** Onde a casa continua a conversa a partir de um evento (rotas que existem no app). */
 export function eventTarget(kind, role) {
   const staff = role === "equipe";
-  if (["conversa", "mensagem", "assistente_passada_para_casa", "assistente_assumida", "assistente_devolvida", "pedido", "pedido_concluido", "reserva"].includes(kind)) return staff ? "/atendimento" : "/mensagens";
+  if (["conversa", "mensagem", "assistente_passada_para_casa", "assistente_assumida", "assistente_devolvida", "assistente_transferida", "pedido", "pedido_concluido", "reserva"].includes(kind)) return staff ? "/atendimento" : "/mensagens";
   if (kind === "membro" || kind === "membro_saiu" || kind === "mensalidade") return "/mensalidades";
   return null;
 }

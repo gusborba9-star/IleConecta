@@ -15,7 +15,8 @@ import { Card } from "@/components/base";
 import { Sparkles } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
-import { Star } from "lucide-react";
+import { Bookmark, Star } from "lucide-react";
+import { useSavedPosts } from "@/lib/postSaves";
 import { usePromoRanking } from "@/lib/usePromoRanking";
 import { rankFeed } from "@/lib/promotionsCore";
 import PromoTrack from "@/components/promo/PromoTrack";
@@ -24,7 +25,8 @@ import type { Post } from "@/types";
 import { CATEGORIES, matchesFilter } from "@/lib/postCategoryCore.js";
 
 export default function Feed({ home = false }: { home?: boolean }) {
-  const { posts, refreshRemote, isRemoteAuth, currentUser, users } = useApp();
+  const { posts, refreshRemote, ensurePosts, isRemoteAuth, currentUser, users } = useApp();
+  const saved = useSavedPosts(isRemoteAuth ? currentUser?.id : null);
   const isClient = home && currentUser?.type === "personal";
   const promo = usePromoRanking(isRemoteAuth);
   // Link de um aviso (curtida/comentário): abre o feed já na publicação, destacada por alguns segundos.
@@ -34,9 +36,9 @@ export default function Feed({ home = false }: { home?: boolean }) {
 
   // Traz publicações novas de outras casas ao abrir o feed.
   useEffect(() => {
-    void refreshRemote();
+    void refreshRemote().then(() => (wanted ? ensurePosts([wanted]) : undefined));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [wanted]);
 
   // As casas em destaque ficam num bloco próprio (FeedPromos); aqui só as publicações impulsionadas entram intercaladas.
   const [filter, setFilter] = useState("todos");
@@ -80,8 +82,9 @@ export default function Feed({ home = false }: { home?: boolean }) {
       {isClient && <ClientHome />}
       {isClient && <PendingReviewsCard />}
       {isClient ? <h1 className="sr-only">Início</h1> : (
-        <Card className="page-hero px-5 py-3">
+        <Card className="page-hero flex flex-wrap items-center justify-between gap-2 px-5 py-3">
           <h1 className="font-display font-bold text-xl break-words">Comunidade</h1>
+          {saved !== null && saved.length > 0 && <Link to="/salvos" className="inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-primary hover:underline"><Bookmark className="h-4 w-4" aria-hidden /> Salvos</Link>}
         </Card>
       )}
       <PostComposer />

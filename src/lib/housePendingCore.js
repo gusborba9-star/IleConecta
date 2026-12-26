@@ -15,6 +15,7 @@ export const HOUSE_KIND_LABELS = {
   cadastro_cpf_cnpj: "Cadastro: CPF ou CNPJ",
   conta_de_recebimento: "Conta de recebimento",
   cartao_vencendo: "Cartão salvo",
+  tarefa: "Tarefa",
   assistente_sem_respostas: "Respostas da assistente",
 };
 export const HOUSE_PRIORITY_LABELS = { alta: "Alta", normal: "Normal" };
@@ -28,6 +29,7 @@ export function houseTarget(tab, role) {
     case "moderacao": return { path: "/moderacao", label: "Moderação" };
     case "suporte": return { path: "/suporte/chamados", label: "Meus chamados" };
     case "cobranca": return { path: "/planos?aba=cobrancas", label: "Planos e faturas" };
+    case "tarefas": return { path: staff ? "/atendimento" : "/pessoas", label: "Tarefas" };
     case "cadastro": return { path: "/planos?aba=cobrancas", label: "Planos e cadastro" };
     case "assistente": return { path: "/planos", label: "Créditos da assistente" };
     case "avaliacoes": return { path: null, label: "Página da casa" }; // resolvido com o id da casa na tela
@@ -70,7 +72,7 @@ export function houseDestination(item, role, ownerUserId) {
   }
 }
 const PRIORITIES = ["alta", "normal"];
-const TABS = ["atendimento", "pedidos", "mensalidades", "moderacao", "suporte", "cobranca", "cadastro", "assistente", "avaliacoes"];
+const TABS = ["atendimento", "pedidos", "mensalidades", "moderacao", "suporte", "cobranca", "cadastro", "assistente", "avaliacoes", "tarefas"];
 const str = (v) => (typeof v === "string" ? v : "");
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const int = (v) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0);

@@ -63,6 +63,8 @@ export const CRON_DESCRIPTIONS = {
   "platform-price-apply": "Aplica as mudanças de preço de plano agendadas cuja data chegou.",
   "promotions-tick": "Liga, avisa e encerra os destaques e impulsionamentos conforme início e fim.",
   "purge-access-logs": "Limpeza de privacidade: apaga os registros de acesso antigos, conforme a política de retenção.",
+  "late-orders-notice": "Avisa o cliente, uma vez por pedido, quando a casa não registrou o início ou a conclusão no prazo.",
+  "purge-crm-and-tax-ids": "Limpeza de privacidade: apaga tarefas concluídas há 12 meses e o CPF/CNPJ da casa no fim do prazo de guarda.",
   "purge-conecta-calls": "Limpeza de privacidade: apaga o registro de uso da assistente Conecta depois do prazo.",
   "purge-deleted-identities": "Limpeza de privacidade: apaga de vez os dados de identidade de contas excluídas depois do prazo.",
   "purge-expired-files": "Limpeza: apaga do armazenamento os arquivos que já passaram do prazo de guarda.",

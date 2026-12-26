@@ -4,7 +4,7 @@ Cada requisito do `BLUEPRINT_DEFINITIVO.md` contra o que o código faz. Não sub
 
 **Estados.** *Validado*: percorrido no navegador com login, API, banco e funções reais. *Implementado*: no código, com teste de tela, banco ou unidade, sem jornada completa. *Parcial*: falta uma parte. *Ausente*: não existe.
 **Limite de toda linha "validado".** Stripe, IA, e-mail e vídeo são simulados nas jornadas. A exceção é a cobrança da plataforma às casas, aprovada com o Stripe TEST real (20/20). Nada aqui prova um fornecedor externo em produção.
-**J01 a J08** = arquivos de `tests/jornadas/`.
+**J01 a J09** = arquivos de `tests/jornadas/`.
 
 ## 1. Impeditivos: encontrados e corrigidos neste pacote
 | § | Requisito | Estado antes | Evidência | Lacuna | Correção | Aceite |
@@ -24,15 +24,20 @@ Cada requisito do `BLUEPRINT_DEFINITIVO.md` contra o que o código faz. Não sub
 | 12 | Cancelamento pela casa explica a devolução | texto omisso | a tela diz que o cliente recebe tudo | J08: devolução integral |
 | 27 | Contraste mínimo 4,5:1 | botões vermelhos e contadores com 3,2:1 no tema escuro e na administração | cor própria para fundo vermelho | `tests/ui/dinheiro-e-denuncia.spec.mjs` |
 
-### Continuam abertos (não impedem receber as primeiras casas)
-| § | Requisito | Estado | O que já atende | Correção necessária | Aceite |
-|---|---|---|---|---|---|
-| 14 | Tarefas no CRM (linha do tempo e pendências) | **ausente** | pendências automáticas de conversa, pedido, mensalidade e reembolso | tarefa da casa com prazo e responsável | tarefa vencida aparece na central |
-| 13 | Transferir a conversa para um colega escolhido | **parcial** | qualquer atendente autorizado assume no mesmo chat | escolher o destinatário | o colega recebe aviso e vira responsável |
-| 16 | Salvar publicação | **ausente** | curtir, comentar, compartilhar e seguir | lista de salvos do cliente | salvar e reencontrar em outro aparelho |
-| 19.5 | Aviso de atraso ao cliente | **parcial** | a casa vê "o horário passou"; o cliente pode relatar problema | aviso automático ao cliente | um aviso por pedido |
-| 15 | Equipe com acesso a financeiro, planos e edição de ofertas | **parcial, de propósito** | atender, pedidos, agenda e membros são delegáveis | decisão do proprietário | permissão testada no banco |
-| 18.5 | Descarte do CPF/CNPJ depois de 5 anos | **ausente** | o primeiro prazo vence em 2031 | rotina de descarte | dado vencido apagado |
+### Fechados na segunda parte (migration 0247)
+| § | Requisito | Estado antes | O que existe agora | Aceite |
+|---|---|---|---|---|
+| 14 | Tarefas no CRM | ausente | tarefa com prazo, pessoa e responsável em Pessoas da casa; entra na central de pendências e na história da pessoa; a equipe vê e conclui só as suas | J09; `verify_0247` |
+| 13 | Transferir a conversa | parcial | botão "Passar" para a titular ou alguém da equipe que responde; quem recebe é avisado | J09 |
+| 16 | Salvar publicação | ausente | Salvar e a tela Salvos, na conta da pessoa; a casa não fica sabendo | J09 |
+| 19.5 | Aviso de atraso ao cliente | parcial | um aviso por pedido, sem mexer no pedido nem no dinheiro | J09 |
+| 18.5 | Descarte do CPF/CNPJ após 5 anos | ausente | rotina diária; nunca descarta com plano pago, dívida ou fatura mais nova que 5 anos | `verify_0247` |
+| 16 | Abrir publicação antiga por link ou aviso | **quebrado**: só as 50 mais novas abriam | busca a publicação pedida | `tests/ui/lacunas-blueprint.spec.mjs` |
+
+### Decisão do proprietário
+| § | Requisito | Estado | Por quê |
+|---|---|---|---|
+| 15 | Equipe com acesso a financeiro, planos, configurações e edição de ofertas | **parcial, de propósito** | a regra registrada na 0063 é que dinheiro, plano, perfil da casa e equipe nunca vão para colaborador; o Blueprint lista essas permissões. Conversas, pedidos, publicação, agenda, membros e números já são delegáveis |
 
 ## 3. Matriz por domínio
 | § | Domínio | Estado | Evidência | Lacuna |
@@ -50,10 +55,10 @@ Cada requisito do `BLUEPRINT_DEFINITIVO.md` contra o que o código faz. Não sub
 | 10 | Rituais: vagas, fila, cancelamento, início e fim | validado | J01, J03 | — |
 | 11 | Assistente completa, só encaminhando, desligada | validado com IA simulada | J02, J07 | qualidade da resposta real não provada |
 | 12 | Checkout, reserva de 15 minutos, casos críticos | validado com Stripe simulado | J03; Connect 128/128 | H2 com Stripe TEST real |
-| 13 | Atendimento e passagem para a pessoa | validado | J02, J07 | transferir a um colega (§2) |
-| 14 | CRM: pessoas, segmentos, linha do tempo, pendências | validado, menos tarefas | J02, J05 | tarefas (§2) |
-| 15 | Equipe | validado | J02, J08 | §2 |
-| 16 | Comunidade, Momentos e moderação | validado | J03, J04, J07, J08 | salvar (§2) |
+| 13 | Atendimento e passagem para a pessoa | validado | J02, J07, J09 | — |
+| 14 | CRM: pessoas, segmentos, linha do tempo, pendências | validado | J02, J05, J09 | — |
+| 15 | Equipe | validado | J02, J08, J09 | decisão do §2 |
+| 16 | Comunidade, Momentos e moderação | validado | J03, J04, J07 a J09 | — |
 | 17 | Destaque e impulsionamento | validado | J02, J07 | — |
 | 18 | Planos, vagas extras, créditos e inadimplência | validado; cobrança também no Stripe TEST real | J02, J04, J06; V1 20/20 | — |
 | 19 | Comissões 15% e 4%, livro, reembolsos | validado com Stripe simulado | J01 a J03, J08; Connect 128/128 | H2 |
@@ -74,4 +79,5 @@ Plus (nome, preço e teste com 3 aparelhos); desconto no Pix (pronto e desligado
 ## 5. Decisões de projeto que merecem registro
 - **Denúncia não derruba conteúdo sozinha.** Um grupo organizado poderia calar um terreiro denunciando em massa. Só a administração retira. A exceção é imagem de criança sem autorização.
 - **Quem denuncia nunca é identificado** para quem publicou.
+- **Sem a 0247 os botões novos não aparecem**; nada mais muda.
 - **Sem a 0245 e a 0246 nada para.** A denúncia vira chamado no Suporte e o extrato lê o livro que a casa já podia ler, sem o nome do cliente. O selo e a recusa de convite só passam a funcionar com a 0245.

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { Post } from "@/types";
 import { useApp } from "@/contexts/AppContext";
 import { Avatar, Badge, Button, Card } from "@/components/base";
-import { BadgeCheck, Heart, MessageCircle, Share2, MoreHorizontal, Send, Trash2, Pencil, MessageCircleOff, EyeOff, Eye, Flag } from "lucide-react";
+import { BadgeCheck, Heart, MessageCircle, Share2, MoreHorizontal, Send, Trash2, Pencil, MessageCircleOff, EyeOff, Eye, Flag, Bookmark } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { cn, timeAgo } from "@/lib/utils";
@@ -13,6 +13,7 @@ import RitualCard from "./RitualCard";
 import { usePlatformConfig } from "@/contexts/PlatformConfigContext";
 import { isFeatureOn } from "@/lib/platformConfig";
 import { toast } from "sonner";
+import { setPostSaved, useSavedPosts } from "@/lib/postSaves";
 import ReportContent from "@/components/moderation/ReportContent";
 import type { ContentTarget } from "@/lib/contentReports";
 import { shownCommentCount, visibleComments as pickVisibleComments } from "@/lib/postCommentsCore";
@@ -29,6 +30,14 @@ export default function PostCard({ post }: { post: Post }) {
   const [saving, setSaving] = useState(false);
 
   const [reporting, setReporting] = useState<ContentTarget | null>(null);
+
+  const savedIds = useSavedPosts(isRemoteAuth ? currentUser?.id : null);
+  const saved = savedIds?.includes(post.id) ?? false;
+  const toggleSave = async () => {
+    const err = await setPostSaved(post.id, !saved);
+    if (err) return void toast.error(err);
+    toast.success(saved ? "Retirada dos salvos." : "Salva. Veja em Comunidade, Salvos.");
+  };
 
   const author = users.find((u) => u.id === post.houseId);
   const houseAuthor = author?.type === "commercial" ? author : null;
@@ -255,10 +264,11 @@ export default function PostCard({ post }: { post: Post }) {
         <button onClick={() => setShowComments((v) => !v)}>{commentTotal === undefined ? "Comentários" : commentTotal === 1 ? "1 comentário" : `${commentTotal} comentários`}</button>
       </div>
 
-      <div className="px-2 pb-1.5 border-t border-border/60 grid grid-cols-3">
+      <div className={cn("px-2 pb-1.5 border-t border-border/60 grid", savedIds ? "grid-cols-4" : "grid-cols-3")}>
         <ActionBtn active={liked} onClick={() => toggleLike(post.id)} icon={Heart} label="Curtir" activeClass="text-primary" />
         <ActionBtn onClick={() => setShowComments((v) => !v)} icon={MessageCircle} label={commentsLocked ? "Comentários" : "Comentar"} />
         <ActionBtn onClick={() => void share()} icon={Share2} label="Compartilhar" />
+        {savedIds && <ActionBtn active={saved} onClick={() => void toggleSave()} icon={Bookmark} label={saved ? "Salvo" : "Salvar"} name={saved ? "Salvo, retirar publicação" : "Salvar publicação"} activeClass="text-primary" />}
       </div>
 
       {showComments && (
@@ -336,6 +346,7 @@ export default function PostCard({ post }: { post: Post }) {
 function ActionBtn({
   icon: Icon,
   label,
+  name,
   active,
   activeClass,
   onClick,
@@ -343,6 +354,8 @@ function ActionBtn({
 }: {
   icon: LucideIcon;
   label: string;
+  /** Nome para leitor de tela, quando o rótulo curto se confunde com outro botão. */
+  name?: string;
   active?: boolean;
   activeClass?: string;
   onClick?: () => void;
@@ -352,6 +365,7 @@ function ActionBtn({
     <button
       onClick={onClick}
       disabled={disabled}
+      aria-label={name}
       className={cn(
         "h-11 min-w-0 rounded-xl flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap hover:bg-muted transition disabled:opacity-50",
         active ? activeClass : "text-muted-foreground"

@@ -14,10 +14,10 @@ export function toHandoff(row) {
  * deixa "Assumir" sempre à mão. Para o cliente só aparece quando há atendimento humano. Textos curtos: a faixa é de uma linha.
  * Devolve null quando não há nada a mostrar.
  */
-export function handoffView(h, viewer, { always = false } = {}) {
+export function handoffView(h, viewer, { always = false, staff = false } = {}) {
   if (viewer === "house") {
     if (h && h.active && h.state === "pendente") return { tone: "alert", text: "Aguardando você", action: "take", label: "Assumir", alt: { action: "release", label: "Devolver" } };
-    if (h && h.active) return { tone: "info", text: h.handlerName ? `${h.handlerName} atendendo` : "Você está atendendo", action: "release", label: "Devolver à assistente" };
+    if (h && h.active) return { tone: "info", text: h.handlerName ? `${h.handlerName} atendendo` : staff ? "A titular está atendendo" : "Você está atendendo", action: "release", label: "Devolver à assistente" };
     return always ? { tone: "info", text: "Assistente ativa", action: "take", label: "Assumir" } : null;
   }
   if (!h || !h.active) return null;
