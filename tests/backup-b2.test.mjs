@@ -76,3 +76,4 @@ test("vigia no B2: lê, grava e lista com assinatura válida; sem o B2 não inve
 test("o emulador nunca entra em workflow com segredo, e nada cita a Cloudflare R2 no caminho do backup", () => {
   for (const w of ["backup-horario", "restauracao-nuvem", "conferir-segredos"]) { const y = readFileSync(`.github/workflows/${w}.yml`, "utf8"); assert.doesNotMatch(y, /emulador_b2|127\.0\.0\.1|r2\.cloudflare/i, w); }
 });
+test("rede fora do ar não é confundida com arquivo ausente", () => { assert.equal(b2.classificar(Object.assign(new Error("fetch failed"), { code: "ENOTFOUND" })), "indisponivel"); assert.equal(b2.classificar(Object.assign(new Error("NoSuchKey"), { status: 404 })), "ausente"); });

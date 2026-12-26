@@ -1,6 +1,6 @@
 // A assinatura ao longo do tempo: sobe de plano pagando só a diferença, compra e reduz vaga, agenda e desfaz descida, cartão automático (recusa e sucesso) e cancelamento.
 import { test, expect, devices } from "@playwright/test";
-import { cadastrar, aceitar, vigiar, isolar, semRecusas, pagar, dispensarPalavra, sql, um, ctl, estado } from "./apoio.mjs";
+import { cadastrar, aceitar, vigiar, isolar, semRecusas, pagar, dispensarPalavra, sql, um, ctl, estado, noArCartao } from "./apoio.mjs";
 const t = Date.now().toString(36), CASA = `ciclo${t}@x.test`;
 let casa, hid, erros;
 const tempo = (q) => sql(`set session_replication_role = replica; ${q.replaceAll("$1", `'${hid}'`)}; set session_replication_role = origin`);
@@ -29,7 +29,7 @@ test("descer de plano vale na renovação e pode ser desfeito", async () => {
   await mudar(); await casa.getByRole("button", { name: "Passar para este plano na renovação" }).last().click(); await casa.getByRole("button", { name: "Agendar a troca" }).click(); const ag = casa.getByRole("button", { name: /^Agendado para/ }); await expect(ag).toBeVisible(); expect(await plano()).toBe("maximo"); await ag.click(); await expect(casa.getByText(/Troca agendada: você mantém/)).toBeVisible();
   await casa.getByRole("button", { name: "Desfazer a troca" }).click(); await expect(casa.getByText("Troca de plano desfeita.")).toBeVisible(); await expect(ag).toHaveCount(0); await semRecusas();
 });
-test("cartão automático: autoriza, a recusa não cobra nem suspende, e a nova tentativa cobra uma vez", async () => {
+noArCartao("cartão automático: autoriza, a recusa não cobra nem suspende, e a nova tentativa cobra uma vez", async () => {
   await casa.goto("/planos?aba=cobrancas"); await casa.getByRole("checkbox", { name: /autoriz/i }).check(); await casa.getByRole("button", { name: "Cadastrar cartão" }).click(); await pagar(casa); await casa.goto("/planos?aba=cobrancas"); await expect(casa.getByText("Ligada", { exact: true })).toBeVisible();
   await tempo("update house_billing_plan set started_on = started_on - 25, billing_day = least(28, extract(day from (now() at time zone 'America/Sao_Paulo')::date))::int where house_id=$1; update platform_charges set due_date = due_date - 25, period_start = period_start - 25, paid_at = paid_at - interval '25 days', idempotency_key = idempotency_key || ':antiga' where house_id=$1 and status='paga'");
   await sql("select platform_billing_tick()"); const aberta = await um("select id, amount_cents::int a, due_date::text d, (now() at time zone 'America/Sao_Paulo')::date::text hoje from platform_charges where house_id=$1 and kind='plan' and status='aberta' order by due_date limit 1", [hid]); expect(aberta, "a rotina gerou a mensalidade").toBeTruthy(); expect(aberta.a).toBe(29990);

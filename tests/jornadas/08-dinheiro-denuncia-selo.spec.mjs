@@ -1,7 +1,7 @@
 // Transparência e proteção: comprovante e extrato batem com o livro; pedido pago que a casa cancela devolve tudo; denúncia de publicação e comentário até sair do ar; selo; recusa de convite; link de ritual.
 import { test, expect, devices } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { cadastrar, aceitar, vigiar, isolar, semRecusas, pagar, ativarRecebimento, dispensarPalavra, confirmarContratacao, sql, um, ctl, estado } from "./apoio.mjs";
+import { cadastrar, aceitar, vigiar, isolar, semRecusas, pagar, ativarRecebimento, dispensarPalavra, confirmarContratacao, sql, um, ctl, estado, noAr } from "./apoio.mjs";
 const t = Date.now().toString(36), NOME = `Casa Clara ${t}`, em = (k) => `${k}8${t}@x.test`, HOJE = Number(process.env.JORNADA_ATE ?? 9999) < 245; // banco de hoje: sem 0245/0246, o app usa os caminhos alternativos
 let casa, cli, bia, adm, pg = {}, erros = {}, dono, hid, uid, ev;
 test.describe.configure({ mode: "serial" });
@@ -23,7 +23,7 @@ test("comprovante do cliente e extrato da casa mostram a mesma venda, com os val
   const [d] = await Promise.all([casa.waitForEvent("download"), casa.getByRole("button", { name: "Baixar planilha" }).click()]); const csv = readFileSync(await d.path(), "utf8"); expect(csv).toContain(`;100,00;4,00;`); expect(csv).toContain(p.codigo);
   await bia.goto(`/comprovante/${p.id}`); await expect(bia.getByRole("heading", { name: "Comprovante não encontrado" })).toBeVisible(); await semRecusas();
 });
-test("a casa cancela um pedido já pago: o cliente recebe tudo e o comprovante e o extrato dizem que voltou", async () => {
+noAr("a casa cancela um pedido já pago: o cliente recebe tudo e o comprovante e o extrato dizem que voltou", async () => {
   await casa.goto("/pedidos"); await casa.getByRole("button", { name: /^Cancelar/ }).first().click(); await expect(casa.getByRole("dialog")).toContainText("recebe o valor de volta por inteiro"); await casa.getByRole("dialog").getByRole("button").last().click(); await expect.poll(async () => { await ctl("rotina", { job: "refund-sweep" }); return (await um("select status::text s from service_orders where client_id=$1", [uid])).s; }, { timeout: 25_000 }).toBe("reembolsado");
   expect((await estado()).estornos.filter((r) => r.amount === 10000).length).toBeGreaterThan(0); await cli.goto("/perfil?aba=atividade"); await cli.getByRole("link", { name: "Comprovante" }).first().click(); await expect(cli.getByText(/Este pagamento foi devolvido/)).toBeVisible(); await casa.goto("/recebimentos"); await expect(casa.getByText("Devolvido", { exact: true })).toBeVisible(); await semRecusas();
 });

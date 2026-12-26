@@ -1,6 +1,6 @@
 // O que dá errado e quem resolve: problema na entrega, ritual cancelado pela casa, pagamento depois do prazo, agenda e proposta, suporte, recuperação de acesso, comunidade e exclusão de conta.
 import { test, expect, devices } from "@playwright/test";
-import { cadastrar, aceitar, entrar, vigiar, isolar, semRecusas, pagar, ativarRecebimento, dispensarPalavra, confirmarContratacao, sql, um, estado, ctl, SENHA } from "./apoio.mjs";
+import { cadastrar, aceitar, entrar, vigiar, isolar, semRecusas, pagar, ativarRecebimento, dispensarPalavra, confirmarContratacao, sql, um, estado, ctl, SENHA, noAr } from "./apoio.mjs";
 const t = Date.now().toString(36), CASA = `gama${t}@x.test`, CLI = `lia${t}@x.test`, C2 = `rui${t}@x.test`, ADM = `adm${t}@x.test`;
 let casa, cli, c2, adm, pg = {}, erros = {}, dono, hid, uid, uid2;
 const ultimo = (p) => p.getByRole("dialog").getByRole("button").last().click();
@@ -24,7 +24,7 @@ test("contas, recebimento e administração", async () => {
   dono = await idDe(CASA); uid = await idDe(CLI); uid2 = await idDe(C2); hid = (await um("select id from houses where owner_id=$1", [dono])).id;
   await sql("update admins set is_owner=false; insert into admins(user_id,is_owner) values ($1,true)".split(";")[0]); await sql("insert into admins(user_id,is_owner) values ($1,true)", [await idDe(ADM)]); await sql("update houses set plan='maximo' where id=$1", [hid]); await semRecusas();
 });
-test("problema na entrega: o cliente relata, a casa responde, a administração decide e o valor volta inteiro", async () => {
+noAr("problema na entrega: o cliente relata, a casa responde, a administração decide e o valor volta inteiro", async () => {
   await novoServico({ nome: "Trabalho de proteção", preco: "30000" }); await cli.goto(`/casa/${dono}`); await cli.getByRole("tab", { name: "Serviços" }).click(); await cli.getByRole("button", { name: "Contratar" }).click(); await confirmarContratacao(cli, "Enviar pedido"); await pagar(cli);
   await casa.goto("/pedidos"); await casa.getByRole("button", { name: "Iniciar", exact: true }).click(); await ultimo(casa); await expect(casa.getByRole("button", { name: "Concluir", exact: true })).toBeVisible();
   await cli.goto(`/casa/${dono}`); await cli.getByRole("tab", { name: "Serviços" }).click(); await cli.getByRole("button", { name: "Relatar problema com a entrega" }).click(); const d = cli.getByRole("dialog"); await d.getByRole("radio").first().check(); await d.getByRole("textbox").first().fill("A casa iniciou mas não realizou o trabalho combinado."); await d.getByRole("button").last().click();
@@ -32,7 +32,7 @@ test("problema na entrega: o cliente relata, a casa responde, a administração 
   await adm.goto("/admin?s=reembolsos&c=reembolsos"); await adm.getByRole("button", { name: /Aprovar e devolver/ }).click(); await adm.waitForTimeout(700); if (await adm.getByRole("dialog").count()) { const x = adm.getByRole("dialog").getByRole("textbox"); if (await x.count()) await x.first().fill("Trabalho não realizado, confirmado com a casa."); await ultimo(adm); }
   await expect.poll(async () => (await um("select status::text s from refund_requests where client_id=$1", [uid])).s, { timeout: 20_000 }).toBe("reembolsado"); expect((await estado()).estornos.at(-1).amount).toBe(30000); await semRecusas();
 });
-test("a casa cancela o ritual: quem pagou recebe tudo de volta, sem pedir, e é avisado", async () => {
+noAr("a casa cancela o ritual: quem pagou recebe tudo de volta, sem pedir, e é avisado", async () => {
   await casa.goto(`/casa/${dono}`); await casa.getByRole("tab", { name: "Rituais" }).click(); await casa.getByRole("button", { name: "Novo ritual" }).first().click(); await casa.locator("#rt-title").fill("Gira de Oxóssi"); await casa.locator("#rt-desc").fill("Gira aberta com passes e orientação para a comunidade."); await casa.locator("#rt-price").fill("8000"); await casa.locator("#rt-seats").fill("1"); await casa.locator("#rt-duration").fill("90"); await casa.locator("#rt-date").fill(dataEm(4)); await casa.locator("#rt-time").fill("20:00"); await casa.getByRole("dialog").getByRole("radio").first().check(); await casa.getByRole("button", { name: "Publicar ritual" }).click(); await expect(casa.getByRole("heading", { name: "Gira de Oxóssi" })).toBeVisible();
   await cli.goto(`/casa/${dono}?aba=rituais`); await cli.getByRole("button", { name: "Reservar vaga" }).click(); await confirmarContratacao(cli, "Confirmar reserva"); await pagar(cli);
   await c2.goto(`/casa/${dono}?aba=rituais`); await c2.getByRole("button", { name: "Entrar na fila de espera" }).click(); await expect(c2.getByRole("button", { name: "Sair da fila de espera" })).toBeVisible();

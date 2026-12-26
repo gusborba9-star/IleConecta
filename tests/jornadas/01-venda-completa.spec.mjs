@@ -1,6 +1,6 @@
 // Jornadas 30.1 a 30.4 do Blueprint, com dinheiro: a casa se cadastra, ativa o recebimento e publica; o cliente contrata e paga; a casa executa; o cliente avalia; cancelamentos devolvem tudo.
 import { test, expect, devices } from "@playwright/test";
-import { cadastrar, aceitar, entrar, vigiar, isolar, semRecusas, pagar, ativarRecebimento, dispensarPalavra, confirmarContratacao, sql, um, estado, ctl } from "./apoio.mjs";
+import { cadastrar, aceitar, entrar, vigiar, isolar, semRecusas, pagar, ativarRecebimento, dispensarPalavra, confirmarContratacao, sql, um, estado, ctl, antiga, noAr } from "./apoio.mjs";
 const t = Date.now().toString(36), CASA = `alfa${t}@x.test`, CLI = `maria${t}@x.test`, C2 = `joao${t}@x.test`;
 let casa, cli, c2, pg = {}, erros = {}, dono;
 const dataEm = (dias) => new Date(Date.now() + dias * 864e5).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
@@ -45,7 +45,7 @@ test("segunda pessoa ocupa a última vaga; o ritual esgota e entra a fila de esp
   await pagar(c2); await expect(c2.getByRole("heading", { name: "Pagamento confirmado" })).toBeVisible();
   await casa.goto(`/casa/${dono}`); await casa.getByRole("tab", { name: "Rituais" }).click(); await expect(casa.getByRole("button", { name: "Participantes (2)" })).toBeVisible(); await semRecusas();
 });
-test("o cliente cancela a vaga antes do início: tudo volta, inclusive a comissão, e a vaga reabre", async () => {
+noAr("o cliente cancela a vaga antes do início: tudo volta, inclusive a comissão, e a vaga reabre", async () => {
   await c2.goto(`/casa/${dono}`); await c2.getByRole("tab", { name: "Rituais" }).click(); await c2.getByRole("button", { name: "Cancelar minha vaga" }).click(); await c2.getByRole("dialog").getByRole("button").last().click();
   await expect.poll(async () => (await um("select p.status::text s from payments p join reservations r on r.id=p.reservation_id join auth.users u on u.id=r.user_id where u.email=$1 order by p.created_at desc limit 1", [C2])).s, { timeout: 20_000 }).toBe("estornado");
   const e = await estado(); expect(e.estornos.at(-1).amount).toBe(10000); expect(e.comissoes.at(-1).amount).toBe(1500);
@@ -58,7 +58,7 @@ test("serviço: contratar, pagar (4%), iniciar, concluir e avaliar", async () =>
   await casa.goto("/pedidos"); await expect(casa.getByText("Quero orientação sobre trabalho.")).toBeVisible(); await casa.getByRole("button", { name: "Iniciar", exact: true }).click(); await confirmar(casa, "Iniciar"); await casa.getByRole("button", { name: "Concluir", exact: true }).click(); await confirmar(casa, "Concluir");
   await expect.poll(async () => (await um("select status::text s from service_orders where id=$1", [o.id])).s).toBe("concluido");
   await cli.goto("/perfil?aba=atividade"); await expect(cli.getByRole("heading", { name: "Meus rituais" })).toBeVisible(); await expect(cli.getByText("Abertura de caminhos")).toBeVisible(); await expect(cli.getByText(/Vaga confirmada/)).toBeVisible(); await expect(cli.getByText("R$ 100,00")).toBeVisible(); await expect(cli.getByText("Consulta de búzios")).toBeVisible();
-  await c2.goto("/perfil?aba=atividade"); await expect(c2.getByText(/Valor devolvido/)).toBeVisible();
+  if (!antiga("payments")) { await c2.goto("/perfil?aba=atividade"); await expect(c2.getByText(/Valor devolvido/)).toBeVisible(); } // depende da jornada anterior
   await cli.goto("/"); await cli.getByRole("button", { name: "Avaliar" }).click(); await cli.getByRole("radio", { name: /5/ }).or(cli.getByRole("button", { name: /5 estrelas/ })).first().click(); await cli.getByPlaceholder(/Conte como foi/).fill("Atendimento muito bom."); await cli.getByRole("button", { name: "Enviar avaliação" }).click(); await expect(cli.getByText("Atendimento muito bom.")).toBeVisible(); await semRecusas();
 });
 test("a casa vê a avaliação e responde; inicia e conclui o ritual e o participante é avisado", async () => {

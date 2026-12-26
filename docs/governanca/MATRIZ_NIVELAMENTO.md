@@ -6,8 +6,8 @@ Correções sobre a versão anterior: a `main` **não** estava protegida em 25/1
 ## 1. Estado de referência
 | Plataforma | Estado | Evidência |
 |---|---|---|
-| GitHub | `main` = `26639dfb342b7498d0a4e616921508a41c3ea406` (#444 a #449 integradas em 26/12); regra ativa: PR obrigatória, sem exclusão, sem reescrita, sem exceções | API |
-| Vercel | produção `dpl_5nrqnmsTwr2favVij9tuFd7aKQ1q` READY no mesmo SHA, nos dois domínios | API, `version.json` |
+| GitHub | `main` = `f9eb48dd263ac01aada1b1a028583fdd79e0f34d` (#444 a #450 integradas em 26/12); regra ativa: PR obrigatória, sem exclusão, sem reescrita, sem exceções | API |
+| Vercel | produção `dpl_4XgnBRi5kZA9eH5wVhL3h1pCFgHh` READY no mesmo SHA, nos dois domínios | API, `version.json` |
 | Supabase | 77 migrations, última a 0230; `promocao_estado.sql` com todas as linhas `ok` | consulta no hospedado |
 | Stripe | só TESTE: 3 webhooks; LIVE sem webhook | API |
 

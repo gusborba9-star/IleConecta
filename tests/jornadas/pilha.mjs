@@ -12,6 +12,8 @@ import { criarSimulador, SEGREDOS } from "./simulador.mjs";
 pg.types.setTypeParser(20, Number); pg.types.setTypeParser(1700, Number);
 const DB = process.argv[2] ?? "jornadas", BASE = 54331, PORTAS = { gotrue: 54332, rest: 54333 }, BIN = process.env.JORNADA_BIN ?? "/tmp/jornada-bin", DENO = process.env.DENO_BIN ?? "deno";
 const ATE = Number(process.env.JORNADA_ATE ?? 9999); // 230 = o banco como está hoje em produção
+// Estado entre janelas: JORNADA_FORA = migrations ainda não aplicadas ("0241,0242"); JORNADA_FUNCOES = pasta com o código das funções hospedadas hoje (a que faltar vem do repositório).
+const FORA = ["0233", ...(process.env.JORNADA_FORA ?? "").split(",").filter(Boolean)], ANTIGAS = process.env.JORNADA_FUNCOES;
 const FUNCOES = ["account-recovery", "assistant-chat", "conecta", "payments", "platform-billing", "purge-files", "push-notify", "send-email", "support-admin", "video"];
 const APP = process.env.JORNADA_APP ?? "http://127.0.0.1:4175", URL_ = `http://127.0.0.1:${BASE}`, JWT = "segredo-local-da-bancada-das-jornadas-0123456789";
 const jwt = (c) => { const b = (o) => Buffer.from(JSON.stringify(o)).toString("base64url"), h = `${b({ alg: "HS256", typ: "JWT" })}.${b(c)}`; return `${h}.${createHmac("sha256", JWT).update(h).digest("base64url")}`; };
@@ -51,7 +53,7 @@ async function banco() {
   // pg_cron no catálogo (só o registro): as migrations agendam as rotinas de verdade em cron.job, e os testes as executam quando querem (ctl "rotinas").
   await c.query("insert into pg_extension(oid,extname,extowner,extnamespace,extrelocatable,extversion) values (900001,'pg_cron',10,11,false,'1.6')");
   const dir = new URL("../../supabase/migrations/", import.meta.url).pathname, falhas = [];
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql") && !f.startsWith("0233") && Number(f.slice(0, 4)) <= ATE).sort())
+  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql") && !FORA.includes(f.slice(0, 4)) && Number(f.slice(0, 4)) <= ATE).sort())
     try { await c.query(readFileSync(dir + f, "utf8").replace(/create extension[^;]*(pg_cron|pg_net|supabase_vault)[^;]*;/gi, "")); } catch (e) { falhas.push(`${f}: ${e.message}`); }
   if (falhas.length) throw new Error(`migrations: ${falhas.join(" | ")}`);
   // Banco de hoje (antes da 0234): os endereços das rotinas ainda não têm tabela; a bancada guarda os mesmos fora do esquema público.
@@ -138,7 +140,7 @@ servidor.on("upgrade", (_q, s) => s.destroy());
 await new Promise((r) => servidor.listen(BASE, "127.0.0.1", r));
 const CA = process.env.DENO_CERT ?? "/root/.ccr/ca-bundle.crt";
 await Promise.all(FUNCOES.map((f) => filho(f, DENO, ["run", "-A", "--node-modules-dir=none", new URL("./entrada.ts", import.meta.url).pathname], {
-  ...(existsSync(CA) ? { DENO_CERT: CA } : {}), SUPABASE_URL: URL_, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICO, APP_URL: APP, SIMULADOR_URL: `${URL_}/sim`, PORT: String(portaFn[f]), INDEX_URL: new URL(`../../supabase/functions/${f}/index.ts`, import.meta.url).href,
+  ...(existsSync(CA) ? { DENO_CERT: CA } : {}), SUPABASE_URL: URL_, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICO, APP_URL: APP, SIMULADOR_URL: `${URL_}/sim`, PORT: String(portaFn[f]), INDEX_URL: ANTIGAS && existsSync(`${ANTIGAS}/${f}/index.ts`) ? new URL(`file://${ANTIGAS}/${f}/index.ts`).href : new URL(`../../supabase/functions/${f}/index.ts`, import.meta.url).href,
   STRIPE_SECRET_KEY: "sk_test_bancada", STRIPE_WEBHOOK_SECRET: SEGREDOS.payments, PLATFORM_STRIPE_SECRET_KEY: "sk_test_bancadapb", PLATFORM_STRIPE_WEBHOOK_SECRET: SEGREDOS["platform-billing"], OPENROUTER_API_KEY: "k", RESEND_API_KEY: "k", DAILY_API_KEY: "k",
 }, async (o) => o.includes("READY"))));
 const pronto = createServer((_q, r) => r.end("ok")); await new Promise((r) => pronto.listen(54339, "127.0.0.1", r));
