@@ -17,9 +17,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
         with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}", persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm ci --prefix scripts/backup --ignore-scripts
@@ -43,12 +43,12 @@ jobs:
       BACKUP_DEST_ACCESS_KEY_ID: id-copia
       BACKUP_DEST_SECRET_ACCESS_KEY: segredo-copia
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
         with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}", persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
         with: { node-version: 22 }
       - run: npm ci --prefix scripts/backup --ignore-scripts
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb   # v1.7.3
         with: { version: 2.122.1 }
       - name: Ferramentas (cliente PostgreSQL 17, age, rclone)
         run: |
