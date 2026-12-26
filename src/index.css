@@ -38,6 +38,8 @@
     --ring: 10 75% 43%;
 
     --danger: 0 72% 45%;
+    /* Fundo de botão e contador com letra branca: igual nos três temas (o --danger claro do tema escuro não dá contraste com branco). */
+    --danger-fill: 0 72% 45%;
     --destructive: 0 72% 45%;
     --destructive-foreground: 0 0% 100%;
     --success: 150 55% 30%;
@@ -266,3 +268,10 @@
 .ic-toaster [data-sonner-toast] [data-close-button]:hover { background: hsl(var(--muted)); color: hsl(var(--foreground)); }
 .ic-toaster [data-sonner-toast] [data-close-button]:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .ic-toaster [data-sonner-toast] { transition: none !important; animation: none !important; } }
+
+/* Comprovante: imprime (ou salva em PDF) só o papel, sem menus. */
+@media print {
+  header, nav, footer, aside, [data-sonner-toaster] { display: none !important; }
+  body { background: #fff !important; }
+  .print-area { border: 0 !important; box-shadow: none !important; max-width: none !important; }
+}

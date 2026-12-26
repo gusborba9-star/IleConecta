@@ -14,6 +14,8 @@ import { paymentsEnabledFor } from "@/lib/consents";
 import { cardHint, primaryLabel, serviceSegment, slotChipLabel } from "@/lib/cardsCore";
 import { fetchSlots } from "@/lib/agenda";
 import { formatSlot } from "@/lib/agendaCore";
+import ReportContent from "@/components/moderation/ReportContent";
+import type { ContentTarget } from "@/lib/contentReports";
 import RefundModal from "@/components/refunds/RefundModal";
 import { fetchMyPaidSources, fetchMyRefunds, isOpenRefund, REFUND_LABEL, withdrawRefund, type RefundRequest } from "@/lib/refunds";
 import { createService, deleteService, fetchServices, updateService, type Service } from "@/lib/services";
@@ -68,6 +70,7 @@ export default function ServicesTab({ ownerId, isOwn, startNew, onReview, orders
   const [editing, setEditing] = useState<Service | null>(null);
   const [orders, setOrders] = useState<ServiceOrder[]>([]);
   const [contracting, setContracting] = useState<Service | null>(null);
+  const [reporting, setReporting] = useState<ContentTarget | null>(null);
   const [refunding, setRefunding] = useState<{ kind: "pedido"; id: string; title: string } | null>(null);
   const [paid, setPaid] = useState<Set<string>>(new Set());
   const [stageDone, setStageDone] = useState<Map<string, number>>(new Map());
@@ -248,7 +251,7 @@ export default function ServicesTab({ ownerId, isOwn, startNew, onReview, orders
                   {stageOpen(o) && <Button size="sm" variant="outline" onClick={() => void orderAct(() => remindNextStage(o.id), "O cliente foi lembrado da próxima etapa.")}>Lembrar próxima etapa</Button>}
                   {o.status === "confirmado" && <Button size="sm" onClick={() => ask({ title: "Iniciar o trabalho agora?", message: "O cliente será avisado.", confirmLabel: "Iniciar" }, () => orderAct(() => startOrder(o.id), "Trabalho iniciado. O cliente foi avisado."))}>Iniciar</Button>}
                   {o.status === "em_andamento" && <Button size="sm" onClick={() => ask({ title: "Concluir o trabalho?", message: "O cliente será avisado.", confirmLabel: "Concluir" }, () => orderAct(() => finishOrder(o.id), "Trabalho concluído. O cliente foi avisado."))}>Concluir</Button>}
-                  {canCancelOrder(o.status) && <Button size="sm" variant="ghost" onClick={() => ask({ title: "Cancelar este pedido?", message: "O cliente será avisado.", confirmLabel: "Cancelar pedido", danger: true }, () => orderAct(() => cancelOrder(o.id), "Pedido cancelado."))}>Cancelar</Button>}
+                  {canCancelOrder(o.status) && <Button size="sm" variant="ghost" onClick={() => ask({ title: "Cancelar este pedido?", message: "O cliente será avisado. Se ele já pagou, recebe o valor de volta por inteiro.", confirmLabel: "Cancelar pedido", danger: true }, () => orderAct(() => cancelOrder(o.id), "Pedido cancelado."))}>Cancelar</Button>}
                 </div>
               </div>
             ))}
@@ -327,6 +330,7 @@ export default function ServicesTab({ ownerId, isOwn, startNew, onReview, orders
               title={s.title}
               description={s.description}
               info={info}
+              report={() => setReporting({ table: "services", id: s.id, excerpt: `${s.title}: ${s.description ?? ""}`, path: `/casa/${ownerId}?aba=servicos`, author: ownerId })}
               slots={segment === "jogo" ? slots : undefined}
               selectedSlot={picked[s.id]}
               onPickSlot={(iso) => setPicked((m) => ({ ...m, [s.id]: iso }))}
@@ -395,6 +399,7 @@ export default function ServicesTab({ ownerId, isOwn, startNew, onReview, orders
       </Fragment>
       ))}
 
+      <ReportContent target={reporting} onClose={() => setReporting(null)} />
       <RefundModal target={refunding} onClose={() => setRefunding(null)} onDone={() => void load()} />
       <ContractModal service={contracting} initialSlot={contractSlot} onClose={() => setContracting(null)} onDone={() => void load()} />
       {isOwn && !ordersOnly && <ServiceForm open={formOpen} onClose={() => setFormOpen(false)} initial={editing} onSubmit={save} ownerId={ownerId} />}

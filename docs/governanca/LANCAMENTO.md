@@ -1,17 +1,17 @@
 # Lançamento: o que está pronto, o que falta e em que ordem — 26/12/2026
 
-Documento de comando da reta final. A divergência item a item entre plataformas continua em `MATRIZ_NIVELAMENTO.md`.
+Documento de comando da reta final. O confronto requisito a requisito está em `CONFRONTO_BLUEPRINT.md`. A divergência item a item entre plataformas continua em `MATRIZ_NIVELAMENTO.md`.
 
 ## 1. As cinco categorias
 **Produto implementado.** Todos os módulos do Blueprint previstos para a abertura: contas, casas, descoberta, comunidade, serviços, rituais, agenda, proposta no chat, pagamentos, reembolsos, comissões, planos, créditos, equipe, membros, assistente, Conecta, destaque, suporte, moderação, recuperação de acesso, exclusão de conta, vídeo e administração.
 
-**Produto validado.** 50 jornadas no navegador, com login, API, banco e funções reais; Stripe, IA, e-mail e vídeo simulados (seção 2). Repetidas com o banco como está hoje em produção (0230), onde o segundo fator ainda não existe. Com Stripe TEST real: cobrança automática, 20/20.
+**Produto validado.** 57 jornadas no navegador, com login, API, banco e funções reais; Stripe, IA, e-mail e vídeo simulados (seção 2). Repetidas com o banco como está hoje em produção (0230), onde o segundo fator ainda não existe. Com Stripe TEST real: cobrança automática, 20/20.
 
 **Código pronto, ainda não publicado.**
 | O quê | Onde entra |
 |---|---|
-| Descoberta aberta ao visitante, faturas devolvidas, números ao vivo no menu | merge da PR de fechamento do produto (a Vercel publica sozinha) |
-| 0231 e 0232; 0238 a 0240; 0234, 0235, 0243 e 0244 | janela A |
+| Denúncia de conteúdo, extrato da casa, comprovante do cliente, conserto do link de ritual, busca por serviço | merge da PR de fechamento funcional (a Vercel publica sozinha) |
+| 0231 e 0232; 0238 a 0240; 0234, 0235, 0243, 0244, 0245 e 0246 | janela A |
 | `purge-files`, `account-recovery`, `support-admin`, `video`, `platform-billing` (inclui guardar o cartão mesmo se a casa fechar a página do provedor), `push-notify`, `conecta`, `assistant-chat` | janela B |
 | 0241, 0242 e `payments` (inclui o fechamento do reembolso por cancelamento) | janela C |
 | 0236 e 0237 | cerca de 30 dias depois da abertura |
@@ -26,18 +26,19 @@ Documento de comando da reta final. A divergência item a item entre plataformas
 |---|---|
 | Clientes e casas | cadastro com aceite; conta de recebimento; publicar serviço e ritual; seguir; avaliar e responder; excluir a conta |
 | Descoberta e campanhas | visitante sem conta busca, abre a casa e volta para ela ao se cadastrar; impulsionamento de serviço com selo e resultado; destaque lotado com fila e aviso; destaque pago aparece primeiro na cidade; 6 de 7 dias devolvidos |
-| CRM, membros e administração | convite, aceite, mensalidade gerada e paga; equipe atende e perde o acesso na hora; 40 telas da administração |
+| CRM, membros e administração | convite, aceite, mensalidade gerada e paga; equipe atende e perde o acesso na hora; 42 telas da administração; selo de casa verificada; recusa de convite |
 | Pagamentos e comissões | 15% em ritual, 4% em serviço, chat e mensalidade; livro com bruto, plataforma e casa; pagamento atrasado volta sozinho |
+| Extrato e comprovante | casa e cliente veem a mesma venda, com os valores do livro, antes e depois da devolução |
 | Reembolsos | cancelamento do cliente e da casa; problema na entrega com decisão; plano, créditos e destaque em 7 dias |
 | Planos e créditos | assinatura com CPF; subida proporcional; vaga extra e redução; descida agendada e desfeita; cartão automático com recusa e nova tentativa, uma cobrança só; cancelamento no vencimento e na hora; cobrança única com aviso duplicado; franquia antes do pacote; suspensão, bloqueio e volta ao pagar |
 | IA | com a venda desligada, só apresenta e encaminha; responde fora do horário, vende no chat, passa para a pessoa e não fala por cima |
 | Reservas e agenda | última vaga, fila de espera, horário de 15 minutos, proposta de 24 horas |
 | Vídeo | casa e membro entram na sala (fornecedor simulado) |
 | Tempo real | mensagem e aviso chegam na hora a quem deve e a mais ninguém (servidor real do Supabase, no CI) |
-| Moderação | promessa garantida: orientação, advertência, contestação, só aquele anúncio sai e volta ao corrigir |
+| Moderação | promessa garantida: orientação, advertência, contestação, só aquele anúncio sai e volta ao corrigir; publicação e comentário denunciados saem com motivo e a casa contesta |
 | Segurança | segundo fator, bloqueio por senha errada, contato externo recusado no Grátis, sem envio a terceiros |
 
-Provas: `npm run test:jornadas` 50/50 · unitários 1363/1363 · Connect 128/128 · rotina completa do banco, funções, financeiro e backup 189/189.
+Provas: `npm run test:jornadas` 57/57 · unitários 1373/1373 · Connect 128/128 · rotina completa do banco, funções, financeiro e backup 190/190.
 
 ## 3. O que falta testar, e só dá com o serviço real
 | Teste | Depende de | Aceite |

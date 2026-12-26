@@ -20,7 +20,7 @@ export default function Explore() {
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
   const promo = usePromoRanking(!currentUser);
-  const q = params.get("q") ?? "", state = params.get("uf") ?? "", intentId = params.get("intencao") ?? "";
+  const q = params.get("q") ?? "", state = params.get("uf") ?? "", intentId = params.get("intencao") ?? "", mode = params.get("modo") ?? "";
   const set = (k: string, v: string) => { const n = new URLSearchParams(params); if (v) n.set(k, v); else n.delete(k); setParams(n, { replace: true }); };
 
   useEffect(() => {
@@ -33,7 +33,7 @@ export default function Explore() {
 
   const intent = INTENTS.find((i) => i.id === intentId) ?? null;
   const states = useMemo(() => statesOf(houses ?? []), [houses]);
-  const list = useMemo(() => promotedFirst(filterHouses(houses ?? [], { q, intent, state }), promo.highlightOwners), [houses, q, intent, state, promo.highlightOwners]);
+  const list = useMemo(() => promotedFirst(filterHouses(houses ?? [], { q, intent, state, mode }), promo.highlightOwners), [houses, q, intent, state, mode, promo.highlightOwners]);
 
   // Quem já entrou tem a descoberta completa, com a mesma busca.
   if (currentUser) {
@@ -56,6 +56,11 @@ export default function Explore() {
           <button key={i.id} type="button" aria-pressed={intentId === i.id} onClick={() => set("intencao", intentId === i.id ? "" : i.id)}
             className={cn("min-h-9 rounded-full border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", intentId === i.id ? "border-forest bg-forest text-forest-foreground" : "border-border bg-card hover:bg-muted")}>{i.label}</button>
         ))}
+        <select aria-label="Como atende" className="min-h-9 rounded-full border border-border bg-card px-3 text-xs font-semibold" value={mode} onChange={(e) => set("modo", e.target.value)}>
+          <option value="">Presencial e à distância</option>
+          <option value="presencial">Presencial</option>
+          <option value="distancia">À distância</option>
+        </select>
         {states.length > 1 && (
           <select aria-label="Estado" className="min-h-9 rounded-full border border-border bg-card px-3 text-xs font-semibold" value={state} onChange={(e) => set("uf", e.target.value)}>
             <option value="">Todos os estados</option>

@@ -6,7 +6,7 @@ export const CONTEST_DAYS = 7;
 export const ADAPTATION_DAYS = 30;
 
 export const TARGET_LABEL = { services: "Serviço", events: "Ritual", posts: "Publicação" };
-export const REASON_LABEL = { promessa: "Promessa de resultado garantido", contato_antigo: "Contato externo em conteúdo antigo" };
+export const REASON_LABEL = { promessa: "Promessa de resultado garantido", contato_antigo: "Contato externo em conteúdo antigo", denuncia: "Denúncia procedente" };
 export const STATUS_LABEL = {
   pendente: "Aguardando análise",
   orientada: "Orientação enviada",
@@ -76,6 +76,13 @@ export function houseMessage(row) {
         : `Seu ${alvo} contém promessa ou garantia de resultado, o que não é permitido pelas regras da plataforma.`,
       `Você tem ${prazo} para ajustar o texto. Se o ajuste não for feito no prazo, apenas esse anúncio será ocultado até a correção; o restante da sua casa continua funcionando normalmente.`,
       `Se entender que houve engano, você pode contestar em até ${CONTEST_DAYS} dias corridos, pelo botão abaixo.`,
+    ];
+  }
+  if (row.status === "ocultada" && row.reason === "denuncia") {
+    return [
+      "Conteúdo retirado pela moderação",
+      row.admin_note ? `Motivo: ${row.admin_note}` : `O seu ${alvo} foi ocultado por precaução depois de uma denúncia e está em análise.`,
+      `Só este conteúdo saiu do ar; o restante da sua casa não foi afetado. Se entender que houve engano, você pode contestar em até ${CONTEST_DAYS} dias corridos.`,
     ];
   }
   if (row.status === "ocultada") {

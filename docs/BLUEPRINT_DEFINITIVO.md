@@ -424,6 +424,8 @@ Conteúdos temporários devem respeitar privacidade, moderação, direitos de im
 
 A plataforma oferece denúncia, bloqueio, remoção, registro de ocorrência, revisão administrativa e regras contra fraude, assédio e conteúdo ilícito.
 
+**Implementação (26/12/2026, migration 0245, ainda não aplicada):** publicação, comentário, serviço, ritual e página têm "Denunciar". A denúncia não derruba nada sozinha: a administração decide e escreve o motivo, e a casa pode contestar em 7 dias. Só a denúncia de criança sem autorização oculta a publicação na hora. Quem denuncia não é identificado.
+
 ---
 
 # 17. DESTAQUE E IMPULSIONAMENTO
@@ -593,6 +595,8 @@ A plataforma gerencia o fluxo, registra decisão e solicita operação ao proved
 ## 19.6 Financeiro da casa e central
 
 Casa visualiza vendas, bruto, comissões, tarifas, líquido, pagamentos, reembolsos, saldo/repasses conforme provedor, extratos, histórico e relatórios.
+
+**Implementação (26/12/2026, migration 0246, ainda não aplicada):** "Vendas e extrato" em Recebimentos, por mês, com planilha; o cliente tem o comprovante em `/comprovante/:id`. Os valores vêm do livro-razão. O saldo e os depósitos continuam no painel da Stripe da casa.
 
 Administração visualiza volume transacionado, receita, assinaturas, créditos, campanhas, tarifas, reembolsos, disputas, conciliação, inconsistências e pendências.
 

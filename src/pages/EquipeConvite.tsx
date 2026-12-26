@@ -3,7 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Button, Card } from "@/components/base";
 import { useApp } from "@/contexts/AppContext";
-import { acceptStaffInvite } from "@/lib/staff";
+import { acceptStaffInvite, declineStaffInvite } from "@/lib/staff";
 
 /** Quem recebe o link da equipe aceita aqui, já logado na própria conta. */
 export default function EquipeConvite() {
@@ -19,6 +19,14 @@ export default function EquipeConvite() {
     if (r.error) return void toast.error(r.error);
     toast.success(`Pronto! Você atende pela casa ${r.houseName}.`);
     window.location.assign("/atendimento");
+  };
+  const decline = async () => {
+    setBusy(true);
+    const error = await declineStaffInvite(token);
+    setBusy(false);
+    if (error) return void toast.error(error);
+    toast.success("Convite recusado.");
+    nav("/");
   };
   return (
     <div className="max-w-lg mx-auto pb-16 lg:pb-4">
@@ -38,7 +46,7 @@ export default function EquipeConvite() {
             </div>
             <div className="flex gap-2">
               <Button disabled={busy} onClick={() => void accept()}>{busy ? "Entrando…" : "Aceitar e começar"}</Button>
-              <Button variant="outline" onClick={() => nav("/")}>Agora não</Button>
+              <Button variant="outline" disabled={busy} onClick={() => void decline()}>Recusar</Button>
             </div>
           </>
         )}

@@ -26,6 +26,8 @@ import SharedEmailAccountsCard from "@/components/admin/SharedEmailAccountsCard"
 import SamePersonSignalsCard from "@/components/admin/SamePersonSignalsCard";
 import ReportedReviewsCard from "@/components/admin/ReportedReviewsCard";
 import ChatReportsCard from "@/components/admin/ChatReportsCard";
+import ContentReportsCard from "@/components/admin/ContentReportsCard";
+import VerifyHouseCard from "@/components/admin/VerifyHouseCard";
 import AdminModerationCard from "@/components/admin/AdminModerationCard";
 import MomentReportsCard from "@/components/admin/MomentReportsCard";
 import MusicLibraryCard from "@/components/admin/MusicLibraryCard";
@@ -47,10 +49,10 @@ import { ADMIN_GROUPS, adminTo, resolveNav, screensOf, visibleModules, canScreen
 const INLINE = new Set<string>(["cadastros", "cidades", "funcionalidades", "alcance", "precos", "historico"]);
 const CARDS: Record<string, ReactNode> = {
   pendencias: <PendingCenterCard />, indicadores: <AdminIndicatorsCard />, equilibrio: <AdminEquityCard />, saude: <PlatformHealthCard />, emergencia: <MaintenanceCard />,
-  suporte: <AdminSupport />, reembolsos: <AdminRefunds />, casas: <AdminHouseTimelineCard />, contas: <AdminUsers />,
+  suporte: <AdminSupport />, reembolsos: <AdminRefunds />, casas: <AdminHouseTimelineCard />, contas: <AdminUsers />, verificacao: <VerifyHouseCard />,
   operador: <OperatorCard />, planos: <PlanMatrixCard />, "plano-das-casas": <HousePlansCard />, "vagas-destaque": <PromoLimitsCard />, video: <VideoCard />, recuperacao: <AdminRecoveryCard />, seguranca: <AdminSecurityCard />,
   "equipe-da-casa": <StaffAuditCard />, "contas-voltaram": <ReturningAccountsCard />, "emails-em-comum": <SharedEmailAccountsCard />, "mesma-pessoa": <SamePersonSignalsCard />,
-  avaliacoes: <ReportedReviewsCard />, "denuncias-chat": <ChatReportsCard />, moderacao: <AdminModerationCard />, momentos: <MomentReportsCard />, musicas: <MusicLibraryCard />,
+  avaliacoes: <ReportedReviewsCard />, "denuncias-chat": <ChatReportsCard />, moderacao: <AdminModerationCard />, "denuncias-conteudo": <ContentReportsCard />, momentos: <MomentReportsCard />, musicas: <MusicLibraryCard />,
   avisos: <AdminAnnounceCard />, "cpf-cnpj": <AdminTaxIdCard />,
   financeiro: <FinancePanelCard />, cobranca: <BillingAdminCard />, reajuste: <PriceChangeCard />, taxas: <FeeRulesCard />, teto: <PaymentLimitCard />,
   "avaliacao-ia": <AssistantEvalCard />, docs: <AdminDocs />,

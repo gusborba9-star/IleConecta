@@ -101,7 +101,7 @@ for (const vp of [{ name: "celular 375", width: 375, height: 740 }, { name: "des
       await page.getByLabel("Filtrar por tipo").selectOption("moderacao");
       await expect(rows).toHaveCount(1);
       await expect(rows.first()).toContainText("Moderação");
-      await page.getByRole("button", { name: /Resolver em Moderação › Conteúdos denunciados/ }).click();
+      await page.getByRole("button", { name: /Resolver em Moderação › Anúncios sinalizados/ }).click();
       await expect(page).toHaveURL(/[?&]s=moderacao&c=moderacao/);
     });
 

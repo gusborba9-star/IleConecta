@@ -100,6 +100,13 @@ export async function acceptStaffInvite(token: string): Promise<{ houseName?: st
   return error ? { error: friendly(error.message) } : { houseName: String(data) };
 }
 
+/** Recusa o convite: ele deixa de valer e a casa é avisada. Antes da 0245 o convite só fica sem uso e vence sozinho. */
+export async function declineStaffInvite(token: string): Promise<string | null> {
+  if (!supabase) return "Indisponível.";
+  const { error } = await supabase.rpc("decline_staff_invite", { p_token: token });
+  return !error || error.code === "PGRST202" ? null : friendly(error.message);
+}
+
 export async function fetchStaffConversations(): Promise<StaffConversation[]> {
   if (!supabase) return [];
   const { data } = await supabase.rpc("staff_conversations");

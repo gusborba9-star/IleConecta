@@ -192,12 +192,21 @@ export async function fetchMyUpcomingReservations(userId: string): Promise<MyUpc
   return out;
 }
 
-export interface MyRitual { id: string; status: string; title: string; houseName: string; houseOwnerId: string | null; startsAt: string | null; started: boolean; finished: boolean; paidCents: number | null; createdAt: string }
+/** Conta da casa que oferece o ritual; null se ele não está mais visível para quem pergunta. */
+export async function fetchRitualOwner(id: string): Promise<string | null> {
+  if (!supabase || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data } = await supabase.from("events").select("houses(owner_id)").eq("id", id).maybeSingle();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const h = (data as any)?.houses, o = (Array.isArray(h) ? h[0] : h)?.owner_id;
+  return o ? String(o) : null;
+}
+
+export interface MyRitual { id: string; paymentId: string | null; status: string; title: string; houseName: string; houseOwnerId: string | null; startsAt: string | null; started: boolean; finished: boolean; paidCents: number | null; createdAt: string }
 
 /** Tudo o que a pessoa reservou (a pagar, confirmado, cancelado, devolvido), do mais novo ao mais antigo. Ritual cancelado pela casa não é mais legível: vem sem nome. */
 export async function fetchMyRituals(userId: string): Promise<MyRitual[]> {
   if (!supabase) return [];
-  const { data } = await supabase.from("reservations").select("id, status, created_at, events(title, starts_at, started_at, finished_at, houses(name, owner_id)), payments(gross_cents, status)")
+  const { data } = await supabase.from("reservations").select("id, status, created_at, events(title, starts_at, started_at, finished_at, houses(name, owner_id)), payments(id, gross_cents, status)")
     .eq("user_id", userId).order("created_at", { ascending: false }).limit(100);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const one = (v: any) => (Array.isArray(v) ? v[0] : v) ?? null;
@@ -205,7 +214,7 @@ export async function fetchMyRituals(userId: string): Promise<MyRitual[]> {
   return (data ?? []).map((r: any) => {
     const e = one(r.events), h = one(e?.houses);
     const paid = (r.payments ?? []).find((p: { status: string }) => p.status === "confirmado" || p.status === "estornado");
-    return { id: String(r.id), status: String(r.status), title: e?.title ? String(e.title) : "Ritual cancelado pela casa", houseName: h?.name ? String(h.name) : "Casa", houseOwnerId: h?.owner_id ? String(h.owner_id) : null,
+    return { id: String(r.id), paymentId: paid ? String(paid.id) : null, status: String(r.status), title: e?.title ? String(e.title) : "Ritual cancelado pela casa", houseName: h?.name ? String(h.name) : "Casa", houseOwnerId: h?.owner_id ? String(h.owner_id) : null,
       startsAt: e?.starts_at ?? null, started: Boolean(e?.started_at), finished: Boolean(e?.finished_at), paidCents: paid ? Number(paid.gross_cents) : null, createdAt: String(r.created_at) };
   });
 }

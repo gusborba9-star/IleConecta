@@ -25,6 +25,7 @@ export const ADMIN_SCREENS = [
   { id: "planos", module: "plataforma", title: "Planos: ferramentas e limites", desc: "O que cada plano libera, limites e textos.", keys: "matriz grátis essencial profissional premium plus limites", need: "dono" },
   { id: "plano-das-casas", module: "plataforma", title: "Plano de cada casa", desc: "Ver e trocar o plano de uma casa.", keys: "casa plano trocar", need: "dono" },
   { id: "vagas-destaque", module: "plataforma", title: "Vagas do destaque", desc: "Limite de casas em destaque por região.", keys: "destaques promo limite", need: "dono" },
+  { id: "verificacao", module: "plataforma", title: "Selo de casa verificada", desc: "Dar ou retirar o selo Verificada.", keys: "verificar verificada conferir casa selo", need: "dono" },
   { id: "video", module: "plataforma", title: "Reuniões por vídeo", desc: "Limites, minutos e estado do vídeo.", keys: "video reuniao sala minutos plus", need: "dono" },
   { id: "recuperacao", module: "plataforma", title: "Recuperação de acesso", desc: "Trocar o e-mail de quem perdeu o acesso.", keys: "email senha acesso conta perdi", need: "dono" },
   { id: "seguranca", module: "plataforma", title: "Segurança: \"Não fui eu\"", desc: "Avisos de alteração que a pessoa não reconhece.", keys: "nao fui eu invasao alerta", need: "dono" },
@@ -36,7 +37,8 @@ export const ADMIN_SCREENS = [
   // Moderação
   { id: "avaliacoes", module: "moderacao", title: "Avaliações contestadas", desc: "Avaliações denunciadas pela casa.", keys: "estrelas denuncia", need: "moderacao" },
   { id: "denuncias-chat", module: "moderacao", title: "Denúncias do chat", desc: "Conversas denunciadas e medidas aplicadas.", keys: "mensagens assedio conversa", need: "moderacao" },
-  { id: "moderacao", module: "moderacao", title: "Conteúdos denunciados", desc: "Publicações, serviços e rituais para análise.", keys: "infracoes publicacoes remover promessas", need: "moderacao" },
+  { id: "moderacao", module: "moderacao", title: "Anúncios sinalizados", desc: "Promessas garantidas, advertências e contestações.", keys: "infracoes publicacoes remover promessas", need: "moderacao" },
+  { id: "denuncias-conteudo", module: "moderacao", title: "Denúncias de conteúdo", desc: "Publicações, comentários, serviços, rituais e páginas denunciados.", keys: "retirar do ar remover publicacao comentario odio crianca", need: "moderacao" },
   { id: "momentos", module: "moderacao", title: "Denúncias de momentos", desc: "Momentos denunciados, inclusive de crianças e adolescentes.", keys: "stories fotos videos crianca", need: "moderacao" },
   { id: "musicas", module: "moderacao", title: "Biblioteca de músicas", desc: "Músicas dos Momentos, licença e registro.", keys: "audio licenca direitos autorais", need: "dono" },
   // Comunicação

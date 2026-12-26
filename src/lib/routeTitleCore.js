@@ -6,7 +6,7 @@ const EXATOS = {
   "/moderacao": "Moderação", "/painel/membros": "Membros", "/divulgacao": "Divulgação", "/reunioes": "Reuniões por vídeo", "/equipe": "Equipe", "/atendimento": "Atendimento", "/mensalidades": "Mensalidades",
   "/pessoas": "Pessoas", "/admin": "Administração", "/pagamento/retorno": "Pagamento", "/pagamento/conta": "Pagamento",
 };
-const PREFIXOS = [["/rituais/", "Ritual"], ["/reunioes/", "Reunião por vídeo"], ["/casa/", "Casa"], ["/mensagens/", "Mensagens"], ["/suporte/chamados/", "Chamado"], ["/equipe/convite/", "Convite da equipe"], ["/convite/", "Convite"], ["/sobre/", "Informações"]];
+const PREFIXOS = [["/rituais/", "Ritual"], ["/comprovante/", "Comprovante"], ["/reunioes/", "Reunião por vídeo"], ["/casa/", "Casa"], ["/mensagens/", "Mensagens"], ["/suporte/chamados/", "Chamado"], ["/equipe/convite/", "Convite da equipe"], ["/convite/", "Convite"], ["/sobre/", "Informações"]];
 
 /** Título da tela ou null quando a própria tela define o dele (página pública da casa). */
 export function routeTitle(pathname) {
