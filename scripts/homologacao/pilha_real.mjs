@@ -102,14 +102,14 @@ async function semear() {
 async function tempoReal() {
   const { createClient } = await import("@supabase/supabase-js"), { pessoas: P } = ler(), abertos = [];
   const ouvir = async (p) => {
-    const c = createClient(API, ANON, { auth: { persistSession: false, autoRefreshToken: false } }), ev = { pings: [], avisos: [], estado: "" }; abertos.push(c);
+    const c = createClient(API, ANON, { auth: { persistSession: false, autoRefreshToken: false } }), ev = { pings: [], avisos: [], bruto: [], estado: "" }; abertos.push(c);
     let id = "00000000-0000-0000-0000-000000000000";
     if (p) { const { data, error } = await c.auth.signInWithPassword({ email: p.email, password: p.senha }); if (error) throw error; id = data.user.id; await c.realtime.setAuth(data.session.access_token); }
     // terceiro e visitante tentam escutar TUDO, sem filtro: quem segura é a regra do banco, não o filtro do app
     const f = (coluna) => (p?.curioso || !p ? {} : { filter: `${coluna}=eq.${id}` });
     await new Promise((pronto) => { const fim = setTimeout(pronto, 20_000); c.channel(`t-${randomBytes(4).toString("hex")}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "live_pings", ...f("user_id") }, (x) => ev.pings.push(x.new))
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", ...f("user_id") }, (x) => ev.avisos.push(x.new))
+      .on("postgres_changes", { event: "*", schema: "public", table: "live_pings", ...f("user_id") }, (x) => { ev.pings.push(x.new); ev.bruto.push(x); })
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", ...f("user_id") }, (x) => { ev.avisos.push(x.new); ev.bruto.push(x); })
       .on("system", {}, (m) => { if (m.extension === "postgres_changes" && m.status === "ok") { ev.estado = "ok"; clearTimeout(fim); pronto(); } else if (m.status === "error") ev.estado = m.message; })
       .subscribe(); });
     return { c, id, ev };
@@ -125,7 +125,7 @@ async function tempoReal() {
   psql(`insert into public.notifications(user_id, text) values ('${cliente.id}', 'Aviso de teste');`); await new Promise((r) => setTimeout(r, 3000));
   ok("o sino do cliente recebe o aviso dele na hora", cliente.ev.avisos.some((x) => x.text === "Aviso de teste"));
   ok("outra casa escutando sem filtro não recebe nada dos outros", outra.ev.pings.every((x) => x.user_id === outra.id) && outra.ev.avisos.every((x) => x.user_id === outra.id), JSON.stringify([outra.ev.pings.length, outra.ev.avisos.length]));
-  ok("visitante sem conta não recebe nada", visitante.ev.pings.length === 0 && visitante.ev.avisos.length === 0, visitante.ev.estado);
+  ok("visitante sem conta não recebe nada", visitante.ev.pings.length === 0 && visitante.ev.avisos.length === 0, JSON.stringify(visitante.ev.bruto).slice(0, 380));
   ok("o aviso não carrega o texto da mensagem", !JSON.stringify(dona.ev.pings).includes("Mensagem em tempo real"));
   for (const c of abertos) await c.removeAllChannels();
 }
