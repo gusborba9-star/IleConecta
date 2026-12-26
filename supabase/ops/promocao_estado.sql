@@ -16,8 +16,9 @@ m(ordem, num, etapa, aplicada) as (values
   (10, '0245', 'P6', to_regclass('public.content_reports') is not null),
   (11, '0246', 'P6', exists (select 1 from f where nome = 'my_house_statement')),
   (12, '0247', 'P6', to_regclass('public.house_tasks') is not null),
-  (13, '0241', 'P8', to_regclass('public.cron_edge_runs') is not null),
-  (14, '0242', 'P8', to_regclass('public.payment_disputes') is not null)),
+  (13, '0248', 'P6', coalesce((select position('conteudo_da_casa' in pg_get_functiondef(p.oid)) > 0 from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = 'export_my_data'), false)),
+  (14, '0241', 'P8', to_regclass('public.cron_edge_runs') is not null),
+  (15, '0242', 'P8', to_regclass('public.payment_disputes') is not null)),
 k as (select count(*) filter (where aplicada) q, coalesce(max(ordem) filter (where aplicada), 0) u from m),
 e as (select coalesce(string_agg(etapa, ', ' order by o) filter (where todas), 'nenhuma (0230)') feitas, coalesce(string_agg(etapa, ', ' order by o) filter (where alguma and not todas), '') meio
       from (select etapa, min(ordem) o, bool_and(aplicada) todas, bool_or(aplicada) alguma from m group by etapa) x),

@@ -10,6 +10,6 @@ union all select 'segredo cron_secret presente', exists (select 1 from vault.dec
 union all select '0241 ainda NÃO aplicada (cron_call_edge sem edge_base_url) — se já aplicada, a janela começa no passo seguinte', position('edge_base_url' in pg_get_functiondef('public.cron_call_edge(text)'::regprocedure)) = 0, null
 union all select '0242 ainda NÃO aplicada', to_regclass('public.payment_disputes') is null, null
 union all select 'eventos Stripe sem processar = 0 (linha de base)', (select count(*) from public.stripe_events where processed_at is null) = 0, (select count(*)::text from public.stripe_events where processed_at is null)
-union all select 'rotinas ativas do pg_cron (linha de base: 38 antes da 0234)', true, (select count(*)::text from cron.job where active)
+union all select 'rotinas ativas do pg_cron (esperado antes do P8: 40, isto é, 38 mais 2 da 0247)', true, (select count(*)::text from cron.job where active)
 union all select 'livros-razão: contagem (linha de base: 57 e 49)', true, (select count(*)::text from public.ledger_entries) || ' / ' || (select count(*)::text from public.platform_ledger_entries)
 order by 1;

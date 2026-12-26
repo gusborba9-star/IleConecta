@@ -27,6 +27,7 @@ Hash = 16 primeiros hex do sha256 do arquivo na `main` (conferir antes de aplica
 | P6 | `0245_denuncia_e_retirada_de_conteudo.sql` | `b80002c897326323` | `rollback/0245_rollback.sql` (arquiva) | nenhuma |
 | P6 | `0246_extrato_da_casa.sql` | `71b93ce330a2904a` | `rollback/0246_rollback.sql` | nenhuma |
 | P6 | `0247_lacunas_do_blueprint.sql` | `36c6ed3f56170bbc` | `rollback/0247_rollback.sql` (arquiva) | nenhuma |
+| P6 | `0248_meus_dados_completos.sql` | `0b0a1356b68e8bb9` | `rollback/0248_rollback.sql` | 0245, 0247 |
 | P8 | `0241_rotinas_resultado_por_execucao.sql` | `bbe936baa60a82be` | `rollback/0241_rollback.sql` (recusa com a 0242 ativa) | 0234 + segredo `edge_base_url` |
 | P8 | `0242_connect_fechamento_financeiro.sql` | `dc2163d8f7c85722` | `rollback/0242_rollback.sql` (não desfaz lançamentos) | 0234, 0238, 0241 |
 | P11 | `0236_indices_de_chaves_estrangeiras.sql` / `0237_politicas_de_leitura_unicas.sql` | `dd45822a6537ec1d` / `56c6e83489e8bdb9` | `rollback/0236…`, `0237…` | ~30 dias de tráfego |
