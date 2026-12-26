@@ -51,7 +51,7 @@ export default function NearYou({ highlightOwners = [], allow }: { highlightOwne
                     {r.city && <span className="inline-flex min-w-0 items-center gap-1"><MapPin className="h-3 w-3 shrink-0" aria-hidden /><span className="truncate">{r.city}</span></span>}
                   </span>
                   <span className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${r.soldOut ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"}`}>
-                    {r.soldOut ? "Esgotado" : r.left <= 5 ? `Últimas ${r.left} vagas` : `${r.left} vagas`}
+                    {r.soldOut ? "Esgotado" : r.left <= 5 ? (r.left === 1 ? "Última vaga" : `Últimas ${r.left} vagas`) : `${r.left} vagas`}
                   </span>
                 </span>
               </Link>

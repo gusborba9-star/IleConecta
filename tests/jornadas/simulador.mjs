@@ -45,7 +45,7 @@ export function criarSimulador({ funcoes }) {
       if (s.mode === "setup" && s.status === "complete") o.setup_intent = { status: "succeeded", payment_method: { id: `pm_${s.id}`, card: { brand: "visa", last4: "4242", exp_month: 12, exp_year: 2030, fingerprint: "FpJornada0001" } } };
       return [200, o];
     }
-    if ((m = k.match(/^GET \/v1\/payment_intents\/(.+)$/))) { const s = porPi(m[1]); return s ? [200, { id: m[1], livemode: false, status: "succeeded", amount: s.amount_total, currency: "brl", latest_charge: cobranca(s) }] : [404, { error: { message: "No such payment_intent" } }]; }
+    if (k !== "GET /v1/payment_intents/search" && (m = k.match(/^GET \/v1\/payment_intents\/(.+)$/))) { const s = porPi(m[1]); return s ? [200, { id: m[1], livemode: false, status: "succeeded", amount: s.amount_total, currency: "brl", latest_charge: cobranca(s) }] : [404, { error: { message: "No such payment_intent" } }]; }
     if ((m = k.match(/^GET \/v1\/charges\/ch_(.+)$/))) { const s = porPi(m[1]); return s ? [200, cobranca(s)] : [404, { error: { message: "No such charge" } }]; }
     if (k === "GET /v1/refunds") { const pi = query.get("payment_intent") ?? query.get("charge")?.replace("ch_", ""); return [200, lista(st.estornos.filter((r) => (pi ? r.payment_intent === pi : (porPi(r.payment_intent)?.account ?? null) === conta)))]; }
     if ((m = k.match(/^GET \/v1\/refunds\/(.+)$/))) { const r = st.estornos.find((x) => x.id === m[1]); return r ? [200, r] : [404, { error: { message: "No such refund" } }]; }
@@ -59,6 +59,12 @@ export function criarSimulador({ funcoes }) {
     }
     if ((m = k.match(/^GET \/v1\/balance_transactions\/(.+)$/))) return [200, { id: m[1], fee: 0, fee_details: [] }];
     if ((m = k.match(/^GET \/v1\/application_fees\/fee_([^/]+)(\/refunds)?$/))) { const s = porPi(m[1]); return m[2] ? [200, lista(st.comissoes.filter((f) => f.pi === m[1]))] : [200, { id: `fee_${m[1]}`, livemode: false, amount: s?.fee ?? 0 }]; }
+    if (k === "POST /v1/payment_intents") { // cartão salvo, sem a pessoa presente. st.recusarCartao = recusa do banco emissor
+      const pi = id("pi"); if (st.recusarCartao) return [402, { error: { type: "card_error", code: "card_declined", decline_code: "insufficient_funds", payment_intent: { id: pi } } }];
+      const cs = id("cs_auto"), md = meta("metadata"); st.sessoes.set(cs, { id: cs, mode: "payment", status: "complete", payment_status: "paid", payment_intent: pi, amount_total: Number(p.amount), account: conta, fee: null, meta: md, meta_pi: md, auto: true });
+      return [200, { id: pi, object: "payment_intent", livemode: false, status: "succeeded", amount: Number(p.amount), currency: "brl", metadata: md, latest_charge: `ch_${pi}` }];
+    }
+    if (k === "GET /v1/payment_intents/search") return [200, lista([])];
     if (k === "GET /v1/disputes") return [200, lista([])];
     if (k === "POST /v1/customers") return [200, { id: id("cus") }];
     if (/^POST \/v1\/payment_methods\/.+\/detach$/.test(k)) return [200, {}];

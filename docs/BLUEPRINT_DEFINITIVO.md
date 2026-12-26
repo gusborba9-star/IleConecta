@@ -107,6 +107,8 @@ Inclui página inicial, descoberta, busca e filtros, perfis públicos, catálogo
 
 Visitantes podem conhecer casas e conteúdos públicos sem cadastro indiscriminado. Autenticação é exigida quando a ação depender de identidade, comunicação privada, contratação, pagamento ou dados pessoais.
 
+**Implementação (26/12/2026):** `/explorar` (busca, intenção e estado) e `/c/:casa` (serviços, rituais e datas públicas) abrem sem conta. Comunidade, conversa, reserva e pagamento pedem login.
+
 ## 3.2 Ambiente do cliente
 
 Inclui perfil e dados pessoais, preferências e consentimentos, casas seguidas, feed, conversas, pedidos, contratações, participações em rituais, reservas, pagamentos, comprovantes, solicitações de cancelamento/reembolso, notificações, avaliações, histórico, suporte e privacidade.

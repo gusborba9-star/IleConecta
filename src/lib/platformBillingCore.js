@@ -34,6 +34,12 @@ export function statusLabel(s) {
   return Object.hasOwn(STATUS_LABELS, s) ? STATUS_LABELS[s] : String(s);
 }
 
+/** Fatura paga cujo dinheiro já voltou não pode continuar dizendo só "Paga". */
+export function invoiceLabel({ status, amountCents, refundedCents }) {
+  if (status !== "paga" || !(refundedCents > 0)) return statusLabel(status);
+  return refundedCents >= amountCents ? "Devolvida" : `Devolvida em parte (${(refundedCents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })})`;
+}
+
 export function statusTone(s) {
   if (s === "paga") return "forest";
   if (s === "vencida") return "danger";

@@ -1,7 +1,7 @@
 // Cobrança automática do cartão salvo: rotina diária, tentativas, resultados e ações da casa (provedor e banco simulados).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { autoCharge, cardRemove, cardSetAuto, cardSetup, cardSync, sweep } from "../supabase/functions/platform-billing/core.js";
+import { autoCharge, cardRemove, cardSetAuto, cardSetup, cardSync, processWebhook, sweep } from "../supabase/functions/platform-billing/core.js";
 import { createFakeProvider } from "../supabase/functions/platform-billing/fakeProvider.js";
 import { createRegistry } from "../supabase/functions/platform-billing/provider.js";
 import { buildAutoChargeParams, buildCardSetupParams, classifyEvent, interpretAutoCharge } from "../supabase/functions/platform-billing/logic.js";
@@ -135,6 +135,26 @@ test("cadastro do cartão: abre a página, e só depois de concluída no provedo
   assert.equal(t.calls.save.length, 0);
   t.fake.completeSetup(ref);
   await cardSync({ registry: t.registry, store: t.store, userId: "u1", sessionRef: ref, log: silent });
+  assert.deepEqual(t.calls.save[0], [HOUSE, ref, `fake_cus_${HOUSE.slice(0, 8)}`, "pm_fake"]);
+});
+
+test("a pessoa fecha a página do provedor sem voltar: o aviso assinado guarda o cartão; falha do banco pede reenvio; cadastro desconhecido é rejeitado", async () => {
+  assert.equal(classifyEvent("checkout.session.completed", { mode: "setup" }), "card_setup");
+  assert.equal(classifyEvent("checkout.session.completed", { mode: "payment" }), "paid_candidate");
+  assert.equal(classifyEvent("checkout.session.expired", { mode: "setup" }), "failed");
+  const t = setup(); t.store.eventSeen = async () => false;
+  await cardSetup({ registry: t.registry, store: t.store, userId: "u1", email: "a@b.c", appUrl: "https://app" });
+  const ref = [...t.fake.setups.keys()][0];
+  const hook = (id, assinatura = "ok") => processWebhook({ registry: t.registry, store: t.store, providerId: "fake", rawBody: JSON.stringify({ id, type: "setup", ref }), headers: { "x-fake-signature": assinatura }, log: silent });
+  assert.equal((await hook("e0", "ruim")).status, 400);
+  assert.equal((await hook("e1")).body.rejected, true, "ainda não concluído no provedor: nada é guardado");
+  t.fake.completeSetup(ref);
+  const salvar = t.store.cardSave; t.store.cardSave = async () => { throw new Error("banco fora"); };
+  assert.equal((await hook("e2")).status, 500);
+  t.store.cardSave = async () => { throw new Error("Cadastro de cartão desconhecido."); };
+  assert.equal((await hook("e3")).body.rejected, true);
+  t.store.cardSave = salvar; assert.equal(t.calls.save.length, 0);
+  assert.equal((await hook("e4")).body.outcome, "card_saved");
   assert.deepEqual(t.calls.save[0], [HOUSE, ref, `fake_cus_${HOUSE.slice(0, 8)}`, "pm_fake"]);
 });
 

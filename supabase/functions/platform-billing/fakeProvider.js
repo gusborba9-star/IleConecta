@@ -89,7 +89,7 @@ export function createFakeProvider({ id = "fake", now = () => Date.now(), mode =
     },
 
     parseEvent(event) {
-      const kind = event?.type === "paid" ? "paid_candidate" : event?.type === "failed" ? "failed" : "ignore";
+      const kind = event?.type === "paid" ? "paid_candidate" : event?.type === "failed" ? "failed" : event?.type === "setup" ? "card_setup" : "ignore";
       return { id: String(event?.id ?? ""), type: String(event?.type ?? ""), kind, ref: event?.ref ?? null, livemode: event && "livemode" in event ? event.livemode : false };
     },
 

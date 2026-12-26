@@ -19,7 +19,7 @@ export default async function handler(req, res) {
       rows = [];
     }
   }
-  const urls = [`<url><loc>${esc(origin)}/</loc></url>`, ...rows.filter((h) => /^[a-z0-9-]{3,60}$/.test(h.slug)).map((h) => `<url><loc>${esc(origin)}/c/${h.slug}</loc><lastmod>${new Date(h.updated_at).toISOString().slice(0, 10)}</lastmod></url>`)];
+  const urls = [`<url><loc>${esc(origin)}/</loc></url>`, `<url><loc>${esc(origin)}/explorar</loc></url>`, ...rows.filter((h) => /^[a-z0-9-]{3,60}$/.test(h.slug)).map((h) => `<url><loc>${esc(origin)}/c/${h.slug}</loc><lastmod>${new Date(h.updated_at).toISOString().slice(0, 10)}</lastmod></url>`)];
   res.setHeader("Content-Type", "application/xml; charset=utf-8");
   res.setHeader("Cache-Control", "public, s-maxage=3600, stale-while-revalidate=86400");
   res.statusCode = 200;

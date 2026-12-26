@@ -164,6 +164,19 @@ export async function processWebhook({ registry, store, providerId, rawBody, hea
       return { status: 500, body: { error: "Falha ao processar." } }; // o provedor reenvia; tratar de novo é seguro (idempotente)
     }
   }
+  // Cartão cadastrado: vale mesmo que a pessoa feche a página do provedor sem voltar ao app.
+  if (ev.kind === "card_setup") {
+    try {
+      const r = await saveCardFromProvider({ adapter, store, ref: ev.ref, log });
+      await store.logEvent({ provider: adapter.id, event_id: `${ev.id}:ok`, kind: ev.type, outcome: "processado", reason: r.already ? "cartao_ja_salvo" : "cartao_salvo" });
+      return { status: 200, body: { received: true, outcome: "card_saved" } };
+    } catch (e) {
+      log.error("card_event_failed", ev.id, msg(e));
+      if (!(e instanceof ChargeStateError)) return { status: 500, body: { error: "Falha ao processar." } };
+      await store.logEvent({ provider: adapter.id, event_id: `${ev.id}:rej`, kind: ev.type, outcome: "rejeitado", reason: msg(e) }).catch(() => {});
+      return { status: 200, body: { received: true, rejected: true } };
+    }
+  }
   try {
     const r = await settleRef({ store, adapter, ref: ev.ref, hint: ev.kind === "failed" ? "failed" : null, log });
     await store.logEvent({ provider: adapter.id, event_id: `${ev.id}:ok`, kind: ev.type, charge_id: r.charge, outcome: "processado", reason: r.outcome });
@@ -386,18 +399,28 @@ export async function cardSetup({ registry, store, userId, email, appUrl, nowMs 
 /** Passo 2: a casa voltou da página do provedor; confere lá (não confia no endereço de retorno) e guarda o cartão. */
 export async function cardSync({ registry, store, userId, sessionRef, log = console }) {
   const { houseId, adapter } = await cardContext({ registry, store, userId });
-  const s = await adapter.getCardSetup({ ref: sessionRef });
+  await saveCardFromProvider({ adapter, store, ref: sessionRef, onlyHouse: houseId, log });
+  return { ok: true };
+}
+
+/**
+ * Lê o cadastro no provedor e guarda o cartão. Serve à volta da página e ao aviso assinado: o que chegar primeiro grava, o segundo não faz nada.
+ * A casa vem do provedor e o banco só aceita se a própria plataforma abriu aquele cadastro para ela.
+ */
+async function saveCardFromProvider({ adapter, store, ref, onlyHouse = null, log }) {
+  const s = await adapter.getCardSetup({ ref });
   if (!s.complete || !s.method || !s.customer) throw new ChargeStateError("O cadastro do cartão não foi concluído.", "card_state");
-  if (s.houseId !== houseId) throw new ChargeStateError("Este cadastro não é da sua casa.", "forbidden");
+  if (!s.houseId || (onlyHouse && s.houseId !== onlyHouse)) throw new ChargeStateError("Este cadastro não é da sua casa.", "forbidden");
+  const houseId = s.houseId;
   let saved;
   try {
-    saved = await store.cardSave(houseId, adapter.id, sessionRef, s.customer, s.method);
+    saved = await store.cardSave(houseId, adapter.id, ref, s.customer, s.method);
   } catch (e) {
     throw cardError(e);
   }
   await rememberPayerKey({ store, houseId, fingerprint: s.method.fingerprint, log });
   if (saved?.previous_method && saved.previous_method !== s.method.id) await adapter.detachCard({ method: saved.previous_method }).catch((e) => log.error("detach_failed", msg(e)));
-  return { ok: true };
+  return { already: saved?.already === true };
 }
 
 export async function cardSetAuto({ registry, store, userId, enabled }) {

@@ -13,6 +13,7 @@ import TelaComErro from "@/components/layout/TelaComErro";
 // Cada tela é baixada só quando a pessoa chega nela: o primeiro carregamento no celular fica bem menor.
 // Entrada (login), feed e página inicial da casa ficam no pacote principal.
 const Register = lazy(() => import("@/pages/Register"));
+const Explore = lazy(() => import("@/pages/Explore"));
 const HousePage = lazy(() => import("@/pages/HousePage"));
 const Profile = lazy(() => import("@/pages/Profile"));
 const Rituals = lazy(() => import("@/pages/Rituals"));
@@ -105,6 +106,7 @@ export default function App() {
       <Route path="/seguranca/confirmar" element={<SecurityConfirm />} />
       <Route element={<PublicLayout />}>
         <Route path="/sobre/:slug" element={<Info />} />
+        <Route path="/explorar" element={<Explore />} />
         <Route path="/c/:slug" element={<PublicHousePage />} />
       </Route>
       <Route

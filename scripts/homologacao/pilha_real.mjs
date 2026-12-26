@@ -98,6 +98,38 @@ async function semear() {
   gravar({ pessoas, A, B, arquivos, fator, chaveDoc });
 }
 
+/** Tempo real de verdade (servidor Realtime do Supabase), com as mesmas escutas do app: quem deve recebe na hora; terceiro e visitante, nunca. */
+async function tempoReal() {
+  const { createClient } = await import("@supabase/supabase-js"), { pessoas: P } = ler(), abertos = [];
+  const ouvir = async (p) => {
+    const c = createClient(API, ANON, { auth: { persistSession: false, autoRefreshToken: false } }), ev = { pings: [], avisos: [], estado: "" }; abertos.push(c);
+    let id = "00000000-0000-0000-0000-000000000000";
+    if (p) { const { data, error } = await c.auth.signInWithPassword({ email: p.email, password: p.senha }); if (error) throw error; id = data.user.id; await c.realtime.setAuth(data.session.access_token); }
+    // terceiro e visitante tentam escutar TUDO, sem filtro: quem segura é a regra do banco, não o filtro do app
+    const f = (coluna) => (p?.curioso || !p ? {} : { filter: `${coluna}=eq.${id}` });
+    await new Promise((pronto) => { const fim = setTimeout(pronto, 20_000); c.channel(`t-${randomBytes(4).toString("hex")}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "live_pings", ...f("user_id") }, (x) => ev.pings.push(x.new))
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", ...f("user_id") }, (x) => ev.avisos.push(x.new))
+      .on("system", {}, (m) => { if (m.extension === "postgres_changes" && m.status === "ok") { ev.estado = "ok"; clearTimeout(fim); pronto(); } else if (m.status === "error") ev.estado = m.message; })
+      .subscribe(); });
+    return { c, id, ev };
+  };
+  const dona = await ouvir(P.donaA), cliente = await ouvir(P.cliente), outra = await ouvir({ ...P.donaB, curioso: true }), visitante = await ouvir(null);
+  ok("app da casa e do cliente conectam no tempo real", dona.ev.estado === "ok" && cliente.ev.estado === "ok", `${dona.ev.estado} / ${cliente.ev.estado}`);
+  const abre = await cliente.c.rpc("open_conversation", { p_other: dona.id }); ok("cliente abre a conversa", !abre.error, abre.error?.message);
+  await new Promise((r) => setTimeout(r, 1500)); const antes = dona.ev.pings.length, t0 = Date.now();
+  const m = await cliente.c.from("messages").insert({ conversation_id: abre.data, sender_id: cliente.id, text: "Mensagem em tempo real", from_assistant: false }); ok("cliente envia a mensagem", !m.error, m.error?.message);
+  while (dona.ev.pings.length === antes && Date.now() - t0 < 15_000) await new Promise((r) => setTimeout(r, 20));
+  ok("a casa é avisada na hora, sem recarregar", dona.ev.pings.slice(antes).some((x) => x.topic === "messages"), `${Date.now() - t0} ms`);
+  const lida = await dona.c.from("messages").select("text").eq("conversation_id", abre.data); ok("e lê a mensagem pelas regras de sempre", lida.data?.some((x) => x.text === "Mensagem em tempo real"), lida.error?.message);
+  psql(`insert into public.notifications(user_id, text) values ('${cliente.id}', 'Aviso de teste');`); await new Promise((r) => setTimeout(r, 3000));
+  ok("o sino do cliente recebe o aviso dele na hora", cliente.ev.avisos.some((x) => x.text === "Aviso de teste"));
+  ok("outra casa escutando sem filtro não recebe nada dos outros", outra.ev.pings.every((x) => x.user_id === outra.id) && outra.ev.avisos.every((x) => x.user_id === outra.id), JSON.stringify([outra.ev.pings.length, outra.ev.avisos.length]));
+  ok("visitante sem conta não recebe nada", visitante.ev.pings.length === 0 && visitante.ev.avisos.length === 0, visitante.ev.estado);
+  ok("o aviso não carrega o texto da mensagem", !JSON.stringify(dona.ev.pings).includes("Mensagem em tempo real"));
+  for (const c of abertos) await c.removeAllChannels();
+}
+
 /** Retrato do que precisa voltar igual. */
 function retrato() {
   const fp = readFileSync(join(raiz, "supabase/verify/fingerprint.sql"), "utf8").trim().replace(/;\s*$/, "");
@@ -296,5 +328,5 @@ async function restaurar() {
 }
 
 const [, , fase, arg] = process.argv;
-try { await ({ montar, semear, papel, janela, suspender, conferir: () => conferir(arg), restaurar }[fase])(); } catch (e) { ok(`fase ${fase} sem erro inesperado`, false, e.stack); }
+try { await ({ montar, semear, "tempo-real": tempoReal, papel, janela, suspender, conferir: () => conferir(arg), restaurar }[fase])(); } catch (e) { ok(`fase ${fase} sem erro inesperado`, false, e.stack); }
 console.log(`\n${total - bad}/${total} verificações passaram (${fase}${arg ? " " + arg : ""}, pilha REAL local do Supabase)`); process.exit(bad ? 1 : 0);

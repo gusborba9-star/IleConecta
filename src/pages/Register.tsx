@@ -1,7 +1,7 @@
 import StateSelect from "@/components/profile/StateSelect";
 import PasswordInput from "@/components/base/PasswordInput";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Button, Card, Input, Label } from "@/components/base";
 import { forgetReferral, lookupReferral, rememberReferral } from "@/lib/referral";
 import { useApp } from "@/contexts/AppContext";
@@ -9,6 +9,7 @@ import { Gift, User, Store } from "lucide-react";
 import { LogoMark } from "@/components/brand/Logo";
 import { toast } from "sonner";
 import { remoteResendConfirmation } from "@/lib/remoteAuth";
+import { returnTo } from "@/lib/returnTo";
 import Footer from "@/components/layout/Footer";
 import { cn } from "@/lib/utils";
 import type { AccountType } from "@/types";
@@ -23,6 +24,7 @@ export default function Register() {
   const [search] = useSearchParams();
   const [type, setType] = useState<AccountType>(search.get("tipo") === "casa" ? "commercial" : "personal");
   // Convite de outra casa: o código vem no link (?ref=) e só conta para contas de casa.
+  const back = returnTo(useLocation().state); // quem veio da página de uma casa volta para ela com a conta criada
   const [refCode] = useState(() => (isRemoteAuth ? rememberReferral(search.get("ref")) : ""));
   const [inviter, setInviter] = useState<string | null>(null);
   useEffect(() => {
@@ -75,7 +77,7 @@ export default function Register() {
       if (type === "commercial") forgetReferral();
       if (result.needsEmailConfirmation) return setPendingEmail(email);
       toast.success(isRemoteAuth ? "Conta criada. Boas-vindas!" : "Conta de demonstração criada neste navegador.");
-      nav("/");
+      nav(back);
     } finally {
       setLoading(false);
     }
@@ -89,7 +91,7 @@ export default function Register() {
           <p className="text-sm text-muted-foreground">
             Enviamos um link para <strong>{pendingEmail}</strong>. Abra o e-mail, confirme e volte para entrar.
           </p>
-          <Link to="/login" className="text-primary font-semibold hover:underline text-sm">Ir para o login</Link>
+          <Link to="/login" state={{ from: back }} className="text-primary font-semibold hover:underline text-sm">Ir para o login</Link>
           {isRemoteAuth && (
             <div>
               <button type="button" onClick={resend} disabled={cooldown > 0} className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 disabled:no-underline disabled:opacity-60">
@@ -179,7 +181,7 @@ export default function Register() {
             </p>
           )}
           <div className="md:col-span-2 flex justify-between items-center pt-2">
-            <Link to="/login" className="text-sm text-muted-foreground hover:underline">Já tenho conta</Link>
+            <Link to="/login" state={{ from: back }} className="text-sm text-muted-foreground hover:underline">Já tenho conta</Link>
             <Button type="submit" size="lg" disabled={loading}>{loading ? "Criando…" : "Criar conta"}</Button>
           </div>
         </form>

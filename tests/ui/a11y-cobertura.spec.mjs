@@ -18,7 +18,7 @@ const logado = { rest: { profiles: pessoa, legal_consents: consent("termos_clien
 
 const INFO = ["normas-de-uso", "conduta", "eventos-e-taxas", "termos-do-cliente", "termos-da-casa", "privacidade-lgpd", "novidades-seguranca", "quem-somos", "visao"].map((s) => `/sobre/${s}`);
 const GRUPOS = [
-  { nome: "institucionais (sem login)", login: null, telas: [...INFO, "/redefinir-senha", "/nao-existe-mesmo"] },
+  { nome: "institucionais (sem login)", login: null, telas: [...INFO, "/explorar", "/redefinir-senha", "/nao-existe-mesmo"] },
   { nome: "conta pessoa: restantes", login: logado, telas: ["/creditos-de-audio", "/suporte/chamados", "/pessoas", `/rituais/${U(70)}`, "/convite/abc123", "/pagamento/retorno", "/pagamento/conta", "/nao-existe-mesmo"] },
 ];
 // Painel da administração (CRM): início, a lista de cada módulo e TODAS as telas, em blocos de 10 para cada teste caber no tempo.
@@ -51,6 +51,7 @@ for (const vp of [{ n: "celular 375", width: 375, height: 740 }, { n: "computado
 // ---- reflow, texto maior e espaçamento de texto ----
 const TELAS_RESPONSIVAS = [
   { nome: "entrar", login: null, tela: "/login" },
+  { nome: "conhecer as casas (visitante)", login: null, tela: "/explorar" },
   { nome: "cadastro", login: null, tela: "/register" },
   { nome: "início", login: logado, tela: "/" },
   { nome: "comunidade", login: logado, tela: "/comunidade" },

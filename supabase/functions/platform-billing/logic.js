@@ -99,6 +99,7 @@ export async function verifyStripeSignature(rawBody, header, secret, nowMs = Dat
 
 /** Avisos de cobrança automática (payment_intent) só valem quando o pagamento foi criado por nós (metadata.auto = "1"). */
 export function classifyEvent(type, object = null) {
+  if (type === "checkout.session.completed" && object?.mode === "setup") return "card_setup"; // cadastro de cartão: nada foi pago
   if (type === "checkout.session.completed" || type === "checkout.session.async_payment_succeeded") return "paid_candidate";
   if (type === "checkout.session.async_payment_failed" || type === "checkout.session.expired") return "failed";
   // Recusa de cobrança automática é tratada na hora pela rotina (a tentativa fica registrada); só o "pago" chega por aviso (ex.: Pix/cartão em análise).

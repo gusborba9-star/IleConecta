@@ -48,6 +48,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
         with: { node-version: 22 }
       - run: npm ci --prefix scripts/backup --ignore-scripts
+      - run: npm ci --ignore-scripts --no-audit --no-fund   # supabase-js do app, para o teste de tempo real
       - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb   # v1.7.3
         with: { version: 2.122.1 }
       - name: Ferramentas (cliente PostgreSQL 17, age, rclone)
@@ -74,6 +75,8 @@ jobs:
       - run: node scripts/homologacao/pilha_real.mjs semear
       - name: Fumaça da API real
         run: SUPABASE_URL="$PILHA_API_URL" SUPABASE_ANON_KEY="$PILHA_ANON_KEY" node scripts/homologacao/smoke_api_real.mjs
+      - name: Tempo real - a mensagem chega na hora a quem deve, e a mais ninguém
+        run: node scripts/homologacao/pilha_real.mjs tempo-real
       - run: node scripts/homologacao/pilha_real.mjs conferir antes
       - name: Papel só de leitura do backup - o que ele consegue e o que não consegue
         run: node scripts/homologacao/pilha_real.mjs papel

@@ -109,6 +109,7 @@ const servidor = createServer(async (req, res) => {
       const b = corpo.length ? JSON.parse(corpo) : {}, a = url.pathname.slice(5);
       if (a === "sql") return json(200, (await c.query(b.sql, b.p ?? [])).rows ?? []);
       if (a === "concluir") return json(200, await sim.concluir(b.cs, b) ?? {});
+      if (a === "cartao") { sim.st.recusarCartao = b.recusar === true; return json(200, {}); }
       if (a === "conta") { sim.st.contas.set(b.conta, "ativa"); return json(200, {}); }
       if (a === "ia") { if (b.fila) sim.st.ia.fila.push(...b.fila); if (b.padrao) sim.st.ia.padrao = b.padrao; return json(200, sim.st.ia); }
       if (a === "estado") return json(200, { emails: sim.st.emails, estornos: sim.st.estornos, comissoes: sim.st.comissoes, sessoes: [...sim.st.sessoes.values()], recusas });

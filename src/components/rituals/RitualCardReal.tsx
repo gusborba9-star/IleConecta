@@ -122,7 +122,7 @@ export default function RitualCardReal({ ritual: r, isOwn, mine, onReserve, wait
         <div className="flex items-center justify-between text-sm mb-1">
           <span className="flex items-center gap-1 font-medium"><Users className="h-4 w-4" /> {r.taken} de {r.seatsTotal} vagas</span>
           <span className={state === "esgotado" ? "font-semibold text-[hsl(var(--danger))]" : state === "ultimas" ? "font-semibold text-primary" : "text-muted-foreground"}>
-            {state === "esgotado" ? "Esgotado" : state === "ultimas" ? `Últimas ${left} vagas` : `${left} disponíveis`}
+            {state === "esgotado" ? "Esgotado" : state === "ultimas" ? (left === 1 ? "Última vaga" : `Últimas ${left} vagas`) : `${left} disponíveis`}
           </span>
         </div>
         <Progress value={pct} tone={state === "abertas" ? "forest" : "primary"} />

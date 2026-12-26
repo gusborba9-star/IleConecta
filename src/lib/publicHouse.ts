@@ -22,6 +22,7 @@ export interface PublicHouse {
   state: string;
   verified: boolean;
   services: PublicService[];
+  rituals: { id: string; title: string; startsAt: string; priceCents: number }[];
 }
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -36,7 +37,7 @@ export async function fetchPublicHouse(slug: string): Promise<PublicHouse | null
   const { data, error } = await supabase
     .from("houses")
     .select(
-      "id, owner_id, slug, name, category, tags, cover_url, verified, offerings, profiles!houses_owner_id_fkey(avatar_url, bio, city, state), services(id, kind, custom_kind, title, description, price_cents, active, created_at)"
+      "id, owner_id, slug, name, category, tags, cover_url, verified, offerings, profiles!houses_owner_id_fkey(avatar_url, bio, city, state), services(id, kind, custom_kind, title, description, price_cents, active, created_at), events(id, title, starts_at, price_cents, status)"
     )
     .eq("slug", slug)
     .maybeSingle();
@@ -67,6 +68,9 @@ export async function fetchPublicHouse(slug: string): Promise<PublicHouse | null
     state: p.state ?? "",
     verified: Boolean(r.verified),
     services,
+    rituals: ((r.events as Row[]) ?? []).filter((e) => e.status === "publicado" && Date.parse(e.starts_at) > Date.now())
+      .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at)).slice(0, 10)
+      .map((e) => ({ id: String(e.id), title: String(e.title), startsAt: String(e.starts_at), priceCents: Number(e.price_cents) || 0 })),
   };
 }
 
