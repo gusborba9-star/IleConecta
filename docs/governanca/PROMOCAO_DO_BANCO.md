@@ -21,4 +21,4 @@ Ordem e motivos: `PLANO_PROMOCAO_UNICO_0231_0237.md` §6. Lista branca: `PACOTE_
 ## Defeito encontrado e corrigido no ensaio
 A reversão da 0241 devolvia a função de saúde da **0233**, que é proibida e nunca esteve no hospedado. Uma reversão de emergência do P8 a instalaria em produção. Agora devolve a da 0157, a que está lá hoje; `verify_promocao.mjs` impede a volta do erro.
 
-**Provas:** `supabase/verify/verify_promocao.mjs` (as dez migrations uma a uma, 17 situações proibidas e a volta completa) e `tests/promocao-preparar.test.mjs`.
+**Provas:** `supabase/verify/verify_promocao.mjs` (as dez migrations uma a uma, 18 situações proibidas e a volta completa) e `tests/promocao-preparar.test.mjs`.
