@@ -1,0 +1,64 @@
+{
+  "projeto": "filsjhnfrpnqukedlkhf",
+  "proibidas": [
+    "0233"
+  ],
+  "etapas": [
+    {
+      "etapa": "P4",
+      "migrations": [
+        "0231",
+        "0232"
+      ],
+      "exige": "backup real restaurado (P2)"
+    },
+    {
+      "etapa": "P5",
+      "migrations": [
+        "0238",
+        "0239",
+        "0240"
+      ],
+      "exige": "P4"
+    },
+    {
+      "etapa": "P6",
+      "migrations": [
+        "0234",
+        "0235",
+        "0243"
+      ],
+      "exige": "P5 e V1 aprovado"
+    },
+    {
+      "etapa": "P8",
+      "migrations": [
+        "0241",
+        "0242"
+      ],
+      "exige": "P6, P7, segredo edge_base_url; publicar payments logo em seguida"
+    },
+    {
+      "etapa": "P11",
+      "migrations": [
+        "0236",
+        "0237"
+      ],
+      "exige": "cerca de 30 dias de tráfego"
+    }
+  ],
+  "sha256": {
+    "0231": "094aadf7ee74f6ac2520fd84f0e6f719877e2f12ccb2df98371fe886b5e91f68",
+    "0232": "cacb85feb25a544700369640b5d3d889238c11d935b4ace0ee25c6c26804a4a3",
+    "0234": "1e1cddc11af2c21a98c9cd6113a7ea56bc6fd5ceb967877fe188ce62aaa4ab02",
+    "0235": "1e9ee41d2d66b95e35e2524611baccb35af960d796f2e97582f2b4841fc026b1",
+    "0236": "dd45822a6537ec1d92404709204e7229cfc3e2af63652a352b1b80cc45eeac55",
+    "0237": "56c6e83489e8bdb930199705fe82aaa113fb830d056fd0ab4253fc9cdc6e1062",
+    "0238": "f592aebaeae61c4d87374fc495f3e32160ca33f8016d053a6a634c348f964cd5",
+    "0239": "4479c7336e7c654c5fed2856e02ddc555bc7b8d52e2fb1d2730e86a28f147c1a",
+    "0240": "3d1511096d4dfce19d9129e7144b617117b928782250bf2e741d1c5bf3e578d5",
+    "0241": "bbe936baa60a82bee7bb0447d6fa7892e9598842bd66d39b601c8fbf441addf6",
+    "0242": "dc2163d8f7c85722c8f73c6e243f9dbb50ab0289c8561095e61ea1fc79c6b330",
+    "0243": "93928e01d50192987d7100f7175d9a8c27d92d28809cf6a335204425f6b9adc5"
+  }
+}

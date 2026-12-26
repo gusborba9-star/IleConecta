@@ -30,7 +30,7 @@ Hashes (16 primeiros hex do sha256; conferidos por `tests/plano-promocao-hashes.
 | 0238 | `f592aebaeae61c4d` | `8ecbe875e188ff97` |
 | 0239 | `4479c7336e7c654c` | `8415d8e4ec057a1e` |
 | 0240 | `3d1511096d4dfce1` | `a7eca88b17e595b6` |
-| 0241 | `bbe936baa60a82be` | `de4c095336fe022c` |
+| 0241 | `bbe936baa60a82be` | `29e5d33b52c26da1` |
 | 0242 | `dc2163d8f7c85722` | `2e9413367c7f782b` |
 | 0243 | `93928e01d5019298` | `f21baffe34bdc069` |
 **0239 e 0242 corrigidas em 24/12/2026, antes de qualquer aplicação hospedada:** os identificadores reais do Stripe são `re_…`/`pyr_…` (reembolso de cartão / de Pix e outros meios) e `fr_…` (devolução de comissão). A versão anterior só aceitava `re_…` e `fre_…` (prefixo que não existe) e recusaria todo estorno parcial com comissão e todo estorno de Pix. Evidência: objetos reais do Stripe TEST. Use só os hashes acima.

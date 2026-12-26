@@ -1,4 +1,5 @@
--- Reverte a 0241: devolve cron_edge_reconcile/cron_call_edge/admin_cron_edge_status (0234), admin_run_routine (0157) e health_cron (0233) às definições anteriores.
+-- Reverte a 0241: devolve cron_edge_reconcile/cron_call_edge/admin_cron_edge_status (0234), admin_run_routine (0157) e health_cron (0157) às definições anteriores.
+-- A health_cron volta à da 0157, a que está no hospedado antes da 0241. Nunca à da 0233: ela é proibida e não pode entrar em produção por uma reversão.
 -- O histórico de execuções (cron_edge_runs) NÃO é apagado: a tabela é arquivada (renomeada) e a reaplicação a devolve. Não toca em dados de produto.
 
 -- Ordem de reversão: a rotina diária da 0242 usa endereço RELATIVO, que só a cron_call_edge da 0241 resolve. Com a 0242 ainda ativa, reverter a 0241 quebraria essa rotina:
@@ -113,26 +114,15 @@ declare r jsonb := '[]'::jsonb;
 begin
   if to_regclass('cron.job') is null or to_regclass('cron.job_run_details') is null then return r; end if;
   execute $q$
-    with w as (
-      select d.jobid,
-             max(d.start_time) as last_run,
-             (array_agg(d.status order by d.start_time desc))[1] as last_status,
-             count(*) as runs_24h,
-             count(*) filter (where d.status = 'failed') as failed_24h,
-             count(*) filter (where d.status = 'failed' and d.start_time > now() - interval '30 minutes') as failed_30min
-        from cron.job_run_details d
-       where d.start_time > now() - interval '24 hours'
-       group by d.jobid)
     select coalesce(jsonb_agg(jsonb_build_object(
       'name', j.jobname, 'schedule', j.schedule, 'active', j.active,
-      'last_run', coalesce(w.last_run, (select max(d.start_time) from cron.job_run_details d where d.jobid = j.jobid)),
-      'last_status', coalesce(w.last_status, (select d.status from cron.job_run_details d where d.jobid = j.jobid order by d.start_time desc limit 1)),
-      'runs_24h', coalesce(w.runs_24h, 0),
-      'failed_24h', coalesce(w.failed_24h, 0),
-      'failed_30min', coalesce(w.failed_30min, 0),
+      'last_run', (select max(d.start_time) from cron.job_run_details d where d.jobid = j.jobid),
+      'last_status', (select d.status from cron.job_run_details d where d.jobid = j.jobid order by d.start_time desc limit 1),
+      'runs_24h', (select count(*) from cron.job_run_details d where d.jobid = j.jobid and d.start_time > now() - interval '24 hours'),
+      'failed_24h', (select count(*) from cron.job_run_details d where d.jobid = j.jobid and d.start_time > now() - interval '24 hours' and d.status = 'failed'),
+      'failed_30min', (select count(*) from cron.job_run_details d where d.jobid = j.jobid and d.start_time > now() - interval '30 minutes' and d.status = 'failed'),
       'can_run', j.jobname = any (public.health_runnable())
-    ) order by j.jobname), '[]'::jsonb)
-    from cron.job j left join w on w.jobid = j.jobid $q$ into r;
+    ) order by j.jobname), '[]'::jsonb) from cron.job j $q$ into r;
   return r;
 end $$;
 
