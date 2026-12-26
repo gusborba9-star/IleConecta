@@ -17,7 +17,7 @@ test("erro de API no 1º pagamento: para no cenário A, limpa o cliente dele e p
   assert.equal(num(r.out, "Clientes criados"), 1); assert.equal(num(r.out, "Clientes que PERMANECEM"), 0); assert.equal(num(r.out, "PaymentIntents que permanecem"), 0); assert.match(r.out, /RESULTADO: REPROVADO/);
 });
 test("erro de API no meio, mesmo que o código de cobrança o tolere: nenhum cenário seguinte", () => {
-  for (const [f, ate] of [["POST /v1/payment_intents@3=500", "ABC"], ["GET /v1/payment_intents/search@1=500", "A"], ["POST /v1/customers@2=429", "AB"], ["GET /v1/webhook_endpoints@3=403", "AB"]]) { const r = roda(f); assert.notEqual(r.status, 0, f); assert.equal(cen(r.out), ate, `${f}\n${r.out}`); assert.doesNotMatch(r.out, /RESULTADO: APROVADO/); assert.match(r.out, /== Objetos desta execução/); }
+  for (const [f, ate] of [["POST /v1/payment_intents@3=500", "ABC"], ["GET /v1/payment_intents/search@1=500", "AB"], ["POST /v1/customers@2=429", "AB"], ["GET /v1/webhook_endpoints@3=403", "AB"]]) { const r = roda(f); assert.notEqual(r.status, 0, f); assert.equal(cen(r.out), ate, `${f}\n${r.out}`); assert.doesNotMatch(r.out, /RESULTADO: APROVADO/); assert.match(r.out, /== Objetos desta execução/); }
 });
 test("cliente que não pôde ser excluído reprova o resultado e aparece como permanecente", () => {
   const r = roda("DELETE /v1/customers/ID@2=500"); assert.equal(r.status, 1, r.out); assert.equal(num(r.out, "Clientes com exclusão confirmada"), 5); assert.equal(num(r.out, "Clientes que PERMANECEM"), 1); assert.match(r.out, /RESULTADO: REPROVADO/); assert.doesNotMatch(r.out, /RESULTADO: APROVADO/);

@@ -156,12 +156,28 @@ function world(chargeId) {
   };
   return { w, store };
 }
-const countPIs = async (chargeId, attempt) => (await api(`/v1/payment_intents/search?query=${encodeURIComponent(`metadata['charge_id']:'${chargeId}' AND metadata['attempt']:'${attempt}'`)}&limit=10`)).data.length;
-async function waitIndexed(chargeId, attempt, want) { for (let i = 0; i < 18; i++) { if ((await countPIs(chargeId, attempt)) >= want) return true; await sleep(5000); } return false; }
+const doTeste = (p, chargeId, attempt) => p.metadata?.charge_id === chargeId && p.metadata?.attempt === String(attempt);
+// Prova de unicidade: LISTA de pagamentos do cliente do cenário (cada cenário tem o seu). A lista mostra na hora o que foi criado; a busca pode levar
+// cerca de 1 min para mostrar um pagamento novo, então contar pela busca poderia reprovar sem motivo ou, pior, não enxergar uma duplicata recente.
+async function countPIs(customer, chargeId, attempt) {
+  const l = await api(`/v1/payment_intents?customer=${encodeURIComponent(customer)}&limit=100`);
+  if (!Array.isArray(l.data) || l.has_more !== false) throw new Error("lista de pagamentos do cliente incompleta");
+  if (l.data.some((p) => !doTeste(p, chargeId, attempt))) throw new Error("há pagamento de outra origem no cliente do cenário");
+  return l.data.length;
+}
+/** Espera a BUSCA enxergar o pagamento (é dela que a retomada depende). Exige 3 respostas seguidas: a indexação pode oscilar no começo. */
+async function waitIndexed(chargeId, attempt) {
+  const q = `metadata['charge_id']:'${chargeId}' AND metadata['attempt']:'${attempt}'`; let seguidas = 0;
+  for (let i = 0; i < 24; i++) { const s = await api(`/v1/payment_intents/search?query=${encodeURIComponent(q)}&limit=10`); seguidas = s.data.length ? seguidas + 1 : 0; if (seguidas >= 3) return true; await sleep(5000); }
+  return false;
+}
 const uuid = () => crypto.randomUUID();
 
 // "expira" a chave de idempotência: o provedor recebe uma chave nova a cada chamada, exatamente o que acontece depois de ~24 h
-function expiringKeys(adapter) { let n = 0; return { ...adapter, id: "stripe", chargeSaved: (a) => adapter.chargeSaved({ ...a, idempotencyKey: `${a.idempotencyKey}:expirada${++n}` }) }; }
+// O contador é da EXECUÇÃO inteira, não de cada rodada: se recomeçasse, a rodada seguinte repetiria a chave e o Stripe devolveria a cobrança antiga
+// mesmo com a retomada quebrada (o cenário B passaria sem provar nada).
+let chavesExpiradas = 0;
+function expiringKeys(adapter) { return { ...adapter, id: "stripe", chargeSaved: (a) => adapter.chargeSaved({ ...a, idempotencyKey: `${a.idempotencyKey}:expirada${++chavesExpiradas}` }) }; }
 
 async function cenario(nome, pmToken, fn) {
   console.log(`\n== ${nome}`);
@@ -183,18 +199,17 @@ try {
     await run(real, store); await run(real, store);
     ok("A1 fatura baixada uma vez", w.paid === 1 && w.charge.status === "paga");
     ok("A2 resultado registrado uma vez (aprovada)", w.results.length === 1 && w.results[0] === "aprovada", w.results.join());
-    ok("A3 no Stripe existe 1 PaymentIntent para fatura+tentativa", (await waitIndexed(chargeId, 1, 1)) && (await countPIs(chargeId, 1)) === 1);
+    ok("A3 no Stripe existe 1 PaymentIntent para fatura+tentativa", (await countPIs(w.customer, chargeId, 1)) === 1);
   });
 
   await cenario("B) queda DEPOIS do Stripe aceitar + chave de idempotência expirada: a retomada acha o PaymentIntent e NÃO cobra de novo", "pm_card_visa", async ({ w, store, chargeId }) => {
     w.crashAfterCharge = true;
     const r1 = await run(expiringKeys(real), store);
     ok("B1 1ª rodada cobrou e caiu antes de baixar (erro registrado, fatura aberta, tentativa 'iniciada')", r1.errors.length > 0 && w.charge.status === "aberta" && w.attempts[0].outcome === "iniciada");
-    ok("B2 o Stripe já tem 1 PaymentIntent (aguarda a busca indexar)", await waitIndexed(chargeId, 1, 1));
+    ok("B2 o Stripe já tem 1 PaymentIntent (aguarda a busca indexar)", await waitIndexed(chargeId, 1));
     await run(expiringKeys(real), store); await run(expiringKeys(real), store);
     ok("B3 a retomada localizou a cobrança anterior e baixou a fatura exatamente uma vez", w.paid === 1 && w.charge.status === "paga");
-    await sleep(8000);
-    const n = await countPIs(chargeId, 1);
+    const n = await countPIs(w.customer, chargeId, 1);
     ok("B4 NENHUM segundo PaymentIntent foi criado no Stripe (duplicidade evitada)", n === 1, `PaymentIntents=${n}`);
     ok("B5 resultado registrado uma vez (aprovada)", w.results.length === 1 && w.results[0] === "aprovada");
   });
@@ -202,32 +217,30 @@ try {
   await cenario("C) cartão recusado: tentativa decidida, sem baixa, sem nova cobrança", "pm_card_chargeCustomerFail", async ({ w, store, chargeId }) => {
     await run(real, store); await run(real, store);
     ok("C1 fatura continua aberta, resultado 'recusada' uma vez", w.charge.status === "aberta" && w.results.length === 1 && w.results[0] === "recusada", w.results.join());
-    ok("C2 1 PaymentIntent no Stripe", (await waitIndexed(chargeId, 1, 1)) && (await countPIs(chargeId, 1)) === 1);
+    ok("C2 1 PaymentIntent no Stripe", (await countPIs(w.customer, chargeId, 1)) === 1);
   });
 
   await cenario("D) cartão que exige autenticação (3DS): 'exige_acao', sem baixa", "pm_card_authenticationRequired", async ({ w, store, chargeId }) => {
     await run(real, store);
     ok("D1 resultado 'exige_acao' e fatura aberta", w.results[0] === "exige_acao" && w.charge.status === "aberta", w.results.join());
-    ok("D2 a busca da cobrança anterior devolve o PaymentIntent (cancelado ⇒ exige_acao)", (await waitIndexed(chargeId, 1, 1)) && (await real.findAutoCharge({ chargeId, attempt: 1 }))?.outcome === "exige_acao");
+    ok("D2 a busca da cobrança anterior devolve o PaymentIntent (cancelado ⇒ exige_acao)", (await waitIndexed(chargeId, 1)) && (await real.findAutoCharge({ chargeId, attempt: 1 }))?.outcome === "exige_acao");
   });
 
   await cenario("E) falha TRANSITÓRIA na baixa depois de cobrar: baixa adiada e recuperada na rodada seguinte, sem cobrar de novo", "pm_card_visa", async ({ w, store, chargeId }) => {
     w.failConfirm = 1;
     await run(expiringKeys(real), store);
     ok("E1 cobrança aceita, baixa falhou: fatura aberta e tentativa ainda 'iniciada' (nada de resultado final)", w.charge.status === "aberta" && w.attempts[0].outcome === "iniciada" && w.results.length === 0);
-    ok("E2 o Stripe tem 1 PaymentIntent", await waitIndexed(chargeId, 1, 1));
+    ok("E2 o Stripe tem 1 PaymentIntent", await waitIndexed(chargeId, 1));
     await run(expiringKeys(real), store);
     ok("E3 a rodada seguinte baixou a fatura uma vez", w.paid === 1 && w.charge.status === "paga" && w.results[0] === "aprovada", w.results.join());
-    await sleep(5000);
-    ok("E4 continua 1 PaymentIntent", (await countPIs(chargeId, 1)) === 1);
+    ok("E4 continua 1 PaymentIntent", (await countPIs(w.customer, chargeId, 1)) === 1);
   });
 
   await cenario("F) duas execuções SIMULTÂNEAS sobre a mesma fatura: um único PaymentIntent e uma única baixa", "pm_card_visa", async ({ w, store, chargeId }) => {
     await Promise.allSettled([run(real, store), run(real, store)]);
     await run(real, store); // rodada de fechamento (cobre a corrida em que uma execução viu a outra ainda em curso)
     ok("F1 fatura baixada exatamente uma vez", w.paid === 1 && w.charge.status === "paga", `paid=${w.paid}`);
-    await sleep(8000);
-    const n = await countPIs(chargeId, 1);
+    const n = await countPIs(w.customer, chargeId, 1);
     ok("F2 um único PaymentIntent no Stripe", n === 1, `PaymentIntents=${n}`);
     ok("F3 resultado registrado uma vez", w.results.length === 1, w.results.join());
   });
@@ -252,7 +265,7 @@ process.exit(aprovado ? 0 : 1);
 
 // ---- Stripe simulado SÓ para o autoteste da lógica do script ----
 function makeFakeStripe() {
-  const pis = [], customers = new Map(), keys = new Map(); let n = 0, chamadas = 0;
+  const pis = [], customers = new Map(), keys = new Map(); const buscas = new Map(); let n = 0, chamadas = 0;
   const res = (status, body) => ({ ok: status < 300, status, json: async () => body });
   return async (url, opts = {}) => {
     // falha injetada (só existe no autoteste): "POST /v1/payment_intents@3=500" = a 3ª chamada desse tipo responde 500
@@ -274,12 +287,12 @@ function makeFakeStripe() {
     if (p === "/v1/payment_intents" && m === "POST") {
       const idem = opts.headers?.["Idempotency-Key"]; if (idem && keys.has(idem)) return res(200, keys.get(idem));
       const f = flat(form); const tok = String(f.payment_method).split("__")[0]; const id = "pi_" + ++n;
-      const base = { id, object: "payment_intent", livemode: false, metadata: f.metadata };
+      const base = { id, object: "payment_intent", livemode: false, metadata: f.metadata, customer: f.customer };
       let out;
       if (tok === "pm_card_visa") out = { ok: true, st: 200, body: { ...base, status: "succeeded" } };
       else if (tok === "pm_card_chargeCustomerFail") out = { ok: false, st: 402, body: { error: { type: "card_error", code: "card_declined", decline_code: "generic_decline", payment_intent: { id } } } };
       else out = { ok: false, st: 402, body: { error: { type: "card_error", code: "authentication_required", payment_intent: { id } } } };
-      pis.push({ ...base, status: out.ok ? "succeeded" : tok === "pm_card_chargeCustomerFail" ? "requires_payment_method" : "requires_action" });
+      pis.push({ ...base, status: out.ok ? "succeeded" : "requires_payment_method" });
       if (idem) keys.set(idem, out.body);
       return { ok: out.ok, status: out.st, json: async () => out.body };
     }
@@ -287,9 +300,12 @@ function makeFakeStripe() {
     if (t && m === "GET") { const x = pis.find((q) => q.id === t[1]); return x ? res(200, { ...x, amount: 1799, currency: "brl", latest_charge: null }) : res(404, { error: { code: "resource_missing" } }); }
     t = p.match(/^\/v1\/payment_intents\/(pi_\d+)\/cancel$/);
     if (t) { const x = pis.find((q) => q.id === t[1]); if (x) x.status = "canceled"; return res(200, { id: t[1], livemode: false }); }
+    if (p === "/v1/payment_intents" && m === "GET") return res(200, { object: "list", has_more: false, data: pis.filter((x) => x.customer === u.searchParams.get("customer")) });
     if (p === "/v1/payment_intents/search") {
       const q = u.searchParams.get("query"); const cid = q.match(/charge_id'\]:'([^']+)'/)?.[1]; const at = q.match(/attempt'\]:'(\d+)'/)?.[1];
-      return res(200, { object: "search_result", livemode: false, data: pis.filter((x) => x.metadata?.charge_id === cid && x.metadata?.attempt === at) });
+      const achados = pis.filter((x) => x.metadata?.charge_id === cid && x.metadata?.attempt === at);
+      for (const x of achados) buscas.set(x.id, (buscas.get(x.id) ?? 0) + 1); // como no Stripe real, o pagamento novo demora a aparecer na busca
+      return res(200, { object: "search_result", livemode: false, data: achados.filter((x) => buscas.get(x.id) > 3) });
     }
     return res(404, { error: { code: "nao_simulado" } });
   };
