@@ -19,11 +19,11 @@ test("nenhum papel consegue apagar versão, tirar trava nem mexer no bucket", ()
   assert.ok(!b2.CHAVES.leitura.some((x) => /^write/.test(x)) && !b2.CHAVES.evidencia_leitura.some((x) => /^write/.test(x)));
 });
 test("bucket: qualquer proteção a menos reprova com o motivo", () => {
-  const bom = () => ({ bucketType: "allPrivate", lifecycleRules: b2.CONJUNTO.map((x) => ({ fileNamePrefix: x, daysFromHidingToDeleting: 7, daysFromUploadingToHiding: null })), fileLockConfiguration: { isClientAuthorizedToRead: true, value: { isFileLockEnabled: true, defaultRetention: { mode: null, period: null } } } });
+  const bom = () => ({ bucketType: "allPrivate", lifecycleRules: [...b2.ARQUIVOS, ...b2.CONJUNTO].map((x) => ({ fileNamePrefix: x, daysFromHidingToDeleting: 7, daysFromUploadingToHiding: null })), fileLockConfiguration: { isClientAuthorizedToRead: true, value: { isFileLockEnabled: true, defaultRetention: { mode: null, period: null } } } });
   assert.deepEqual(b2.conferirBalde("copia", bom()), []);
   const mau = (f, re) => { const b = bom(); f(b); assert.match(b2.conferirBalde("copia", b).join("; "), re); };
   mau((b) => { b.bucketType = "allPublic"; }, /não é privado/); mau((b) => { b.fileLockConfiguration.value.isFileLockEnabled = false; }, /sem a trava/); mau((b) => { b.fileLockConfiguration = { isClientAuthorizedToRead: false, value: null }; }, /não foi possível ler/);
-  mau((b) => { b.lifecycleRules[0].daysFromUploadingToHiding = 30; }, /última cópia sumiria/); mau((b) => { b.lifecycleRules.push({ fileNamePrefix: "", daysFromHidingToDeleting: 30, daysFromUploadingToHiding: null }); }, /apaga em storage\//); mau((b) => { b.lifecycleRules.push({ fileNamePrefix: "storage-versoes/avatars/", daysFromHidingToDeleting: 30, daysFromUploadingToHiding: null }); }, /apaga em storage-versoes\//);
+  mau((b) => { b.lifecycleRules[0].daysFromUploadingToHiding = 30; }, /última cópia sumiria/); mau((b) => { b.lifecycleRules.push({ fileNamePrefix: "", daysFromHidingToDeleting: 1, daysFromUploadingToHiding: null }); }, /storage\/ apaga antes de 7 dias/); mau((b) => { b.lifecycleRules = b.lifecycleRules.filter((r) => r.fileNamePrefix !== "storage/"); }, /falta a regra .* storage\//);
   mau((b) => { b.lifecycleRules.pop(); }, /falta a regra .* manifest\//); mau((b) => { b.lifecycleRules[1].daysFromHidingToDeleting = 1; }, /antes de 7 dias/); mau((b) => { b.fileLockConfiguration.value.defaultRetention = { mode: "compliance", period: { duration: 1, unit: "years" } }; }, /acima de 30 dias/);
   assert.deepEqual(b2.conferirBalde("copia", null), ["não encontrado"]);
 });

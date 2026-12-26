@@ -48,7 +48,7 @@ Todas mudam direito ou dado tratado, portanto sobem a versão mínima: aviso na 
 |---|---|---|---|
 | J1 | Pessoa física ou CNPJ como operador | CNPJ antes de cobrar de verdade | **sim** (conta Stripe real, notas e Termos) |
 | J2 | Encarregado, e-mail do canal e prazo de resposta | endereço no próprio domínio; 15 dias | **sim** |
-| J3 | Prazo das cópias de segurança (M1) | 35 dias para as diárias | **sim**, antes do backup real |
+| J3 | Prazo das cópias de segurança (M1) | **40 dias** (30 de trava, 7 para o provedor apagar e folga) | **sim**, antes do backup real |
 | J4 | Aprovar M1 a M5 com o advogado e trocar "rascunho" pela versão final | uma versão única, publicada na véspera | **sim** |
 | J5 | Base da transferência internacional para dado religioso | ver pergunta 1 ao advogado | **sim** |
 | J6 | Preços: confirmar Essencial 89,90, Profissional 179,90, Premium 299,90; vaga extra 29,90/39,90; créditos 19,90/49,90/89,90; destaque 29,90 (cidade) e 39,90 (estado) por dia; impulsionar 19,90 e 29,90 por dia | manter; todos foram cobrados certo nas jornadas | **sim** (confirmação) |
@@ -62,7 +62,7 @@ Todas mudam direito ou dado tratado, portanto sobem a versão mínima: aviso na 
 >
 > **1. Transferência internacional.** *O que já temos:* a Política informa que usamos provedores fora do Brasil, com base na execução do contrato (LGPD, art. 33, IX). *O que pretendo:* listar os provedores pelo nome. *Dúvida:* como tratamos convicção religiosa, essa base basta ou precisamos de consentimento específico ou das cláusulas-padrão da Resolução CD/ANPD 19/2024 com cada provedor?
 >
-> **2. Cópias de segurança.** *O que já temos:* exclusão em 7 dias e retenção de 5 anos dos registros financeiros. *O que pretendo:* cópias diárias cifradas, que não podem ser apagadas antes de vencer (proteção contra ataque), por cerca de 35 dias. *Dúvida:* o texto M1 é suficiente para quem pediu exclusão?
+> **2. Cópias de segurança.** *O que já temos:* exclusão em 7 dias e retenção de 5 anos dos registros financeiros. *O que pretendo:* cópias diárias cifradas, que não podem ser apagadas antes de vencer (proteção contra ataque), por até 40 dias. Nesse prazo nem nós conseguimos apagar uma cópia. *Dúvida:* o texto M1 é suficiente para quem pediu exclusão?
 >
 > **3. Encarregado.** *O que já temos:* pedidos pelo suporte do app. *O que pretendo:* publicar nome e e-mail. *Dúvida:* posso ser eu mesmo o encarregado no início?
 >
@@ -71,3 +71,7 @@ Todas mudam direito ou dado tratado, portanto sobem a versão mínima: aviso na 
 > **5. Foro e lei.** *O que já temos:* os Termos não trazem. *O que pretendo:* o texto M5. *Dúvida:* alguma ressalva?
 >
 > **6. Operador.** *O que já temos:* operação em nome de pessoa física. *O que pretendo:* passar para CNPJ. *Dúvida:* quem já aceitou os Termos precisa aceitar de novo na troca?
+>
+> **7. Guarda do CPF/CNPJ.** *O que já temos:* o documento de quem paga plano fica cifrado e só serve à cobrança. A Política diz "5 anos". *O que pretendo:* apagar em 31 de dezembro do quinto ano depois do último movimento financeiro, contando do ano seguinte, como no prazo tributário (CTN, art. 173, I). Não apaga com plano pago ativo, cobrança aberta, reembolso não concluído, contestação ou chamado aberto; quando o caso termina, a contagem vale. *Dúvida:* o critério está certo e a Política deve trocar "5 anos" por "até o fim do quinto ano seguinte"?
+>
+> **8. Fornecedores das cópias.** *O que já temos:* a lista de provedores ainda não cita quem guarda as cópias. *O que pretendo:* incluir a Backblaze (guarda, cifrado) e o GitHub (executa a cópia). *Dúvida:* muda algo na resposta do ponto 1?

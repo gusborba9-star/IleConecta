@@ -74,7 +74,7 @@ async function executar(env) {
   if (falta.length) { console.log(`::warning::Backup horário NÃO configurado. Falta: ${falta.join(", ")}.`); console.log("NAO_CONFIGURADO"); return 0; }
   const agora = new Date(); const dir = mkdtempSync(join(tmpdir(), "bk-")); const remote = env.BACKUP_RCLONE_REMOTE.replace(/\/+$/, "");
   const execucao = novaExecucao(agora);
-  let atrasado = null, bytesFalhou = false, bancoLido = false, adulterado = null, seloSha = null;
+  let contido = 0, atrasado = null, bytesFalhou = false, bancoLido = false, adulterado = null, seloSha = null;
   try {
     // 0) destino primeiro: chave, permissões e proteção do bucket conferidas antes de ler o banco. Vigia: a cópia anterior está em dia? (o próprio agendamento do GitHub pode atrasar/pular)
     const { abrirDestino } = await import("./destino.mjs"), d = await abrirDestino(env), selos = (await d.caminhos("manifest/")).filter((x) => !(quandoDe(execucaoDe(x) ?? "") > agora.getTime() + FOLGA_RELOGIO)), m = idadeDaUltimaMin(selos, agora);
@@ -110,15 +110,20 @@ async function executar(env) {
     if (!bytesFalhou) {
       let l = []; try { const vs = (await Promise.all(CONJUNTO.map(d.versoes))).flat(), escondidos = new Set(vs.filter((v) => v.marcador && v.atual).map((v) => v.chave)); l = paraApagar([...new Set(vs.map((v) => v.chave))], agora).filter((x) => !escondidos.has(x)); } catch { console.log("::warning::Limpeza adiada: o destino não pôde ser listado por inteiro."); }
       for (const p of l) try { await d.esconder(p); } catch (e) { if (classificar(e) !== "ausente") naoEscondeu++; }
-      try { adulterado = await d.vigiar(agora); } catch { console.log("::warning::Não foi possível conferir se alguém mexeu nas cópias antigas."); }
+      // arquivos que saíram da origem: uma vez por dia, com freio
+      let usados = null; if (man.arquivos) try {
+        if (primeiroDoDia) { const a = await d.limparArquivos(agora, { liberar: env.BACKUP_LIBERAR_LIMPEZA === "true" }); usados = a.usados; if (a.escondidos) console.log(`limpeza: ${a.escondidos} arquivo(s) que nenhuma cópia guardada usa`); naoEscondeu += a.falhas; contido = a.freio; } else usados = await d.usados(man.arquivos.nome, man.arquivos.versao_id);
+      } catch { console.log("::warning::Limpeza dos arquivos adiada: não foi possível ler todas as cópias guardadas."); }
+      try { adulterado = await d.vigiar(agora, usados); } catch { console.log("::warning::Não foi possível conferir se alguém mexeu nas cópias antigas."); }
     }
     if (naoEscondeu) console.log(`::warning::Limpeza: ${naoEscondeu} arquivo(s) vencido(s) continuam no destino. O backup de agora está íntegro.`);
     if (!bytesFalhou) console.log(`backup concluído ${man.quando}: dump ${man.dump_bytes} bytes, sha256 ${man.dump_sha256.slice(0, 12)}…`);
   } finally { rmSync(dir, { recursive: true, force: true }); if (!bancoLido) encerrarJanela(env, false); }
   // resumo sem dado nenhum do projeto, para as evidências (scripts/backup/nuvem/evidencia.mjs)
-  if (env.BACKUP_RESUMO_FILE) writeFileSync(env.BACKUP_RESUMO_FILE, JSON.stringify({ execucao, quando: agora.toISOString(), terminou: new Date().toISOString(), completa: !bytesFalhou, anterior_min: atrasado, selo_sha256: seloSha, alertas: adulterado ? soma(adulterado) : null }));
+  if (env.BACKUP_RESUMO_FILE) writeFileSync(env.BACKUP_RESUMO_FILE, JSON.stringify({ execucao, quando: agora.toISOString(), terminou: new Date().toISOString(), completa: !bytesFalhou, anterior_min: atrasado, selo_sha256: seloSha, alertas: adulterado ? soma(adulterado) + (contido ? 1 : 0) : null }));
   if (bytesFalhou) return 1;
   if (adulterado && soma(adulterado) > 0) { console.log(`::error::ALERTA DE SEGURANÇA: ${adulterado.escondidas} arquivo(s) escondido(s) e ${adulterado.sobrepostas} gravado(s) por cima e ${adulterado.futuras} conjunto(s) com data futura, e não foi este backup. A cópia de agora está íntegra e as versões originais continuam lá. Trocar a chave de gravação do B2.`); return 1; }
+  if (contido) { console.log(`::error::Sumiço em massa: ${contido} arquivo(s) saíram da origem há mais de 30 dias. Nada foi escondido. Se foi você, rode Backup com "liberar_limpeza"; se não, investigar já: as cópias ainda têm tudo.`); return 1; }
   if (atrasado !== null) { console.log(`::error::A cópia anterior tinha ${atrasado} min (limite ${ATRASO_MAX_MIN}): o RPO de 1 h foi violado. Esta execução já refez a cópia.`); return 1; }
   return 0;
 }

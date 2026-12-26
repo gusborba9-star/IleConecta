@@ -72,7 +72,7 @@ Cada requisito do `BLUEPRINT_DEFINITIVO.md` contra o que o código faz. Não sub
 | 22 | Avaliações | validado | J01 | — |
 | 23 | Suporte e ocorrências | validado | J03 | — |
 | 25 | Arquitetura e donos dos dados | implementado | rotina completa | — |
-| 26 | Segurança e LGPD | validado localmente | J04; verificações do banco | backup real; segundo fator do dono |
+| 26 | Segurança e LGPD | validado localmente | J04 e J10; verificações do banco; a exclusão varre todas as colunas de pessoa (0249); arquivo de conta excluída sai do backup em até 40 dias | backup real; segundo fator do dono |
 | 27 | Celular, computador e acessibilidade | validado | J05; axe claro e escuro; 320 px; texto a 200% | — |
 | 28.1 | Indicadores da casa | implementado | verificações do banco; telas na J05 | visitas e alcance prontos e **desligados**, à espera do texto na Política |
 | 28.2 e 28.3 | Indicadores centrais e inteligência | implementado | verificações do banco; telas na J05 | dependem de volume real |

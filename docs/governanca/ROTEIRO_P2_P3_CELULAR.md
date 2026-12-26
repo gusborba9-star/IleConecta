@@ -23,12 +23,12 @@ Os dois são independentes. O P3 é o mais curto: 1 segredo.
 | # | Onde | Fazer | Guarda em |
 |---|---|---|---|
 | A1 🔒 | Backblaze B2 | conta com segundo fator; buckets privados `ileconecta-backup` (com Object Lock) e `ileconecta-evidencias` | — |
-| A2 🔒 | os dois buckets | regras de ciclo de vida, exatamente como em `BACKUP_B2.md` | — |
-| A3 🔒 | B2, chaves | criadas pelo script do roteiro em `BACKUP_B2.md` (faz A1, A2 e A3 de uma vez): três, com as permissões exatas: (1) cópia, (2) restauração, (3) evidências | gerenciador de senhas |
+| A2 🔒 | os dois buckets | regras de ciclo de vida: feitas pelo script da linha A3 | — |
+| A3 🔒 | B2, chaves | criadas pelo script do roteiro em `BACKUP_B2.md` (faz os buckets, A2, A3 e grava no GitHub, sem copiar valor): três, com as permissões exatas: (1) cópia, (2) restauração, (3) evidências | gerenciador de senhas |
 | A4 | página de chaves, no celular | gerar os dois pares; a **mestra** no gerenciador e em cópia fora da internet | gerenciador + papel |
 | A5 | Supabase, SQL Editor | copiar a chave do CPF/CNPJ (só leitura): `select decrypted_secret from vault.decrypted_secrets where name = 'tax_id_key';` | gerenciador |
 | A6 🔒 | Supabase, Storage, S3 | criar a chave de acesso | gerenciador |
-| A7 🔒 | GitHub, Environments | criar `backup` e `restauracao`: só `main`, você como aprovador; colar os segredos abaixo | — |
+| A7 🔒 | GitHub, Environments | `segredos.mjs ambientes` e `segredos.mjs colar` (mesmo roteiro): cria `backup` e `restauracao`, só `main`, você como aprovador, e grava os segredos abaixo | — |
 
 **Ambiente `backup` (9):** `BACKUP_DB_URL` (só na fase B), `BACKUP_AGE_RECIPIENT` (as duas públicas), `BACKUP_DEST_ENDPOINT`, `BACKUP_DEST_ACCESS_KEY_ID` e `BACKUP_DEST_SECRET_ACCESS_KEY` (chave 1), `BACKUP_S3_ACCESS_KEY_ID` e `BACKUP_S3_SECRET_ACCESS_KEY` (A6), `EVIDENCIA_ACCESS_KEY_ID` e `EVIDENCIA_SECRET_ACCESS_KEY` (chave 3).
 **Ambiente `restauracao` (7):** `BACKUP_DEST_ENDPOINT`, `BACKUP_DEST_ACCESS_KEY_ID` e `BACKUP_DEST_SECRET_ACCESS_KEY` (chave **2**), `BACKUP_AGE_KEY` (privada **do ensaio**, nunca a mestra), `ENSAIO_TAX_ID_KEY` (A5), `EVIDENCIA_ACCESS_KEY_ID` e `EVIDENCIA_SECRET_ACCESS_KEY` (chave 3).

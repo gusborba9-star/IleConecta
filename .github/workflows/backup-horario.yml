@@ -14,6 +14,10 @@ on:
         type: choice
         options: [manual, agendada]
         default: manual
+      liberar_limpeza:
+        description: "só depois do aviso de sumiço em massa, se foi você quem apagou os arquivos"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -60,6 +64,7 @@ jobs:
           BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
           BACKUP_S3_REGION: us-east-1
           BACKUP_RESUMO_FILE: /tmp/resumo-backup.json
+          BACKUP_LIBERAR_LIMPEZA: ${{ inputs.liberar_limpeza && 'true' || 'false' }}
         run: node scripts/backup/backup_horario.mjs
       - name: Encerrar a janela do banco (também em falha ou cancelamento)
         if: always()

@@ -1,13 +1,13 @@
 # Matriz única: GitHub × Vercel × Supabase × Stripe — 26/12/2026
 
 **Esta é a única matriz vigente.** Substitui a de 25/12 e as tabelas datadas de `NIVELAMENTO_CONTINUO.md` (que continua valendo como método). Lido em 26/12/2026, só leitura. Itens não relidos trazem a data da prova.
-Correções sobre a versão anterior: a `main` **não** estava protegida em 25/12 (a regra existia desativada; ativa desde 25/12 às 23h00); as migrations pendentes são **17** (0244 a 0248 entraram em 26/12); os deployments são **107**, não 212 a 215 (a Vercel elimina os antigos).
+Correções sobre a versão anterior: a `main` **não** estava protegida em 25/12 (a regra existia desativada; ativa desde 25/12 às 23h00); as migrations pendentes são **18** (0244 a 0249 entraram em 26/12); os deployments são **107**, não 212 a 215 (a Vercel elimina os antigos).
 
 ## 1. Estado de referência
 | Plataforma | Estado | Evidência |
 |---|---|---|
-| GitHub | `main` = `772f35c1452e04d3b3c33ae125549d70878c0450` (#444 a #448 integradas em 26/12); regra ativa: PR obrigatória, sem exclusão, sem reescrita, sem exceções | API |
-| Vercel | produção `dpl_N446ocPfJYrMifA7CczE2qB4jTPJ` READY no mesmo SHA, nos dois domínios | API, `version.json` |
+| GitHub | `main` = `26639dfb342b7498d0a4e616921508a41c3ea406` (#444 a #449 integradas em 26/12); regra ativa: PR obrigatória, sem exclusão, sem reescrita, sem exceções | API |
+| Vercel | produção `dpl_5nrqnmsTwr2favVij9tuFd7aKQ1q` READY no mesmo SHA, nos dois domínios | API, `version.json` |
 | Supabase | 77 migrations, última a 0230; `promocao_estado.sql` com todas as linhas `ok` | consulta no hospedado |
 | Stripe | só TESTE: 3 webhooks; LIVE sem webhook | API |
 
@@ -20,7 +20,7 @@ Correções sobre a versão anterior: a `main` **não** estava protegida em 25/1
 | 2 | Publicação de funções | secret do repositório, sem aprovação | Environment com aprovação | caminho antigo aberto | médio: publicar sem você | #439 e `ATIVACAO_SUPABASE_PRODUCAO.md` | — (#439 integrada) | feito | Environment, token | `conferir` verde; secret antigo apagado |
 | 3 | Ações de terceiros | por etiqueta em 6 workflows | por SHA | podem mudar sozinhas | médio | #442 integrada; os 2 fluxos antigos saem com o item 2 | — | feito | — | teste da esteira |
 | 4 | Varredura de segredos | desligada; repositório público. Histórico inteiro varrido em 26/12: nada | ligada | sem alarme | médio | #442 (no CI, integrada) e ligar a do GitHub | — | feito | 2 botões | alerta ativo |
-| 5 | Workflows temporários (2) e 40 branches já integradas | ativos no GitHub, fora da `main` | desativados | sobra | baixo | desativar no painel; branches: opcional | — | — | painel | não aparecem |
+| 5 | Workflows temporários (2) e cerca de 450 branches antigas | ativos no GitHub, fora da `main` | desativados | sobra | baixo | desativar no painel; branches: opcional | — | — | painel | não aparecem |
 | 6 | Secrets e Environments | a API recusa a leitura | conferidos por nome | **não verificável por mim** | — | workflow *Conferir segredos do P2* | item 15 | feito | aprovar execução | "Tudo certo" |
 | **Vercel** | | | | | | | | | | |
 | 7 | Produção | = `main`; TLS e redirecionamento do `www` | idem | — | — | — | — | — | — | `version.json` = `main` |
@@ -28,10 +28,10 @@ Correções sobre a versão anterior: a `main` **não** estava protegida em 25/1
 | 9 | Variáveis | 2, públicas, em produção, preview e development | só produção | previews recebem o endereço real | baixo (as builds novas já o apagam) | `isolamento.mjs`, passo 1 | — | script pronto | aplicar | só production |
 | **Supabase** | | | | | | | | | | |
 | 10 | Esquema até a 0230 | 3.069 objetos iguais (25/12); funções, políticas e gatilhos sem mudança desde então | igual | — | — | — | — | — | — | `comparar.mjs` |
-| 11 | P4, P5, P6: 0231, 0232, 0238, 0239, 0240, 0234, 0235, 0243, 0244, 0245, 0246, 0247, 0248 | ausentes | aplicadas | livro das casas sem trava; estorno externo sem conciliação; segundo fator inexistente; rotinas estouram o tempo | **alto** | #440, janela A | item 15 | ensaio feito | janela A | `promocao_estado.sql` ok em P6 |
+| 11 | P4, P5, P6: 0231, 0232, 0238, 0239, 0240, 0234, 0235, 0243, 0244, 0245, 0246, 0247, 0248, 0249 | ausentes | aplicadas | livro das casas sem trava; estorno externo sem conciliação; segundo fator inexistente; rotinas estouram o tempo | **alto** | #440, janela A | item 15 | ensaio feito | janela A | `promocao_estado.sql` ok em P6 |
 | 12 | P8: 0241, 0242 e `payments` | ausentes; v37 | publicados | reembolso parcial feito no painel do Stripe vira total | **alto** | janela C | 11, 13, `edge_base_url` | ensaio feito | janela C | `p8_poscheck.sql` ok |
 | 13 | Edge Functions | 1 de 10 igual ao repositório (`send-email`) | 10 de 10 | 9 atrasadas | médio | janela B (P7), uma por vez | 11 | testes feitos | janela B | fonte = repositório |
-| 14 | Rotinas | 38 ativas, 0 falhas do agendador em 7 dias; 1 a 4 chamadas em ~187 estouram o tempo a cada 6 h, **sem aviso** | 0 estouros; aviso ao dono | falha invisível | médio | 0234 (prazo de 30 s) e 0241 (alerta no app) | 11, 12 | feito | janelas A e C | 7 dias sem anomalia |
+| 14 | Rotinas | 38 ativas, 0 falhas do agendador em 7 dias; na leitura de 26/12 à noite, 186 chamadas em 6 h sem estouro; em leituras anteriores, 1 a 4 estouravam **sem aviso** | 0 estouros; aviso ao dono | falha invisível | médio | 0234 (prazo de 30 s) e 0241 (alerta no app) | 11, 12 | feito | janelas A e C | 7 dias sem anomalia |
 | 15 | Backup | código no ar, testado com B2 emulado; **nenhum backup existe** | cópia real restaurada | sem ponto de retorno | **alto** | #441: conta B2, prova, chaves; depois P2 | conta B2 | feito | conta, chaves, janela, execução | restauração `aprovado: true` |
 | 16 | RLS e permissões | 153 tabelas com RLS; visitante não escreve em nenhuma | idem | — | — | — | — | — | — | linha da consulta |
 | 17 | Assessor de segurança | 83 informes (tabelas fechadas de propósito); 338 avisos de função privilegiada, todas com caminho fixo e checagem própria (auditadas em 25/12); senha vazada desligada | só a senha vazada pendente | exige plano Pro | baixo | ligar no Pro | item 24 | — | plano | aviso some |
@@ -43,6 +43,18 @@ Correções sobre a versão anterior: a `main` **não** estava protegida em 25/1
 | 22 | Webhooks de TESTE | sem `refund.*` nem `charge.dispute.*` | com eles | estorno externo e disputa não chegam | médio | ampliar no P9 | 12 | lista pronta | ampliar | H2 aprovada |
 | 23 | Estorno, disputa e comissão (H2) | provado com Stripe **simulado** (127/127) | provado em TEST | falta o real | **alto para abrir** | P9 | 12, 22 | roteiro pronto | executar | toda linha com o esperado |
 | 24 | LIVE e planos | sem webhook LIVE; Supabase Free e Vercel Hobby | contas LIVE, Pro com PITR, plano comercial | não pode cobrar | **alto para abrir** | decisões de custo | 23 | — | contratar | cobrança real mínima conciliada |
+
+### 2.1 Correções prontas para as divergências (nenhuma aplicada)
+| Item | O que você faria | Por quê |
+|---|---|---|
+| 1 | Settings → Rules → *main protegida* → exigir os 5 checks | hoje um check vermelho não impede integrar |
+| 4 | Settings → Advanced Security → ligar *Secret scanning* e *Push protection* | o GitHub barra a chave antes de publicar |
+| 5 | Actions → os dois *temporary-…* → *Disable workflow* | sobra que ninguém usa |
+| 8 | Vercel → Deployment Protection → *Vercel Authentication* só nos previews | 41 publicações antigas abertas |
+| 9 | Vercel → Environment Variables → deixar as 2 só em *Production* | previews não precisam do banco real |
+| cofre | `edge_base_url` ausente | exigido só no P8 |
+
+O que nenhuma cópia traz de volta, e como refazer: `RECONSTRUCAO_DO_AMBIENTE.md`.
 
 ## 3. Financeiro em Stripe TEST
 ### 3.1 Duas contas de teste, dois papéis (não trocar as chaves)
