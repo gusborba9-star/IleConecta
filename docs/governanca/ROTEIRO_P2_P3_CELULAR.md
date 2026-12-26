@@ -24,7 +24,7 @@ Os dois são independentes. O P3 é o mais curto: 1 segredo.
 |---|---|---|---|
 | A1 🔒 | Backblaze B2 | conta com segundo fator; buckets privados `ileconecta-backup` (com Object Lock) e `ileconecta-evidencias` | — |
 | A2 🔒 | os dois buckets | regras de ciclo de vida, exatamente como em `BACKUP_B2.md` | — |
-| A3 🔒 | B2, chaves | três, com as permissões de `BACKUP_B2.md`: (1) cópia, (2) restauração, (3) evidências | gerenciador de senhas |
+| A3 🔒 | B2, chaves | criadas pelo script do roteiro em `BACKUP_B2.md` (faz A1, A2 e A3 de uma vez): três, com as permissões exatas: (1) cópia, (2) restauração, (3) evidências | gerenciador de senhas |
 | A4 | página de chaves, no celular | gerar os dois pares; a **mestra** no gerenciador e em cópia fora da internet | gerenciador + papel |
 | A5 | Supabase, SQL Editor | copiar a chave do CPF/CNPJ (só leitura): `select decrypted_secret from vault.decrypted_secrets where name = 'tax_id_key';` | gerenciador |
 | A6 🔒 | Supabase, Storage, S3 | criar a chave de acesso | gerenciador |
