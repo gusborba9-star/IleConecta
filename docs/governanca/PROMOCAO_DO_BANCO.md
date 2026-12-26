@@ -13,7 +13,7 @@ Ordem e motivos: `PLANO_PROMOCAO_UNICO_0231_0237.md` §6. Lista branca: `PACOTE_
 ## Janelas propostas
 | Janela | Conteúdo | Por que junto | Exige antes |
 |---|---|---|---|
-| A | P4, P5 e P6 (quatorze migrations) | nenhuma muda o contrato das funções publicadas; cada uma volta sozinha | backup real restaurado; V1 (feito) |
+| A | P4, P5 e P6 (quinze migrations) | nenhuma muda o contrato das funções publicadas; cada uma volta sozinha | backup real restaurado; V1 (feito) |
 | B | P7: cinco funções prioritárias e as três restantes, uma por vez | dependem da janela A; uma rodada de rotinas entre elas | janela A estável por 1 h |
 | C | P8: 0241, 0242 e `payments` | precisam sair na mesma janela | janela B; `edge_base_url` |
 | D | P9 (H2) e P10 (segundo fator) | homologação com o sistema já nivelado | janela C estável |

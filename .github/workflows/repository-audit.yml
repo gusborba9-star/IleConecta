@@ -52,6 +52,9 @@ jobs:
         id: build
         continue-on-error: true
         run: npm run build
+
+      - name: Orçamento de peso da entrada do app
+        run: node scripts/carga/orcamento.mjs
       - name: Lint
         id: lint
         continue-on-error: true

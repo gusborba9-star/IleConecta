@@ -21,11 +21,10 @@ console.log("casa grande:", (await q1(`select count(*)::int n from house_members
 await su.query(`insert into admins(user_id) values ($1) on conflict do nothing`, [cliente]).catch(() => {});
 const memb = (await q1(`select user_id id from house_members where house_id=$1 and user_id is not null limit 1`, [grande.hid]))[0].id;
 
-const FEED = `select p.id, p.house_id, p.kind, p.content, p.created_at,
+const FEED = `select p.id, p.house_id, p.kind, p.category, p.event_id, p.content, p.image_url, p.edited_at, p.comments_off, p.created_at,
   (select to_jsonb(h) from (select owner_id from houses h where h.id=p.house_id) h) houses,
-  coalesce((select jsonb_agg(jsonb_build_object('user_id',l.user_id)) from post_likes l where l.post_id=p.id),'[]') post_likes,
-  coalesce((select jsonb_agg(to_jsonb(cc)) from (select c.id,c.user_id,c.text,c.created_at,c.hidden_by_house,(select to_jsonb(pr) from (select display_name,avatar_url,account_type,city,state from profiles pr where pr.id=c.user_id) pr) profiles from post_comments c where c.post_id=p.id) cc),'[]') post_comments
- from posts p order by p.created_at desc limit 50`;
+  coalesce((select jsonb_agg(jsonb_build_object('user_id',l.user_id)) from post_likes l where l.post_id=p.id),'[]') post_likes
+ from posts p order by p.created_at desc limit 50`;   // igual ao que fetchRemotePosts pede: comentários só em contagem
 console.log("== TELAS DO CLIENTE (um usuário) ==");
 await med("Feed (50 posts, curtidas e comentários)", cliente, FEED);
 await med("Contagem de curtidas dos 50 posts", cliente, `select * from post_like_counts((select array_agg(id) from (select id from posts order by created_at desc limit 50) x))`);

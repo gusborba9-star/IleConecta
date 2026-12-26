@@ -1,18 +1,23 @@
 import RouteTitle from "@/components/layout/RouteTitle";
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import AppShell from "@/components/layout/AppShell";
 import PublicLayout from "@/components/layout/PublicLayout";
 import Feed from "@/pages/Feed";
 import Login from "@/pages/Login";
-import HouseHome from "@/pages/HouseHome";
 import { useApp } from "@/contexts/AppContext";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { ConfirmProvider } from "@/components/base/Confirm";
 import TelaComErro from "@/components/layout/TelaComErro";
 
 // Cada tela é baixada só quando a pessoa chega nela: o primeiro carregamento no celular fica bem menor.
-// Entrada (login), feed e página inicial da casa ficam no pacote principal.
+// Entrada (login) e feed ficam no pacote principal: medido em 26/12/2026, separar o feed atrasava a abertura de quem já entrou (2,0 s -> 2,9 s).
+// O painel da casa é um pacote próprio: cliente e visitante não baixam. A casa que já entrou neste aparelho começa a baixá-lo na abertura, sem esperar a sessão.
+const baixarCasa = () => import("@/pages/HouseHome"), INICIO = "ile.inicio";
+const HouseHome = lazy(baixarCasa);
+if (window.location.pathname === "/") {
+  try { if (localStorage.getItem(INICIO) === "casa") void baixarCasa().catch(() => undefined); } catch { /* sem armazenamento: baixa ao chegar na tela */ }
+}
 const Register = lazy(() => import("@/pages/Register"));
 const ReceiptPage = lazy(() => import("@/pages/ReceiptPage"));
 const RitualLink = lazy(() => import("@/pages/RitualLink"));
@@ -91,7 +96,9 @@ function MessagesRoute() {
 /** Casa com conta real começa na página da casa; as demais, no feed. */
 function Home() {
   const { currentUser, isRemoteAuth } = useApp();
-  return isRemoteAuth && currentUser?.type === "commercial" ? <HouseHome /> : <Feed home />;
+  const casa = isRemoteAuth && currentUser?.type === "commercial";
+  useEffect(() => { try { localStorage.setItem(INICIO, casa ? "casa" : "feed"); } catch { /* só acelera a próxima abertura */ } }, [casa]);
+  return casa ? <HouseHome /> : <Feed home />;
 }
 
 export default function App() {

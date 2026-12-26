@@ -1,0 +1,6 @@
+// Orçamento de peso da ENTRADA do app: tudo o que o index.html manda baixar (JavaScript e CSS), com brotli, como na Vercel. Roda no CI depois do build; passou do limite, reprova.
+// Uso: npm run build && node scripts/carga/orcamento.mjs. Aumentar o limite é decisão consciente, com medição em celular.mjs e celular_logado.mjs.
+import { readFileSync } from "node:fs"; import { brotliCompressSync } from "node:zlib";
+export const LIMITE_KB = 222;
+export function pesar(dist = "dist") { const html = readFileSync(`${dist}/index.html`, "utf8"), arq = [...new Set([...html.matchAll(/(?:src|href)="\/(assets\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]))]; return arq.map((a) => ({ a, kb: brotliCompressSync(readFileSync(`${dist}/${a}`)).length / 1024 })); }
+if (process.argv[1]?.endsWith("orcamento.mjs")) { const l = pesar(), t = l.reduce((n, x) => n + x.kb, 0); for (const x of l) console.log(`${x.kb.toFixed(1).padStart(7)} KB  ${x.a}`); if (l.length < 3) { console.log("REPROVADO: o index.html não tem os arquivos esperados"); process.exit(1); } console.log(`${t.toFixed(1)} KB de ${LIMITE_KB} KB`); if (t > LIMITE_KB) { console.log("REPROVADO: a entrada do app passou do orçamento"); process.exit(1); } }

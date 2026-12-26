@@ -6,7 +6,6 @@ import WelcomeClient from "@/components/feed/WelcomeClient";
 import LocationPrompt from "@/components/profile/LocationPrompt";
 import PlaceNow from "@/components/profile/PlaceNow";
 import NearYou from "@/components/feed/NearYou";
-import PostComposer from "@/components/feed/PostComposer";
 import PostCard from "@/components/feed/PostCard";
 import ClientHome, { ClientSearchBar } from "@/components/feed/ClientHome";
 import PendingReviewsCard from "@/components/reviews/PendingReviewsCard";
@@ -14,7 +13,7 @@ import UpcomingMeetingCard from "@/components/video/UpcomingMeetingCard";
 import { Card } from "@/components/base";
 import { Sparkles } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { Bookmark, Star } from "lucide-react";
 import { useSavedPosts } from "@/lib/postSaves";
 import { usePromoRanking } from "@/lib/usePromoRanking";
@@ -23,6 +22,8 @@ import PromoTrack from "@/components/promo/PromoTrack";
 import FeedPromos from "@/components/promo/FeedPromos";
 import type { Post } from "@/types";
 import { CATEGORIES, matchesFilter } from "@/lib/postCategoryCore.js";
+
+const PostComposer = lazy(() => import("@/components/feed/PostComposer")); // só quem publica baixa o editor
 
 export default function Feed({ home = false }: { home?: boolean }) {
   const { posts, refreshRemote, ensurePosts, isRemoteAuth, currentUser, users } = useApp();
@@ -87,7 +88,7 @@ export default function Feed({ home = false }: { home?: boolean }) {
           {saved !== null && saved.length > 0 && <Link to="/salvos" className="inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-primary hover:underline"><Bookmark className="h-4 w-4" aria-hidden /> Salvos</Link>}
         </Card>
       )}
-      <PostComposer />
+      {(!isRemoteAuth || currentUser?.type === "commercial") && <Suspense fallback={<div className="min-h-16" aria-hidden />}><PostComposer /></Suspense>}
 
       {isClient && <LocationPrompt />}
       {isClient && <PlaceNow />}

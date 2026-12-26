@@ -32,7 +32,8 @@
         "0246",
         "0247",
         "0248",
-        "0249"
+        "0249",
+        "0250"
       ],
       "exige": "P5 e V1 aprovado"
     },
@@ -71,6 +72,7 @@
     "0246": "71b93ce330a2904a5a49761bc0f64913a38ca049aa68c7a8b63e44cf2f3c99bb",
     "0247": "36c6ed3f56170bbcb283fdd6b61754df03ec0fe9faa99044aed8f93acbd5b6cf",
     "0248": "0b0a1356b68e8bb9805b02aa45742addbcfbbd58d8f496d550830a3fc986f4b1",
-    "0249": "4bce85cdcba5b48c2bbb11212bca40b161c27f38a8441ae98c2cd97ef58a004d"
+    "0249": "4bce85cdcba5b48c2bbb11212bca40b161c27f38a8441ae98c2cd97ef58a004d",
+    "0250": "3031031c1e84106760e81d5ea0478582e5c47c52a9914d107843edd672cafec9"
   }
 }
