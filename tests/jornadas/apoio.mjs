@@ -1,5 +1,9 @@
 // Apoio das jornadas: contas, controle da bancada e vigilância (toda recusa da API ou erro na página que a jornada não esperava faz o teste falhar).
-import { expect } from "@playwright/test";
+import { existsSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+/** Jornadas que o código publicado hoje ainda reprova (corrigidas no repositório; entram no ar com `payments` e `platform-billing`). Só são puladas no ensaio com as funções antigas (JORNADA_FUNCOES), para não esconder o resto. */
+export const antiga = (f) => !!process.env.JORNADA_FUNCOES && existsSync(`${process.env.JORNADA_FUNCOES}/${f}`);
+export const noAr = antiga("payments") ? test.skip : test, noArCartao = antiga("platform-billing") ? test.skip : test;
 export const API = "http://127.0.0.1:54331";
 export const ctl = async (a, corpo = {}) => { const r = await fetch(`${API}/ctl/${a}`, { method: "POST", body: JSON.stringify(corpo) }); const j = await r.json(); if (!r.ok) throw new Error(`ctl ${a}: ${JSON.stringify(j)}`); return j; };
 export const sql = (q, p = []) => ctl("sql", { sql: q, p });
@@ -20,6 +24,7 @@ export async function semRecusas(permitidas = []) {
   if (Number(process.env.JORNADA_ATE ?? 9999) < 245) permitidas = [...permitidas, /^404 POST .*\/rpc\/(report_content|admin_content_reports|my_house_statement|decline_staff_invite|admin_set_house_verified) /];
   // Idem para a 0247: sem ela, tarefas, "Passar" e "Salvar" não aparecem.
   if (Number(process.env.JORNADA_ATE ?? 9999) < 247) permitidas = [...permitidas, /^404 POST .*\/rpc\/(house_tasks_list|handoff_colleagues) /, /^404 GET .*\/post_saves/];
+  if (antiga("payments")) permitidas = [...permitidas, /complete_cancel_refund .*reembolso em andamento/];   // mesmo defeito das jornadas `noAr`
   const { recusas } = await estado(); const resto = recusas.filter((r) => !permitidas.some((p) => p.test(`${r.s} ${r.m} ${r.u} ${typeof r.r === "string" ? r.r : JSON.stringify(r.r)}`)));
   await ctl("limpar"); expect(resto, "a API recusou algo que a jornada não esperava").toEqual([]);
 }

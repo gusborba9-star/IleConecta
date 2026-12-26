@@ -93,6 +93,7 @@ export function classificar(e) {
   if (/access_denied/.test(t)) return "permissao";   // a API nativa usa 401 também para arquivo travado
   if (s === 401 || /InvalidAccessKeyId|SignatureDoesNotMatch|bad_auth_token|expired_auth_token|unauthorized/i.test(t)) return "credencial";
   if (s === 403 || /AccessDenied/i.test(t)) return "permissao";
+  if (!s && /ENOTFOUND|EAI_AGAIN/.test(t)) return "indisponivel";   // "ENOTFOUND" é endereço sem resposta, não arquivo ausente
   if (s === 404 || /NoSuch(Key|Bucket|Version)|NotFound/i.test(t)) return "ausente";
   if (s === 429 || s === 503 || /SlowDown|TooManyRequests/i.test(t)) return "ocupado";
   if (s >= 500 || /ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|TimeoutError|socket|fetch failed/i.test(t)) return "indisponivel";
@@ -127,7 +128,7 @@ export async function entrar({ endpoint, id, segredo }, rede) {
     capacidades: a.allowed.capabilities, buckets: a.allowed.buckets ?? [], prefixo: a.allowed.namePrefix ?? null, s3: a.s3ApiUrl, expira: r.applicationKeyExpirationTimestamp ?? null,
     balde: async (nome) => (await chamar("b2_list_buckets", { accountId: r.accountId, bucketName: nome })).buckets?.find((b) => b.bucketName === nome) ?? null,
     // só para criar_b2.mjs, com a chave mestra digitada pelo proprietário; nenhuma chave do sistema tem permissão para estas
-    criarBalde: (c) => chamar("b2_create_bucket", { accountId: r.accountId, bucketType: "allPrivate", ...c }), criarChave: (c) => chamar("b2_create_key", { accountId: r.accountId, ...c }), apagarVersao: (fileName, fileId) => chamar("b2_delete_file_version", { fileName, fileId }),
+    criarBalde: (c) => chamar("b2_create_bucket", { accountId: r.accountId, bucketType: "allPrivate", ...c }), criarChave: (c) => chamar("b2_create_key", { accountId: r.accountId, ...c }), apagarVersao: (fileName, fileId) => chamar("b2_delete_file_version", { fileName, fileId }), apagarChave: (applicationKeyId) => chamar("b2_delete_key", { applicationKeyId }), apagarBalde: (bucketId) => chamar("b2_delete_bucket", { accountId: r.accountId, bucketId }),
     esconder: (fileName) => chamar("b2_hide_file", { bucketId: (a.allowed.buckets ?? [])[0]?.id, fileName }),
   };
 }

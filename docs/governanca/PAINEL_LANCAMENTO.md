@@ -5,7 +5,7 @@ Estados: **testado** = provado localmente ou no CI · **pilha real** = provado n
 | Camada | Estado | Evidência |
 |---|---|---|
 | Produto, ponta a ponta | **testado**: 62 jornadas e 82 telas no navegador, com login, API, banco e 10 funções reais; também com o banco como está hoje (0230) · fornecedores externos **simulados** | `tests/jornadas/`; `LANCAMENTO.md` |
-| Site | **no ar** no SHA `26639df` (`main`, #447 a #449 integradas); domínio principal e `www` | Vercel, `version.json` |
+| Site | **no ar** no SHA `f9eb48d` (`main`, #447 a #450 integradas); domínio principal e `www` | Vercel, `version.json` |
 | Banco hospedado | **no ar** na 0230; **idêntico ao repositório até a 0230** (3.069 objetos iguais, 1 diferença textual aceita) | `comparar.mjs banco` com a impressão digital lida em 25/12 |
 | Migrations 0231, 0232, 0234–0249 (**18**) | testado e ensaiado do estado do hospedado até o P8 · **pendente** de promoção | `verify_promocao`, `verify_*`, job `pilha` |
 | Migration 0233 | **proibida** (substituída pela 0241) | lista branca do `PACOTE_OPERACIONAL_P2.md`; testes |

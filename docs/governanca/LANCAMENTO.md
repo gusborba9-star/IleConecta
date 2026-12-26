@@ -75,7 +75,7 @@ D0 = dia em que a conta de backup existir. Prazos de trabalho, não promessa: de
 
 ### Transição única (um dia, nesta ordem; qualquer falha para e volta)
 1. Backup novo e restauração conferida.
-2. Supabase Pro com PITR; Vercel Pro.
+2. Supabase Pro (sem PITR na abertura, ver `BACKUP_HORARIO_RPO.md`); Vercel Pro.
 3. Limpeza dos dados de teste.
 4. Chaves e webhooks LIVE.
 5. Termos, Política e preços finais.

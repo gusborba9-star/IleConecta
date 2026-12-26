@@ -54,10 +54,16 @@ Os 7 dias são o prazo para desfazer uma limpeza indevida.
 ### Roteiro pelo celular (exige autorização; nada disto foi executado)
 Usa o **GitHub Codespaces**: um terminal no navegador, na conta que você já tem. A conta pessoal tem uma cota mensal gratuita; sem cartão cadastrado, ele para em vez de cobrar. **Se qualquer tela pedir cartão ou cobrança, parar e me avisar.**
 
-**Parte 1 — provar, com dado de mentira**
-1. B2: criar a conta e ligar o segundo fator. Em *Application Keys*, gerar a chave mestra e guardar no gerenciador.
-2. No repositório: *Code* → *Codespaces* → *Create codespace on main*. No terminal: `npm ci --prefix scripts/backup --omit=dev --ignore-scripts`
-3. `node scripts/backup/nuvem/criar_b2.mjs provar`. Bucket descartável, poucos KB, trava de 1 dia. Responde os itens 1 a 4 e 7 da lista abaixo. O resultado não tem segredo: pode ser colado na conversa.
+**Parte 1 — provar, com texto fictício (autorizada em 26/12, só esta parte)**
+Programa próprio, `prova_b2.mjs`, que não sabe criar nada definitivo. Bucket `prova-descartavel-7d5ee9fadc`, nunca reutilizado: o backup real recusa esse bucket.
+1. B2: criar a conta pelo e-mail e abrir o link de confirmação no mesmo navegador. Ligar o segundo fator com aplicativo autenticador. Guardar no gerenciador de senhas a senha e os códigos de recuperação, e estes também em papel.
+2. *Application Keys* → gerar a chave mestra. Ela aparece **uma vez**: guardar no gerenciador. Perdeu? Gerar outra invalida a anterior; nenhum arquivo se perde.
+3. No repositório: *Code* → *Codespaces* → criar. No terminal, `git checkout <commit indicado na autorização>` e `npm ci --prefix scripts/backup --omit=dev --ignore-scripts`
+4. `node scripts/backup/nuvem/prova_b2.mjs iniciar`. Mostra a configuração e só continua com o nome do bucket digitado.
+5. 24 horas depois: `… prova_b2.mjs depois` (recupera com a trava vencida e mostra que só agora dá para apagar).
+6. Dois dias depois do início: `… prova_b2.mjs encerrar`. Apaga o bucket. Gerar outra chave mestra e apagar o codespace.
+
+**Só é prova concluída** com as três etapas verdes. O resultado de cada uma não tem credencial, o próprio programa confere, e pode ser colado na conversa.
 
 **Parte 2 — criar de verdade (outra autorização, só com a prova aprovada)**
 4. `unset GITHUB_TOKEN && gh auth login --web --scopes repo`: o token automático do Codespaces não alcança segredos.
@@ -93,7 +99,7 @@ Os nomes dos segredos do GitHub não mudaram. A região sai do endereço. A vigi
 7. Os códigos 401 e 403 de chave errada, e o que cada opção do painel inclui.
 8. Tempo e consumo reais de uma cópia inteira.
 
-`criar_b2.mjs provar` responde os itens 1 a 4 e 7. Os itens 5, 6 e 8 só aparecem com dias de uso.
+`prova_b2.mjs` responde os itens 1 a 4, 6 e 7. Os itens 5 e 8 só aparecem com o uso real.
 
 ## Riscos que permanecem
 - Quem roubar a chave da cópia consegue **gravar** lixo, ocupar espaço e forjar a lista usada pela cópia incremental. Não consegue apagar nem alterar o que já está travado; o ensaio mensal confere cada arquivo.
