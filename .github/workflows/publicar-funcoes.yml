@@ -1,0 +1,86 @@
+name: Publicar Edge Function (ambiente protegido)
+# Substituto do "Deploy Edge Functions (manual)". Até a ativação (docs/governanca/ATIVACAO_SUPABASE_PRODUCAO.md) ele RECUSA qualquer execução e o fluxo atual continua valendo, sem mudança.
+# 1) portão: sem segredo nenhum, confere que o Environment existe, só aceita a main e tem como único revisor o proprietário (sem isso o GitHub criaria um vazio) e roda os testes.
+# 2) supabase: só depois da aprovação o token existe; antes de usá-lo, confere que quem aprovou foi mesmo o proprietário. Este job não instala dependências do projeto: nenhum código de terceiro do npm roda junto com o token.
+# Só a partir da main; nunca em pull_request.
+on:
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: "conferir = só leitura; publicar = confere, publica e confere de novo"
+        type: choice
+        options: [conferir, publicar]
+        default: conferir
+      function:
+        description: "Função a publicar (ignorada em conferir)"
+        required: true
+        type: choice
+        options:
+          - payments
+          - platform-billing
+          - assistant-chat
+          - support-admin
+          - conecta
+          - video
+          - push-notify
+          - account-recovery
+          - purge-files
+          - send-email
+permissions:
+  contents: read
+concurrency:
+  group: deploy-functions   # o mesmo do fluxo atual: os dois nunca publicam ao mesmo tempo
+  cancel-in-progress: false
+jobs:
+  portao:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read   # ler a proteção do Environment
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with: { node-version: 22 }
+      - name: O Environment existe e está protegido?
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/publicacao/portao.mjs ambiente
+      - name: Testes unitários
+        if: inputs.acao == 'publicar'
+        run: npm ci && npm test
+  supabase:
+    needs: portao
+    if: github.ref == 'refs/heads/main' && needs.portao.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: supabase-producao
+    permissions:
+      contents: read
+      actions: read   # ler quem aprovou esta execução
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with: { node-version: 22 }
+      - name: Quem aprovou foi o proprietário?
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/publicacao/portao.mjs aprovacao
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb   # v1.7.3
+        with: { version: 2.122.1 }
+      - name: Conferir o token (só leitura)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/publicacao/portao.mjs token
+      - name: Publicar e conferir
+        if: inputs.acao == 'publicar'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          FUNCAO: ${{ inputs.function }}
+        run: |
+          node scripts/publicacao/portao.mjs antes "$FUNCAO"
+          supabase functions deploy "$FUNCAO" --project-ref filsjhnfrpnqukedlkhf --no-verify-jwt --yes
+          node scripts/publicacao/portao.mjs depois "$FUNCAO"
