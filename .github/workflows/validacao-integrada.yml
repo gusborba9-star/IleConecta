@@ -39,14 +39,9 @@ jobs:
       PILHA_DIR: /tmp/pilha
       PILHA_AGE_KEY: /tmp/pilha/chave.txt
       BACKUP_RCLONE_REMOTE: "DEST:bkp/ile"
-      RCLONE_CONFIG_DEST_TYPE: s3
-      RCLONE_CONFIG_DEST_PROVIDER: Other
-      RCLONE_CONFIG_DEST_ENDPOINT: http://127.0.0.1:17802
-      RCLONE_CONFIG_DEST_ACCESS_KEY_ID: S3RVER
-      RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY: S3RVER
       BACKUP_DEST_ENDPOINT: http://127.0.0.1:17802
-      BACKUP_DEST_ACCESS_KEY_ID: S3RVER
-      BACKUP_DEST_SECRET_ACCESS_KEY: S3RVER
+      BACKUP_DEST_ACCESS_KEY_ID: id-copia
+      BACKUP_DEST_SECRET_ACCESS_KEY: segredo-copia
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ github.event.pull_request.head.sha || github.sha }}", persist-credentials: false }
@@ -63,10 +58,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-client-17 age rclone
           echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
-      - name: Destino externo do backup (S3 emulado) e par de chaves descartável
+      - name: Destino externo do backup (Backblaze B2 emulado, com versões, trava e chaves de privilégio mínimo) e par de chaves descartável
         run: |
-          mkdir -p "$PILHA_DIR/s3"
-          nohup node -e 'const S=require(process.cwd()+"/scripts/backup/node_modules/s3rver");new S({port:17802,address:"127.0.0.1",silent:true,directory:process.env.PILHA_DIR+"/s3",configureBuckets:[{name:"bkp"}]}).run()' > "$PILHA_DIR/s3.log" 2>&1 &
+          mkdir -p "$PILHA_DIR"
+          nohup node scripts/backup/emulador_b2.mjs 17802 > "$PILHA_DIR/b2.log" 2>&1 &
           age-keygen -o "$PILHA_AGE_KEY" 2>/dev/null
           echo "BACKUP_AGE_RECIPIENT=$(age-keygen -y "$PILHA_AGE_KEY")" >> "$GITHUB_ENV"
       - name: Subir a pilha 1 (origem)
@@ -84,7 +79,7 @@ jobs:
         run: node scripts/homologacao/pilha_real.mjs papel
       - name: Backup com o script de produção e o papel só de leitura
         run: |
-          BACKUP_EXIGIR_SOMENTE_LEITURA=true BACKUP_DB_URL="$(cat "$PILHA_DIR/url_backup.txt")" BACKUP_S3_ENDPOINT="$PILHA_S3_URL" BACKUP_S3_ACCESS_KEY_ID="$PILHA_S3_KEY" BACKUP_S3_SECRET_ACCESS_KEY="$PILHA_S3_SECRET" BACKUP_S3_REGION="$PILHA_S3_REGION" \
+          BACKUP_EXIGIR_SOMENTE_LEITURA=true BACKUP_DB_URL="$(cat "$PILHA_DIR/url_backup.txt")" BACKUP_S3_ENDPOINT="$PILHA_S3_URL" BACKUP_S3_ACCESS_KEY_ID="$PILHA_S3_KEY" BACKUP_S3_SECRET_ACCESS_KEY="$PILHA_S3_SECRET" BACKUP_S3_REGION="$PILHA_S3_REGION" BACKUP_RESUMO_FILE="$PILHA_DIR/resumo-backup.json" \
             node scripts/backup/backup_horario.mjs
       - name: Janela do papel - vencimento, sessões, pooler, falha em cada etapa, queda e segunda execução
         run: node scripts/homologacao/pilha_real.mjs janela
@@ -104,8 +99,11 @@ jobs:
       - name: Nuvem - execução mais nova e incompleta no destino (não pode se misturar)
         run: |
           E="$(date -u +%F)/235959-$(openssl rand -hex 8)"
-          for p in "db/$E.dump.age" "schema/$E.sql.age" "storage-manifest/$E.json"; do echo lixo | rclone rcat "$BACKUP_RCLONE_REMOTE/$p"; done
+          node scripts/homologacao/b2_lixo.mjs "db/$E.dump.age" "schema/$E.sql.age" "storage-manifest/$E.json"
+      - name: Nuvem - quem tem a chave de gravação escondeu tudo e gravou lixo por cima (não pode mudar o que se restaura)
+        run: node scripts/homologacao/b2_lixo.mjs --ataque
       - name: Nuvem - baixar a cópia cifrada
+        env: { BACKUP_DEST_ACCESS_KEY_ID: id-leitura, BACKUP_DEST_SECRET_ACCESS_KEY: segredo-leitura }
         run: |
           bash scripts/backup/nuvem/nuvem.sh baixar | tee /tmp/baixar.txt
           grep -q "SEM selo" /tmp/baixar.txt
@@ -126,5 +124,11 @@ jobs:
         run: bash scripts/backup/nuvem/nuvem.sh destruir
       - name: Nuvem - relatório no destino de evidências, só se tudo passou
         run: |
-          EVIDENCIA_ENDPOINT=http://127.0.0.1:17802 EVIDENCIA_ACCESS_KEY_ID=S3RVER EVIDENCIA_SECRET_ACCESS_KEY=S3RVER EVIDENCIA_BUCKET=bkp EVIDENCIA_REGION=us-east-1 node scripts/backup/nuvem/evidencia.mjs restauracao /opt/ensaio/publico
+          export EVIDENCIA_ENDPOINT=http://127.0.0.1:17802 EVIDENCIA_ACCESS_KEY_ID=id-evidencia EVIDENCIA_SECRET_ACCESS_KEY=segredo-evidencia EVIDENCIA_BUCKET=evid
+          node scripts/backup/nuvem/evidencia.mjs backup /tmp/pilha/resumo-backup.json
+          node scripts/backup/nuvem/evidencia.mjs restauracao /opt/ensaio/publico | tee /tmp/evid.txt
+          grep -q "registrado na hora da cópia: sim" /tmp/evid.txt
+          node -e 'const f="/tmp/pilha/resumo-backup.json",r=JSON.parse(fs.readFileSync(f));r.selo_sha256="0".repeat(64);fs.writeFileSync(f,JSON.stringify(r))'
+          node scripts/backup/nuvem/evidencia.mjs backup /tmp/pilha/resumo-backup.json
+          if node scripts/backup/nuvem/evidencia.mjs restauracao /opt/ensaio/publico; then echo "selo diferente do registrado foi aprovado"; exit 1; fi
           if grep -rE "AGE-SECRET|@pilha|eyJ[A-Za-z0-9_-]{20}" /opt/ensaio/publico; then echo "relatório com conteúdo indevido"; exit 1; fi

@@ -8,7 +8,7 @@ test("workflow do backup: agendado, nunca em PR, só main, desligado por padrão
   assert.doesNotMatch(y, /pull_request|push:/);
   assert.match(y, /github\.event_name == 'workflow_dispatch' && \(inputs\.origem == 'manual' \|\| vars\.BACKUP_ATIVO == 'true'\)/, "à mão roda antes de ligar o contínuo; a vigia só com BACKUP_ATIVO");
   assert.match(y, /segunda-vigia:\s+if: [^\n]*'schedule' && vars\.BACKUP_ATIVO == 'true'/, "o agendador do GitHub só confere, nunca copia");
-  assert.match(y, /BACKUP_EXIGIR_COMPLETO: "true"/); assert.match(y, /BACKUP_EXIGIR_SOMENTE_LEITURA: "true"/); assert.match(y, /PGSSLMODE: require/); assert.match(y, /RCLONE_CONFIG_DEST_NO_CHECK_BUCKET: "true"/); assert.match(y, /RCLONE_CONFIG_DEST_REGION:/);
+  assert.match(y, /BACKUP_EXIGIR_COMPLETO: "true"/); assert.match(y, /BACKUP_EXIGIR_SOMENTE_LEITURA: "true"/); assert.match(y, /PGSSLMODE: require/); assert.doesNotMatch(y, /RCLONE_CONFIG|r2\.|Cloudflare|: auto\b/, "destino único, o B2; a região vem do endereço"); assert.match(y, /BACKUP_DEST_ENDPOINT: \$\{\{ secrets\./);
   assert.match(y, /permissions:\s+contents: read/);
   assert.match(y, /environment: backup/);
   assert.match(y, /persist-credentials: false/);

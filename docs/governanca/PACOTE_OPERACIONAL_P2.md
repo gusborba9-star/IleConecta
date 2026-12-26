@@ -53,7 +53,7 @@ O "export de segurança" do plano antigo (schema `public` + 4 tabelas) **não é
 | Segredos do cofre das rotinas (5) | presentes | `p2_baseline.sql` | — | só conferir | não |
 | Segredos de funções (16 nomes, §3.7 da PREPARACAO) | não listáveis por mim (valores não são legíveis) | — | conferir presença no painel | você confere por nome | não (você) |
 | Export de segurança | **não feito** | — | gerar §3 | executar §3 | **sim** (dump do hospedado) |
-| Destino externo do backup (R2/B2/S3) | não configurado (sem evidência) | ambiente `backup` não verificável (API do GitHub 403 neste ambiente) | criar bucket privado com trava de retenção + credencial restrita a ele (listar, ler, gravar, apagar) | você cria | **sim** (credencial) |
+| Destino externo do backup (Backblaze B2, `BACKUP_B2.md`) | não configurado (sem evidência) | ambiente `backup` não verificável (API do GitHub 403 neste ambiente) | criar bucket privado com trava de retenção + credencial restrita a ele (listar, ler, gravar, apagar) | você cria | **sim** (credencial) |
 | Chave `age` | sem evidência de existência | — | gerar par; guardar a privada fora do GitHub | página `scripts/backup/gerador/pagina.html`, no celular; a mestra nunca vai ao GitHub | **sim** (cadastrar a pública como segredo) |
 | URL do banco (pooler, modo sessão, papel `backup_leitura`) | papel criado em 25/12, **desligado e sem senha** | — | criar papel e senha; montar a URL | `supabase/ops/papel_backup_leitura.sql` | **sim** |
 | Segredos do ambiente `backup` + variável `BACKUP_ATIVO` | **não verificáveis** (403) | — | cadastrar (nomes no `BACKUP_HORARIO_RPO.md`) | você cadastra; rodar o workflow à mão uma vez | **sim** |
