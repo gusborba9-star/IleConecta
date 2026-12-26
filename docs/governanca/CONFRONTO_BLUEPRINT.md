@@ -34,6 +34,11 @@ Cada requisito do `BLUEPRINT_DEFINITIVO.md` contra o que o código faz. Não sub
 | 18.5 | Descarte do CPF/CNPJ após 5 anos | ausente | rotina diária; nunca descarta com plano pago, dívida ou fatura mais nova que 5 anos | `verify_0247` |
 | 16 | Abrir publicação antiga por link ou aviso | **quebrado**: só as 50 mais novas abriam | busca a publicação pedida | `tests/ui/lacunas-blueprint.spec.mjs` |
 
+### Fechado depois das publicações (migration 0248)
+| § | Requisito | Estado antes | O que existe agora | Aceite |
+|---|---|---|---|---|
+| 26 | Acesso do titular aos próprios dados | **parcial**: a cópia parou na 0134, sem mensalidades, vínculos, curtidas, salvos, denúncias, acessos e conteúdo da casa | cópia completa, sem dado de terceiros; anotação interna da casa e sinais antifraude ficam para pedido no Suporte | `verify_0248`, com trava para toda tabela nova ligada a uma pessoa |
+
 ### Decisão do proprietário
 | § | Requisito | Estado | Por quê |
 |---|---|---|---|
