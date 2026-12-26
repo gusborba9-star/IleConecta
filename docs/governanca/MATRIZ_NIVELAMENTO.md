@@ -6,8 +6,8 @@ Correções sobre a versão anterior: a `main` **não** estava protegida em 25/1
 ## 1. Estado de referência
 | Plataforma | Estado | Evidência |
 |---|---|---|
-| GitHub | `main` = `218e689384ca138bd404346a26f2de5cacea8205` (merge da #438); regra ativa: PR obrigatória, sem exclusão, sem reescrita, sem exceções | API |
-| Vercel | produção `dpl_jCpEG2PRpE7JqXCVav5R1HJ3WeZQ` READY no mesmo SHA, nos dois domínios | API, `version.json` |
+| GitHub | `main` = `b2795abee81948aeba35803ca0978ac973fb9cb9` (#438 a #443 integradas); regra ativa: PR obrigatória, sem exclusão, sem reescrita, sem exceções | API |
+| Vercel | produção `dpl_1uceUf5D8yKLf9WrjuE9kEPdsMb9` READY no mesmo SHA, nos dois domínios | API, `version.json` |
 | Supabase | 77 migrations, última a 0230; `promocao_estado.sql` com todas as linhas `ok` | consulta no hospedado |
 | Stripe | só TESTE: 3 webhooks; LIVE sem webhook | API |
 
@@ -16,10 +16,10 @@ Correções sobre a versão anterior: a `main` **não** estava protegida em 25/1
 | # | Item | Estado comprovado | Esperado | Divergência | Risco e impacto | Correção | Depende de | A | Aut. | Aceite |
 |---|---|---|---|---|---|---|---|---|---|---|
 | **GitHub** | | | | | | | | | | |
-| 1 | `main` | protegida; 0 aprovações, nenhum check obrigatório | checks obrigatórios | dá para integrar com check vermelho | médio | exigir os 5 checks estáveis | #438 (feita) | proposta pronta | ligar no painel | API lista os 5 |
-| 2 | Publicação de funções | secret do repositório, sem aprovação | Environment com aprovação | caminho antigo aberto | médio: publicar sem você | #439 e `ATIVACAO_SUPABASE_PRODUCAO.md` | merge da #439 | feito | merge, Environment, token | `conferir` verde; secret antigo apagado |
-| 3 | Ações de terceiros | por etiqueta em 6 workflows | por SHA | podem mudar sozinhas | médio | #442; os 2 fluxos antigos saem com o item 2 | — | feito | merge | teste da esteira |
-| 4 | Varredura de segredos | desligada; repositório público. Histórico inteiro varrido em 26/12: nada | ligada | sem alarme | médio | #442 (no CI) e ligar a do GitHub | — | feito | merge; 2 botões | alerta ativo |
+| 1 | `main` | protegida; nenhum check obrigatório | checks obrigatórios | dá para integrar com check vermelho | médio | exigir os 5 checks estáveis | #438 (feita) | proposta pronta | ligar no painel | API lista os 5 |
+| 2 | Publicação de funções | secret do repositório, sem aprovação | Environment com aprovação | caminho antigo aberto | médio: publicar sem você | #439 e `ATIVACAO_SUPABASE_PRODUCAO.md` | — (#439 integrada) | feito | Environment, token | `conferir` verde; secret antigo apagado |
+| 3 | Ações de terceiros | por etiqueta em 6 workflows | por SHA | podem mudar sozinhas | médio | #442 integrada; os 2 fluxos antigos saem com o item 2 | — | feito | — | teste da esteira |
+| 4 | Varredura de segredos | desligada; repositório público. Histórico inteiro varrido em 26/12: nada | ligada | sem alarme | médio | #442 (no CI, integrada) e ligar a do GitHub | — | feito | 2 botões | alerta ativo |
 | 5 | Workflows temporários (2) e 40 branches já integradas | ativos no GitHub, fora da `main` | desativados | sobra | baixo | desativar no painel; branches: opcional | — | — | painel | não aparecem |
 | 6 | Secrets e Environments | a API recusa a leitura | conferidos por nome | **não verificável por mim** | — | workflow *Conferir segredos do P2* | item 15 | feito | aprovar execução | "Tudo certo" |
 | **Vercel** | | | | | | | | | | |
@@ -81,16 +81,5 @@ Resíduo: 2 clientes de teste sem cartão na sandbox (19/12 e 25/12, marca `idem
 ## 4. Caminho crítico
 **Conta B2 → prova → backup real → restauração → janela A (P4 a P6) → janela B (P7) → janela C (P8) → H2 e segundo fator → abertura.** O gargalo é o item 15: nada muda no banco antes dele. Itens 1, 2, 4, 5, 8 e 9 são independentes e podem andar já. P11 (0236, 0237) fica para cerca de 30 dias depois. Janelas: `PROMOCAO_DO_BANCO.md`.
 
-## 5. Conclusão por domínio
-Contagem de critérios verificáveis atendidos **hoje, no ar**. O que está só em PR ou só testado não conta.
-| Domínio | Atendidos | Falta |
-|---|---|---|
-| GitHub | 3 de 7 (43%): `main` protegida; toda mudança por PR; CI cobre banco, funções, financeiro e restauração | checks obrigatórios; publicação com aprovação; ações fixadas; varredura de segredos |
-| Vercel | 3 de 6 (50%): produção = `main`; domínios e TLS; sem erro de execução | previews com login; variáveis isoladas; plano comercial |
-| Banco | 3 de 7 (43%): igual ao repositório até a 0230; RLS em tudo; visitante sem escrita | P4; P5; P6; P8 |
-| Edge Functions | 1 de 10 (10%) | nove publicações |
-| Rotinas | 1 de 4 (25%): agendador sem falha | sem estouro; execução rastreada; aviso ao dono |
-| Backup | 2 de 6 (33%): código integrado; restauração provada com dado sintético | prova no B2 real; backup real; restauração real; 7 dias contínuos |
-| Financeiro (Stripe) | 3 de 7 (43%): V1; confronto TEST × livro; nenhum evento pendente | P8; H2; conta LIVE; cobrança real mínima |
-| Autenticação | 2 de 5 (40%): limite de cadastro por rede; segundo fator implementado e testado | segundo fator no banco; dono cadastrado; exigência ligada |
-| Proprietário e jurídico | 0 de 6 confirmados por evidência | Termos e preços finais; retenção (LGPD); operadores na Política; teto de IA; teste de vídeo; limpeza dos dados de teste |
+## 5. Situação do produto e da operação
+A tabela de percentuais saiu: misturava produto pronto com infraestrutura ainda não contratada. O estado, separado em cinco categorias, com cronograma e critérios de aceite, está em `LANCAMENTO.md`.

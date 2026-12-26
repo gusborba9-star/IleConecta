@@ -4,12 +4,13 @@ Estados: **testado** = provado localmente ou no CI · **pilha real** = provado n
 
 | Camada | Estado | Evidência |
 |---|---|---|
-| Site | **no ar** no SHA `218e689` (`main`, merge da #438); domínio principal e `www` | Vercel, `version.json` |
+| Produto, ponta a ponta | **testado**: 38 jornadas e 80 telas no navegador, com login, API, banco e 10 funções reais; também com o banco como está hoje (0230) · fornecedores externos **simulados** | `tests/jornadas/`; `LANCAMENTO.md` |
+| Site | **no ar** no SHA `b2795ab` (`main`, #438 a #443 integradas); domínio principal e `www` | Vercel, `version.json` |
 | Banco hospedado | **no ar** na 0230; **idêntico ao repositório até a 0230** (3.069 objetos iguais, 1 diferença textual aceita) | `comparar.mjs banco` com a impressão digital lida em 25/12 |
 | Migrations 0231, 0232, 0234–0243 (**12**) | testado e ensaiado do estado do hospedado até o P8 · **pendente** de promoção | `verify_promocao`, `verify_*`, job `pilha` |
 | Migration 0233 | **proibida** (substituída pela 0241) | lista branca do `PACOTE_OPERACIONAL_P2.md`; testes |
 | Funções de borda | 9 das 10 à frente do hospedado (só `send-email` igual) · testado · **pendente** de publicação | comparação fonte a fonte em 25/12 |
-| Financeiro Connect (`payments` + 0242) | testado ponta a ponta com a função real · Stripe **simulado** · H2 **pendente** | `run_e2e.mjs` 127/127 |
+| Financeiro Connect (`payments` + 0242) | testado ponta a ponta com a função real · Stripe **simulado** · H2 **pendente** | `run_e2e.mjs` 128/128 (novo caso: o aviso do Stripe nunca chega) |
 | Cobrança da plataforma (`platform-billing`) | **V1 aprovado: 20/20** com Stripe TEST real, em sandbox isolada (25/12) · publicação **pendente** | execução 51878564317; 2 furos de tarifa corrigidos na 0243 (não aplicada) |
 | Segundo fator (MFA) | **pilha real** (cadastro, código, aal2, exigência) · em produção **pendente** (0 fatores cadastrados) | job `pilha` |
 | Rotinas | no ar: 38 ativas, sem falha do agendador em 7 dias, **mas de 1 a 4 em cerca de 187 chamadas estouram o tempo a cada 6 h** sem ninguém ver · a correção (0234/0241) está **pendente** | leitura de `cron.job_run_details` e `net._http_response` |
