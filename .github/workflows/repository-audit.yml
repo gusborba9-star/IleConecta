@@ -19,11 +19,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout exact PR head SHA
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
         with:
           node-version: 22
       - name: Record toolchain
@@ -42,7 +42,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Upload regenerated lockfile for review
         if: always() && steps.diagnostic_install.outcome == 'success'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: diagnostic-package-lock
           path: package-lock.json
@@ -83,7 +83,7 @@ jobs:
           cp /tmp/npm-audit-full.json npm-audit-full.json
       - name: Upload full dependency audit report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: full-dependency-audit
           path: npm-audit-full.json
