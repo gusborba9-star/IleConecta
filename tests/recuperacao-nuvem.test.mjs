@@ -12,7 +12,7 @@ const T = (s) => Date.parse(s), H = 3600000;
 
 test("separação de poderes: quem copia não decifra, quem decifra não entra no banco nem grava no backup", () => {
   assert.doesNotMatch(bk, /BACKUP_AGE_KEY|ENSAIO_TAX_ID_KEY/); assert.doesNotMatch(rs, /BACKUP_DB_URL|BACKUP_S3_|supabase\.co/);
-  assert.match(rs, /environment: restauracao/); assert.match(rs, /NUVEM_EXIGIR_SO_LEITURA: "true"/); assert.match(bk, /environment: backup/);
+  assert.match(rs, /environment: restauracao/); assert.match(readFileSync("scripts/backup/nuvem/baixar_copia.mjs", "utf8"), /papel: "leitura"/); assert.match(bk, /environment: backup/);
 });
 test("workflows com segredo: só main, nunca PR, sem artifact nem cache, ações fixadas por SHA, executor fixo", () => {
   for (const y of [bk, rs]) {
@@ -58,7 +58,7 @@ test("vigia de ponta a ponta com GitHub, e-mail e bucket simulados: desligada n�
     const n = () => idas.filter(([u]) => u.includes("resend")).length, a = n(); email = 200; await rodar(env, t + 8 * 60000); assert.ok(n() > a, "o aviso não entregue volta"); const c = n(); await rodar(env, t + 23 * 60000); assert.equal(n(), c, "entregue, não repete");
     assert.equal(idas.filter(([u]) => u.includes("restauracao")).length, 1, "um pedido de ensaio por mês");
   } finally { globalThis.fetch = real; }
-  assert.equal((await vigia.fetch()).status, 404); assert.match(readFileSync("infra/vigia/wrangler.toml", "utf8"), /LIGADA = "nao"/); assert.doesNotMatch(readFileSync("infra/vigia/wrangler.toml", "utf8"), /ileconecta-backup"/);
+  assert.equal((await vigia.fetch()).status, 404); assert.match(readFileSync("infra/vigia/wrangler.toml", "utf8"), /LIGADA = "nao"/); assert.doesNotMatch(readFileSync("infra/vigia/wrangler.toml", "utf8"), /ileconecta-backup"|r2_buckets/);
 });
 test("esquema: função, política ou permissão alterada é acusada; ordem de GRANT e dono não são diferença", () => {
   const bloco = (n, t, c, o = "a") => `--\n-- Name: ${n}; Type: ${t}; Schema: public; Owner: ${o}\n--\n\n${c}\n\n`, a = objetosDoEsquema(bloco("f()", "FUNCTION", "create function f() 1;") + bloco("TABLE t", "ACL", "GRANT A;\nGRANT B;"));

@@ -4,6 +4,8 @@
 
 **Estado:** workflow e scripts **prontos e provados em ambiente descartável (PostgreSQL local + três servidores S3 emulados com assinatura SigV4 e cliente AWS reais); DESLIGADOS** (nada configurado, nada executado no hospedado). Capacidade **NÃO homologada**: faltam as credenciais externas (abaixo) e um ensaio contra o Supabase Storage e o destino reais. Ligar exige ações suas (abaixo). Meta **melhor esforço**: o plano Free não tem PITR nem backup diário baixável, e o GitHub Actions pode atrasar ou pular agendamentos.
 
+> **Destino: Backblaze B2** desde a adaptação de 25/12/2026. Trava, retenção, chaves e o que falta provar: `BACKUP_B2.md`.
+
 ## O que cada camada é (cópias separadas, provas separadas)
 | Camada | Onde fica | Como é copiada | Prova local |
 |---|---|---|---|
@@ -19,7 +21,7 @@ Fora de qualquer backup do banco: segredos (recriar pelos NOMES), Edge Functions
 2. Antes de copiar, mede a idade da cópia anterior; se > 90 min, **refaz a cópia e reprova a execução** (o GitHub avisa por e-mail): é o alarme de RPO violado.
 3. **Bytes do Storage** (depois do dump): cada arquivo é **cifrado** e vai para `storage/<bucket>/<chave>.age` no destino; objeto alterado na origem vira versão em `storage-versoes/…/<sha256-16>` (o original do backup fica intacto); objeto apagado na origem **permanece** no backup; cada rodada grava `storage-manifest/AAAA-MM-DD/HHMMSS.json` e é **verificada** na hora (md5 lido × ETag da origem × ETag gravado; sha256 no manifesto; nada da origem pode faltar). Falha de integridade reprova a execução. O log nunca mostra nomes de arquivo (o repositório é público); eles ficam no manifesto, no destino privado.
 4. Dump, esquema e complementos são **cifrados com `age`** (chave pública) antes de sair do runner e enviados a `db/<execução>.dump.age`, `schema/…`, `complementos/…`; por último, com os arquivos conferidos, o **selo** `manifest/<execução>.json` (hash de tudo). Sem selo a execução não conta.
-5. Retenção, por conjunto completo: horários por 48 h; depois só o primeiro de cada dia (UTC), por 30 dias. Arquivos do Storage: nunca apagados.
+5. Retenção, por conjunto completo: horários por 48 h; depois só o primeiro de cada dia (UTC), por 30 dias. O vencido é escondido e o bucket o apaga 7 dias depois. Arquivos do Storage: nunca apagados.
 6. Sem configuração completa (inclusive a dos arquivos) a execução **reprova** e diz **só os nomes** do que falta: cópia parcial nunca termina verde.
 
 ## Restauração (ensaiada de ponta a ponta na pilha real do Supabase, com dados sintéticos)

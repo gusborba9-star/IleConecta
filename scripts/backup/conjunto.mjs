@@ -14,6 +14,8 @@ export const nomeDoSelo = (execucao) => `manifest/${execucao}.json`;
 /** Execução a que pertence um caminho (com ou sem a pasta da parte); null se o nome não for de um conjunto. */
 export const execucaoDe = (caminho) => { const m = /(?:^|\/)(\d{4}-\d{2}-\d{2}\/\d{6}-[0-9a-f]{16})\.(?:json|dump\.age|sql\.age)$/.exec(String(caminho)); return m ? m[1] : null; };
 export const quandoDe = (execucao) => Date.parse(`${execucao.slice(0, 10)}T${execucao.slice(11, 13)}:${execucao.slice(13, 15)}:${execucao.slice(15, 17)}Z`);
+/** Conjunto com data adiante do relógio não é nosso: aceito, seria "o mais novo" para sempre. */
+export const FOLGA_RELOGIO = 10 * 60000;
 /** "DEST:bucket/a/b" → "a/b" (vazio se não houver). */
 export const prefixoDoRemoto = (remoto) => String(remoto).replace(/^[^:]*:/, "").replace(/\/+$/, "").split("/").slice(1).join("/");
 
@@ -25,6 +27,8 @@ export function conferirSelo(selo, execucao) {
   for (const p of Object.keys(PARTES)) if (selo.partes?.[p]?.nome !== nomeDaParte(p, execucao) || !hex(selo.partes[p].cifrado_sha256)) erro(`${p} não pertence a esta execução`);
   if (![selo.dump_sha256, selo.schema_sha256, selo.complementos_sha256].every(hex)) erro("faltam os hashes do conteúdo");
   if (selo.arquivos?.nome !== nomeDosArquivos(execucao) || !hex(selo.arquivos.sha256)) erro("a lista de arquivos do Storage não pertence a esta execução");
+  // destino com versões (B2): cada pedaço é baixado pela versão anotada aqui; sem ela, quem grava por cima escolheria o que se restaura
+  if (selo.travado && ![...Object.values(selo.partes), selo.arquivos].every((x) => /^[\w.-]{8,200}$/.test(String(x.versao_id ?? "")))) erro("falta a versão de um pedaço");
   return selo;
 }
 /** A lista de arquivos tem de ser exatamente a selada, e declarar por dentro a mesma execução. */
@@ -42,11 +46,14 @@ export function escolher(selos, partes) {
   const sem = new Set(partes.map(execucaoDe).filter((e) => e && !l.includes(e) && (!execucao || e > execucao)));
   return { execucao, incompletasMaisNovas: sem.size };
 }
-/** Retenção por CONJUNTO: selados das últimas 48 h; depois o primeiro selado de cada dia (UTC), por 30 dias. Execução sem selo sai depois de 48 h. O selo sai antes dos pedaços: nunca sobra selo de conjunto desfeito. */
+/** Retenção por CONJUNTO: selados das últimas 48 h; depois o primeiro selado de cada dia (UTC), por 30 dias. Execução sem selo sai depois de 48 h. Devolve quem fica: (execução) → true/false. */
+export function manter(caminhos, agora) {
+  const idadeH = (e) => (agora.getTime() - quandoDe(e)) / 3600000, primeiro = {};
+  for (const e of [...new Set(caminhos.filter((p) => p.startsWith("manifest/")).map(execucaoDe).filter(Boolean))].sort()) primeiro[e.slice(0, 10)] ??= e;
+  return (e) => idadeH(e) <= 48 || (idadeH(e) <= 24 * 30 && primeiro[e.slice(0, 10)] === e);
+}
+/** O que a limpeza retira. O selo sai antes dos pedaços: nunca sobra selo de conjunto desfeito. */
 export function paraApagar(caminhos, agora) {
-  const idadeH = (e) => (agora.getTime() - quandoDe(e)) / 3600000, xs = caminhos.map((p) => ({ p, e: execucaoDe(p) })).filter((x) => x.e && Number.isFinite(idadeH(x.e)));
-  const selados = [...new Set(xs.filter((x) => x.p.startsWith("manifest/")).map((x) => x.e))].sort(), primeiro = {};
-  for (const e of selados) primeiro[e.slice(0, 10)] ??= e;
-  const fica = (e) => idadeH(e) <= 48 || (idadeH(e) <= 24 * 30 && primeiro[e.slice(0, 10)] === e);
-  return xs.filter((x) => !fica(x.e)).map((x) => x.p).sort((a, b) => b.startsWith("manifest/") - a.startsWith("manifest/") || (a < b ? -1 : 1));
+  const fica = manter(caminhos, agora);
+  return caminhos.filter((p) => { const e = execucaoDe(p); return e && Number.isFinite(quandoDe(e)) && !fica(e); }).sort((a, b) => b.startsWith("manifest/") - a.startsWith("manifest/") || (a < b ? -1 : 1));
 }

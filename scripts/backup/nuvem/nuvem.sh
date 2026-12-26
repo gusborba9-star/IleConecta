@@ -1,7 +1,7 @@
 #!/bin/bash
 # Restauração de prova na NUVEM, num executor descartável (VM nova por job). Cada fase é um passo separado do workflow, com os segredos só da fase:
 #   preparar   sem segredos   usuário isolado, contêineres sem saída para a internet, Supabase local
-#   baixar     leitura do R2  traz a cópia ainda CIFRADA
+#   baixar     só leitura     traz a cópia ainda CIFRADA
 #   isolar     sem segredos   prova, por tentativa, que nem o processo da restauração nem os contêineres alcançam a internet (inclusive DNS e metadados da VM)
 #   restaurar  chave privada  só aqui algo é decifrado: usuário sem rede, sem sudo, sem Docker, segredos em memória
 #   destruir   sem segredos   pilha, volumes, chaves e textos decifrados; confere que nada sobrou
@@ -34,7 +34,7 @@ P
   : > /tmp/pilha-nuvem/env; GITHUB_ENV=/tmp/pilha-nuvem/env bash "$raiz/scripts/homologacao/pilha_subir.sh" > /tmp/pilha-nuvem/subida.log 2>&1 || { tail -5 /tmp/pilha-nuvem/subida.log; exit 1; }
   diz "Supabase local no ar, vazio" ;;
 baixar)
-  BACKUP_ESPELHO_DIR=$W/espelho NUVEM_LOG_PUBLICO=true node "$raiz/scripts/backup/nuvem/baixar_copia.mjs" ;;
+  BACKUP_ESPELHO_DIR=$W/espelho BACKUP_SELO_SAIDA=$W/publico/selo.json NUVEM_LOG_PUBLICO=true node "$raiz/scripts/backup/nuvem/baixar_copia.mjs" ;;
 isolar)
   . /tmp/pilha-nuvem/env; bad=0
   passa() { echo "PASS [B9] $1"; echo "$1" >> $W/publico/isolamento.txt; }; falha() { echo "FAIL [B9] $1"; bad=1; }

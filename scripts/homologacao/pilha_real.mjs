@@ -7,7 +7,7 @@
 //   restaurar  (em pilha NOVA e vazia) decifra e restaura banco, arquivos e donos; mede o tempo
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { spawnSync, spawn } from "node:child_process";
-import { conferirSelo, escolher, nomeDoSelo } from "../backup/conjunto.mjs";
+import { conferirSelo, nomeDoSelo } from "../backup/conjunto.mjs";
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -231,26 +231,27 @@ async function janela() {
 
   // ---- a cópia de verdade, com o script do workflow, falhando em cada etapa ----
   const bin = join(DIR, "bin-falha"); mkdirSync(bin, { recursive: true });
-  const real = Object.fromEntries(["pg_dump", "psql", "age", "rclone"].map((x) => [x, cmd("sh", ["-c", `command -v ${x}`]).out.trim()]));
+  const real = Object.fromEntries(["pg_dump", "psql", "age"].map((x) => [x, cmd("sh", ["-c", `command -v ${x}`]).out.trim()]));
   const envB = { ...E, BACKUP_JANELA: "true", BACKUP_EXIGIR_SOMENTE_LEITURA: "true", BACKUP_EXIGIR_COMPLETO: "true", BACKUP_DB_URL: url, BACKUP_RCLONE_REMOTE: "DEST:bkp/falhas", BACKUP_S3_ENDPOINT: E.PILHA_S3_URL, BACKUP_S3_ACCESS_KEY_ID: E.PILHA_S3_KEY, BACKUP_S3_SECRET_ACCESS_KEY: E.PILHA_S3_SECRET, BACKUP_S3_REGION: E.PILHA_S3_REGION };
-  const copia = (extra = {}) => cmd("node", [join(raiz, "scripts/backup/backup_horario.mjs")], undefined, { ...envB, ...extra }), selos = () => (JSON.parse(cmd("rclone", ["lsjson", "-R", "--files-only", "DEST:bkp/falhas/manifest"]).out || "[]")).length;
-  const falhas = [["trava de privilégio", "psql", '*pg_auth_members*'], ["dump do banco", "pg_dump", "*-Fc*"], ["dump do esquema", "pg_dump", "*-s\\ *"], ["complementos", "psql", "*complementos.sql*"], ["cifra", "age", "*db.enc*"], ["envio", "rclone", "*copyto*db.enc*"], ["selo", "rclone", "*copyto*manifest.json*"]];
+  const copia = (extra = {}) => cmd("node", [join(raiz, "scripts/backup/backup_horario.mjs")], undefined, { ...envB, ...extra }), ctl = async (c) => (await fetch(`${E.BACKUP_DEST_ENDPOINT}/__ctl`, { method: "POST", body: JSON.stringify(c) })).json(), selos = async () => (await ctl({ visiveis: ["bkp", "falhas/manifest/"] })).length;
+  const falhas = [["trava de privilégio", "psql", '*pg_auth_members*'], ["dump do banco", "pg_dump", "*-Fc*"], ["dump do esquema", "pg_dump", "*-s\\ *"], ["complementos", "psql", "*complementos.sql*"], ["cifra", "age", "*db.enc*"], ["envio", null, "falhas/db/"], ["selo", null, "falhas/manifest/"]];
   for (const [nome, prog, padrao] of falhas) {
     for (const x of Object.keys(real)) writeFileSync(join(bin, x), `#!/bin/sh\n${x === prog ? `case "$*" in ${padrao}) echo falha-simulada >&2; exit 9;; esac\n` : ""}exec ${real[x]} "$@"\n`, { mode: 0o755 });
-    abrir(); const r = copia({ PATH: `${bin}:${E.PATH}` }), fechada = fora(); ok(`falha em "${nome}": execução reprova, janela já fechada, nada selado`, !r.ok && /falha-simulada/.test(r.out + r.err) && fechada && selos() === 0, `${r.out.slice(-160)}`); if (!fechada) psql("select backup_ops.fechar()");
+    if (!prog) await ctl({ falhas: [{ op: "PutObject", chave: padrao, status: 403, codigo: "AccessDenied" }] });
+    abrir(); const r = copia({ PATH: `${bin}:${E.PATH}` }), fechada = fora(), nSelos = await selos(); if (!prog) await ctl({ falhas: [] }); ok(`falha em "${nome}": execução reprova, janela já fechada, nada selado`, !r.ok && /falha-simulada/.test(r.out + r.err) && fechada && nSelos === 0, `${r.out.slice(-160)}`); if (!fechada) psql("select backup_ops.fechar()");
   }
-  abrir(); const sem = copia({ BACKUP_S3_SECRET_ACCESS_KEY: "errada" }); ok("falha nos arquivos do Storage: reprova, janela já fechada, nada selado", !sem.ok && fora() && selos() === 0 && /NÃO selada/.test(sem.out));
+  abrir(); const sem = copia({ BACKUP_S3_SECRET_ACCESS_KEY: "errada" }); ok("falha nos arquivos do Storage: reprova, janela já fechada, nada selado", !sem.ok && fora() && await selos() === 0 && /NÃO selada/.test(sem.out));
 
   // ---- interrupção abrupta: o executor morre no meio do dump ----
-  writeFileSync(join(bin, "pg_dump"), `#!/bin/sh\nexec ${real.psql} -X -q -d "$BACKUP_DB_URL" -c "select pg_sleep(600)"\n`, { mode: 0o755 }); for (const x of ["psql", "age", "rclone"]) writeFileSync(join(bin, x), `#!/bin/sh\nexec ${real[x]} "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(bin, "pg_dump"), `#!/bin/sh\nexec ${real.psql} -X -q -d "$BACKUP_DB_URL" -c "select pg_sleep(600)"\n`, { mode: 0o755 }); for (const x of ["psql", "age"]) writeFileSync(join(bin, x), `#!/bin/sh\nexec ${real[x]} "$@"\n`, { mode: 0o755 });
   abrir(); const m = spawn("node", [join(raiz, "scripts/backup/backup_horario.mjs")], { env: { ...envB, PATH: `${bin}:${E.PATH}` }, detached: true, stdio: "ignore" }); for (let i = 0; i < 100 && psql("select count(*) from pg_stat_activity where usename='backup_leitura' and query like '%pg_sleep(600)%' and state='active'") === "0"; i++) await espera(100);
   const vivas = sessoes(); process.kill(-m.pid, "SIGKILL"); vencer(4); for (let i = 0; i < 60 && psql("select rolcanlogin from pg_roles where rolname='backup_leitura'") !== "f"; i++) await espera(1000);
-  ok("executor morto no meio do dump: sem ninguém agir, prazo e guarda deixam o banco sem login e sem sessão", vivas > 0 && await sozinha() && fora() && psql("select rolcanlogin from pg_roles where rolname='backup_leitura'") === "f" && selos() === 0, `${vivas} sessão(ões) no momento da queda`);
+  ok("executor morto no meio do dump: sem ninguém agir, prazo e guarda deixam o banco sem login e sem sessão", vivas > 0 && await sozinha() && fora() && psql("select rolcanlogin from pg_roles where rolname='backup_leitura'") === "f" && await selos() === 0, `${vivas} sessão(ões) no momento da queda`);
   const marca = join(DIR, "marca-janela"); abrir(); const canc = encerra({ BACKUP_DB_URL: url, BACKUP_JANELA_MARCA: marca }), dup = encerra({ BACKUP_DB_URL: url, BACKUP_JANELA_MARCA: marca }), sem2 = encerra({ BACKUP_DB_URL: url });
   ok("passo final do workflow (cancelamento): encerra; repetir não tenta entrar de novo; sem a marca, reconhece que já está fechada", canc.ok && /do banco encerrada/.test(canc.out) && fora() && /já encerrada por esta/.test(dup.out) && /já estava fechada/.test(sem2.out), dup.out + sem2.out + sem2.err);
 
   // ---- segunda execução ----
-  abrir(); await peloPooler(); const c1 = copia({ BACKUP_DB_URL: viaPooler }), s1 = selos(), morta = sessoes(), c2 = copia(), s2 = selos(); ok("a cópia boa, pelo pooler, encerra a janela por conta própria e sela um conjunto", c1.ok && s1 === 1 && morta === 0 && psql("select motivo from backup_ops.janelas order by id desc limit 1") === "copia_ok", c1.out.slice(-300) + c1.err.slice(-200));
+  abrir(); await peloPooler(); const c1 = copia({ BACKUP_DB_URL: viaPooler }), s1 = await selos(), morta = sessoes(), c2 = copia(), s2 = await selos(); ok("a cópia boa, pelo pooler, encerra a janela por conta própria e sela um conjunto", c1.ok && s1 === 1 && morta === 0 && psql("select motivo from backup_ops.janelas order by id desc limit 1") === "copia_ok", c1.out.slice(-300) + c1.err.slice(-200));
   ok("segunda execução em seguida: não entra no banco, reprova e não altera o conjunto já selado", !c2.ok && s2 === 1 && fora(), c2.out.slice(-200));
   ok("repescagem da hora: não abre se a cópia deu certo; abre se falhou", psql("select backup_ops.repescar()") === "sem repescagem" && (psql("update backup_ops.janelas set motivo = 'copia_falhou'"), /^ABERTA/.test(psql("select backup_ops.repescar()")))); psql("select backup_ops.fechar()");
 
@@ -280,10 +281,10 @@ async function restaurar() {
   const adm = DB.replace("//postgres:", "//supabase_admin:"); cmd("psql", ["-X", "-q", "-d", adm], "alter system set cron.launch_active_jobs = off;\nselect pg_reload_conf();");
   ok("o projeto novo está vazio", psql("select count(*) from auth.users") === "0" && psql("select count(*) from pg_tables where schemaname='public'") === "0");
   const R = join(DIR, "baixado"); mkdirSync(R, { recursive: true });
-  const { execucao } = escolher(JSON.parse(cmd("rclone", ["lsjson", "-R", "--files-only", `${E.BACKUP_RCLONE_REMOTE}/manifest`]).out || "[]").map((x) => `manifest/${x.Path}`), []);
-  cmd("rclone", ["copyto", `${E.BACKUP_RCLONE_REMOTE}/${nomeDoSelo(execucao)}`, join(R, "manifest.json")]); const man = conferirSelo(JSON.parse(readFileSync(join(R, "manifest.json"), "utf8")), execucao);
+  const { baixar } = await import("../backup/nuvem/baixar_copia.mjs"), { abrirDestino } = await import("../backup/destino.mjs"), d0 = await abrirDestino({ ...E, BACKUP_DEST_ACCESS_KEY_ID: "id-leitura", BACKUP_DEST_SECRET_ACCESS_KEY: "segredo-leitura" }, { papel: "leitura" });
+  const { execucao } = await baixar({ s3: d0.s3, bucket: d0.bucket, prefixo: d0.prefixo, dir: R, versoes: true }), man = conferirSelo(JSON.parse(readFileSync(join(R, nomeDoSelo(execucao)), "utf8")), execucao);
   for (const [p, s] of [["db", "db.dump"], ["complementos", "comp.sql"]]) {
-    const cif = join(R, `${s}.age`), c = cmd("rclone", ["copyto", `${E.BACKUP_RCLONE_REMOTE}/${man.partes[p].nome}`, cif]), d = cmd("age", ["-d", "-i", E.PILHA_AGE_KEY, "-o", join(R, s), cif]); ok(`${s} baixado do destino externo e decifrado com a chave privada`, c.ok && d.ok, d.err || c.err);
+    const cif = join(R, man.partes[p].nome), d = cmd("age", ["-d", "-i", E.PILHA_AGE_KEY, "-o", join(R, s), cif]); ok(`${s} baixado do destino externo e decifrado com a chave privada`, d.ok, d.err);
   }
   ok("hash do dump e dos complementos confere com o manifesto", sha(readFileSync(join(R, "db.dump"))) === man.dump_sha256 && sha(readFileSync(join(R, "comp.sql"))) === man.complementos_sha256);
   const rp = (fase) => cmd("node", [join(raiz, "scripts/backup/restaurar_projeto.mjs"), join(R, "db.dump"), join(R, "comp.sql"), fase], undefined, env);

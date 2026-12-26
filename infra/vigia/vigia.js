@@ -2,8 +2,9 @@
 //  minuto 7 de cada hora: aciona a cópia (workflow_dispatch). Minuto 15: se a desta hora não apareceu, aciona de novo (a janela do banco fecha aos 25).
 //  a cada 15 min: mede a idade da última cópia CONCLUÍDA e avisa por e-mail quando passa do limite e quando volta.
 //  1x por dia: fecha o RPO real do dia anterior (maior intervalo entre cópias). 1x por mês: pede a restauração de prova, que espera a aprovação do proprietário.
-// Não tem credencial do banco, nem do bucket do backup, nem chave age. Só: bucket de EVIDÊNCIAS (binding EVIDENCIAS), token do GitHub restrito a Actions deste repositório, e-mail.
+// Não tem credencial do banco, nem do bucket do backup, nem chave age. Só: chave do bucket de EVIDÊNCIAS no Backblaze B2 (b2.js), token do GitHub restrito a Actions deste repositório, e-mail.
 // Sem página pública: qualquer visita recebe 404.
+import { balde } from "./b2.js";
 export const LIMITE_MIN = 90, LIMITE_ENSAIO_DIAS = 35, REPETIR_AVISO_H = 6;
 const min = (a, b) => Math.round((a - b) / 60000);
 
@@ -18,6 +19,7 @@ export function decidir({ agora, ultimo, restauracao, estado = {}, acionado = nu
     if (!ruim && a) { avisos.push({ nome, texto: textoBom, resolvido: true }); delete novo[nome]; }
   };
   regra("rpo", idade === null || idade > LIMITE_MIN, idade === null ? "Não existe nenhuma cópia concluída do banco." : `A última cópia concluída tem ${idade} minutos (limite ${LIMITE_MIN}).`, `As cópias voltaram ao normal: a última tem ${idade} minutos.`);
+  regra("adulteracao", ultimo?.alertas > 0, `A última cópia encontrou ${ultimo?.alertas} sinal(is) de que alguém mexeu no destino do backup. As versões originais estão travadas. Trocar a chave de gravação do B2.`, "Nenhum sinal de alteração nas cópias.");
   const r = Date.parse(restauracao?.quando), dias = Number.isFinite(r) ? (agora - r) / 86400000 : null, ruimR = dias === null || dias > LIMITE_ENSAIO_DIAS || restauracao.aprovado !== true;
   regra("ensaio", ruimR, dias === null ? "Nenhuma restauração de prova foi registrada." : restauracao.aprovado !== true ? "A última restauração de prova REPROVOU: o backup pode não ser recuperável." : `A última restauração de prova tem ${Math.round(dias)} dias (limite ${LIMITE_ENSAIO_DIAS}).`, "A restauração de prova está em dia e aprovada.");
   return { acionar, avisos, estado: novo, idade };
@@ -29,7 +31,8 @@ export function rpoDoDia(dia, horas, ultimaAnterior = null) {
   return { dia, copias: horas.length, maior_intervalo_min: Math.round(maior / 60000), dentro_do_limite: maior <= LIMITE_MIN * 60000 };
 }
 
-async function lerJson(b, k) { try { const o = await b.get(k); return o ? JSON.parse(await o.text()) : null; } catch { return null; } }
+/** null = não existe. Fora do ar é erro, não "nenhuma cópia". */
+async function lerJson(b, k) { const o = await b.get(k); return o ? JSON.parse(await o.text()) : null; }
 async function acionarWorkflow(env, arquivo, inputs) {
   const r = await fetch(`https://api.github.com/repos/${env.REPOSITORIO}/actions/workflows/${arquivo}/dispatches`, { method: "POST", signal: AbortSignal.timeout(15000),
     headers: { Authorization: `Bearer ${env.TOKEN_GITHUB}`, Accept: "application/vnd.github+json", "User-Agent": "vigia-backup", "X-GitHub-Api-Version": "2022-11-28" }, body: JSON.stringify({ ref: "main", inputs }) });
@@ -40,10 +43,16 @@ async function avisar(env, assunto, texto) {
   if (!r.ok) throw new Error(`e-mail recusado (${r.status})`);
 }
 export async function rodar(env, agora) {
-  const b = env.EVIDENCIAS, d = new Date(agora), erros = [], tenta = async (n, f) => { try { await f(); return true; } catch (e) { erros.push(`${n}: ${e.message}`); return false; } };
-  const [ultimo, restauracao, mem] = await Promise.all([lerJson(b, "estado/ultimo.json"), lerJson(b, "estado/restauracao.json"), lerJson(b, "estado/vigia.json")]);
-  const x = decidir({ agora, ultimo, restauracao, estado: mem?.avisos ?? {}, acionado: mem?.acionado ?? null }), novo = { avisos: x.estado, acionado: mem?.acionado ?? null, rpo_ate: mem?.rpo_ate ?? null, ensaio_em: mem?.ensaio_em ?? null, visto: d.toISOString() };
   if (env.LIGADA !== "sim") return { desligada: true };
+  const b = env.EVIDENCIAS ?? balde(env), d = new Date(agora), erros = [], tenta = async (n, f) => { try { await f(); return true; } catch (e) { erros.push(`${n}: ${e.message}`); return false; } };
+  let lido; try { lido = await Promise.all(["ultimo", "restauracao", "vigia"].map((x) => lerJson(b, `estado/${x}.json`))); }
+  catch (e) {   // sem o B2 não há memória: aciona a cópia na hora certa (ela reprova sozinha se o destino estiver fora) e avisa em horário fixo, de 6 em 6 horas, para não virar enxurrada
+    const m = d.getUTCMinutes(); if (m >= 7 && m < 15) await tenta("acionar", () => acionarWorkflow(env, "backup-horario.yml", { origem: "agendada" }));
+    if (d.getUTCHours() % REPETIR_AVISO_H === 0 && m < 15) await tenta("aviso", () => avisar(env, "ATENÇÃO: backup do Ilê Conecta", `A vigia não conseguiu ler as evidências no Backblaze B2 (${e.message}). A idade da cópia é desconhecida.`));
+    return { cega: true, erros };
+  }
+  const [ultimo, restauracao, mem] = lido;
+  const x = decidir({ agora, ultimo, restauracao, estado: mem?.avisos ?? {}, acionado: mem?.acionado ?? null }), novo = { avisos: x.estado, acionado: mem?.acionado ?? null, rpo_ate: mem?.rpo_ate ?? null, ensaio_em: mem?.ensaio_em ?? null, visto: d.toISOString() };
   if (x.acionar && await tenta("acionar", () => acionarWorkflow(env, "backup-horario.yml", { origem: "agendada" }))) novo.acionado = agora;
   const mes = d.toISOString().slice(0, 7);
   if (d.getUTCDate() >= 2 && d.getUTCHours() >= 12 && mem?.ensaio_em !== mes && await tenta("ensaio", () => acionarWorkflow(env, "restauracao-nuvem.yml", { motivo: "mensal" }))) novo.ensaio_em = mes;

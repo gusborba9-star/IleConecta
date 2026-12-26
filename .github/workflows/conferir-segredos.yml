@@ -49,14 +49,14 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
         with: { node-version: 22 }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq age
-      - name: Conferir as chaves (antes de instalar bibliotecas; sem credencial do R2)
+      - name: Conferir as chaves (antes de instalar bibliotecas; sem credencial do destino)
         env:
           BACKUP_AGE_KEY: ${{ secrets.BACKUP_AGE_KEY }}
           ENSAIO_TAX_ID_KEY: ${{ secrets.ENSAIO_TAX_ID_KEY }}
         run: node scripts/backup/nuvem/conferir_segredos.mjs chave
       - run: npm ci --prefix scripts/backup --omit=dev --ignore-scripts
         if: always()
-      - name: Conferir o alcance no R2 (sem a chave privada)
+      - name: Conferir as permissões no B2 (sem a chave privada)
         if: always()
         env:
           BACKUP_DEST_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
