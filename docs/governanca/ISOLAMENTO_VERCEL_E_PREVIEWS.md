@@ -2,7 +2,9 @@
 
 **Estado:** procedimento **preparado e testado** (`scripts/vercel/isolamento.mjs`, `tests/vercel-isolamento.test.mjs` 8/8 com a API da Vercel simulada). **Nada foi aplicado** na Vercel; qualquer passo exige autorização explícita.
 
-> **Números vigentes (24/12/2026, `inventario_deployments.csv`):** 197 deployments = 59 de produção (1 atual) + 138 previews (104 sem a guarda da #413, 34 com). Também **46 deployments antigos de produção** são anteriores à guarda e públicos: não são propostos para exclusão (servem de retorno); quem os contém é o passo 2 (Vercel Authentication). Deployment atual de produção: `dpl_ErPVFvfikgBiEBNTkqUkuKtUTqrE`. Regerar antes de qualquer exclusão: `scripts/vercel/inventario.mjs`. Os "181" citados abaixo são a contagem de 18/12.
+> **Números vigentes em 26/12/2026:** 107 deployments (30 de produção, 77 previews); 41 sem a guarda. A Vercel elimina os antigos no plano Hobby, então `inventario_deployments.csv` está defasado: reler antes de usar.
+>
+> **Números de 24/12 (histórico, `inventario_deployments.csv`):** 197 deployments = 59 de produção (1 atual) + 138 previews (104 sem a guarda da #413, 34 com). Também **46 deployments antigos de produção** são anteriores à guarda e públicos: não são propostos para exclusão (servem de retorno); quem os contém é o passo 2 (Vercel Authentication). Deployment atual de produção: `dpl_ErPVFvfikgBiEBNTkqUkuKtUTqrE`. Regerar antes de qualquer exclusão: `scripts/vercel/inventario.mjs`. Os "181" citados abaixo são a contagem de 18/12.
 
 ## 1. A "divergência": o que está documentado, o que foi observado, o que de fato vale
 | Camada | Documentado | Observado em 23/12/2026 | Conclusão |
