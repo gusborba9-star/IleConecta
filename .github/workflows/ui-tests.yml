@@ -64,13 +64,48 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # O app inteiro ligado: navegador + login (GoTrue), API (PostgREST), PostgreSQL com todas as migrations menos a 0233 e as Edge Functions reais no Deno.
+  # Só os fornecedores externos são simulados. Sem segredos; nada sai da máquina.
+  jornadas:
+    name: Jornadas ponta a ponta (login, API, banco e funções reais)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save @playwright/test@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - name: PostgreSQL 16, Deno, GoTrue e PostgREST em versão fixa
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-16
+          mkdir -p "$RUNNER_TEMP/deno" && npm install --prefix "$RUNNER_TEMP/deno" --no-audit --no-fund deno@2.9.10
+          echo "DENO_BIN=$RUNNER_TEMP/deno/node_modules/.bin/deno" >> "$GITHUB_ENV"
+          sh tests/jornadas/binarios.sh
+      - run: sh scripts/local/subir_postgres.sh
+      - run: npx playwright test -c playwright.jornadas.config.mjs
+      - name: Guardar relatório de falhas
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: falhas-jornadas
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
   resultado:
     name: Resultado final dos testes de interface
     if: always()
-    needs: [unit, ui]
+    needs: [unit, ui, jornadas]
     runs-on: ubuntu-24.04
     steps:
       - name: Conferir
         run: |
-          echo "unit=${{ needs.unit.result }} ui=${{ needs.ui.result }}"
-          test "${{ needs.unit.result }}" = "success" && test "${{ needs.ui.result }}" = "success"
+          echo "unit=${{ needs.unit.result }} ui=${{ needs.ui.result }} jornadas=${{ needs.jornadas.result }}"
+          test "${{ needs.unit.result }}" = "success" && test "${{ needs.ui.result }}" = "success" && test "${{ needs.jornadas.result }}" = "success"

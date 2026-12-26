@@ -1,0 +1,86 @@
+// Fornecedores externos SIMULADOS (Stripe Connect + conta da plataforma, OpenRouter, Resend, Daily) para a bancada das jornadas.
+// Guarda estado de verdade (sessões, pagamentos, estornos, comissão devolvida) e o checkout é uma PÁGINA que a pessoa abre e paga no navegador;
+// quem confirma é o aviso assinado, como no Stripe. NÃO é o Stripe: a homologação com o Stripe de teste é outra etapa (P9).
+import { createHmac, randomBytes } from "node:crypto";
+export const SEGREDOS = { payments: "whsec_jornada_pay", "platform-billing": "whsec_jornada_pb" };
+const agora = () => Math.floor(Date.now() / 1000);
+const pares = (raw) => Object.fromEntries(new URLSearchParams(raw));
+export function criarSimulador({ funcoes }) {
+  const st = { sessoes: new Map(), estornos: [], comissoes: [], contas: new Map(), idem: new Map(), emails: [], ia: { fila: [], padrao: "Claro! Posso ajudar com isso.", pedidos: [] }, chamadas: [], seq: 0 };
+  const id = (p) => `${p}_j${++st.seq}${randomBytes(3).toString("hex")}`;
+  const valor = (p) => Number(p["line_items[0][price_data][unit_amount]"] ?? 0);
+  const porPi = (pi) => [...st.sessoes.values()].find((s) => s.payment_intent === pi);
+  const vivos = (pi) => st.estornos.filter((r) => r.payment_intent === pi && r.status === "succeeded").reduce((a, r) => a + r.amount, 0);
+  const lista = (data) => ({ object: "list", data, has_more: false });
+  const bt = (s) => { const t = Math.round(s.amount_total * 0.0399) + 39; const itens = [{ type: "stripe_fee", amount: t }]; if (s.fee) itens.push({ type: "application_fee", amount: s.fee }); return { id: `txn_${s.payment_intent}`, fee: t + (s.fee ?? 0), fee_details: itens }; };
+  const cobranca = (s) => ({ id: `ch_${s.payment_intent}`, object: "charge", livemode: false, amount: s.amount_total, amount_refunded: vivos(s.payment_intent), refunded: vivos(s.payment_intent) >= s.amount_total, payment_intent: s.payment_intent, metadata: s.meta_pi,
+    payment_method_details: { type: "card", card: { fingerprint: "FpJornada0001" } }, balance_transaction: bt(s),
+    application_fee: s.fee ? { id: `fee_${s.payment_intent}`, amount: s.fee, amount_refunded: st.comissoes.filter((f) => f.pi === s.payment_intent).reduce((a, f) => a + f.amount, 0), livemode: false } : null });
+  async function aviso(fn, corpo) {
+    const raw = JSON.stringify(corpo), t = agora(), v1 = createHmac("sha256", SEGREDOS[fn]).update(`${t}.${raw}`).digest("hex");
+    const r = await fetch(funcoes[fn], { method: "POST", headers: { "content-type": "application/json", "stripe-signature": `t=${t},v1=${v1}` }, body: raw });
+    return { status: r.status, corpo: await r.text() };
+  }
+  /** A pessoa pagou (ou deixou vencer) na página do provedor: muda o estado e manda o aviso assinado. */
+  async function concluir(cs, { pagar = true, repetir = 1 } = {}) {
+    const s = st.sessoes.get(cs); if (!s) return { status: 404 };
+    if (s.status === "open") { if (pagar) Object.assign(s, { status: "complete", payment_status: s.mode === "setup" ? "no_payment_required" : "paid", payment_intent: s.mode === "setup" ? null : id("pi") }); else s.status = "expired"; }
+    const ev = { id: id("evt"), type: pagar ? "checkout.session.completed" : "checkout.session.expired", livemode: false, created: agora(), ...(s.account ? { account: s.account } : {}), data: { object: publica(s) } };
+    let r; for (let i = 0; i < repetir; i++) r = await aviso(s.account ? "payments" : "platform-billing", ev);
+    return r;
+  }
+  const publica = (s) => ({ id: s.id, object: "checkout.session", livemode: false, mode: s.mode, status: s.status, payment_status: s.payment_status, payment_intent: s.payment_intent, amount_total: s.amount_total, currency: "brl", url: s.url, metadata: s.metadata, client_reference_id: s.ref, customer: s.customer ?? null });
+  function stripe(metodo, caminho, query, raw, conta) {
+    const p = pares(raw), k = `${metodo} ${caminho}`; let m;
+    const meta = (pre) => Object.fromEntries(Object.entries(p).filter(([c]) => c.startsWith(`${pre}[`)).map(([c, v]) => [c.slice(pre.length + 1, -1), v]));
+    if (k === "POST /v1/checkout/sessions") {
+      const cs = id("cs_test"); const s = { id: cs, mode: p.mode ?? "payment", status: "open", payment_status: "unpaid", payment_intent: null, amount_total: valor(p), account: conta, fee: Number(p["payment_intent_data[application_fee_amount]"] ?? 0) || null, metadata: meta("metadata"),
+        meta_pi: Object.fromEntries(Object.entries(p).filter(([c]) => c.startsWith("payment_intent_data[metadata]")).map(([c, v]) => [c.match(/\]\[(.+)\]$/)[1], v])), ref: p.client_reference_id ?? null, ok: String(p.success_url ?? "").replace("{CHECKOUT_SESSION_ID}", cs), nao: p.cancel_url, titulo: p["line_items[0][price_data][product_data][name]"] ?? "Cartão", customer: p.customer, params: p, url: `https://checkout.stripe.com/c/pay/${cs}` };
+      st.sessoes.set(cs, s); return [200, publica(s)];
+    }
+    if (k === "GET /v1/checkout/sessions") return [200, lista([porPi(query.get("payment_intent"))].filter(Boolean).map(publica))];
+    if ((m = k.match(/^GET \/v1\/checkout\/sessions\/(.+)$/))) {
+      const s = st.sessoes.get(m[1]); if (!s || (s.account ?? null) !== conta) return [404, { error: { message: `No such checkout.session: ${m[1]}` } }];
+      const o = publica(s); if (query.get("expand[0]")?.startsWith("payment_intent") && s.payment_intent) o.payment_intent = { id: s.payment_intent, latest_charge: cobranca(s) };
+      if (s.mode === "setup" && s.status === "complete") o.setup_intent = { status: "succeeded", payment_method: { id: `pm_${s.id}`, card: { brand: "visa", last4: "4242", exp_month: 12, exp_year: 2030, fingerprint: "FpJornada0001" } } };
+      return [200, o];
+    }
+    if ((m = k.match(/^GET \/v1\/payment_intents\/(.+)$/))) { const s = porPi(m[1]); return s ? [200, { id: m[1], livemode: false, status: "succeeded", amount: s.amount_total, currency: "brl", latest_charge: cobranca(s) }] : [404, { error: { message: "No such payment_intent" } }]; }
+    if ((m = k.match(/^GET \/v1\/charges\/ch_(.+)$/))) { const s = porPi(m[1]); return s ? [200, cobranca(s)] : [404, { error: { message: "No such charge" } }]; }
+    if (k === "GET /v1/refunds") { const pi = query.get("payment_intent") ?? query.get("charge")?.replace("ch_", ""); return [200, lista(st.estornos.filter((r) => (pi ? r.payment_intent === pi : (porPi(r.payment_intent)?.account ?? null) === conta)))]; }
+    if ((m = k.match(/^GET \/v1\/refunds\/(.+)$/))) { const r = st.estornos.find((x) => x.id === m[1]); return r ? [200, r] : [404, { error: { message: "No such refund" } }]; }
+    if (k === "POST /v1/refunds") {
+      const s = porPi(p.payment_intent); if (!s) return [404, { error: { message: "No such payment_intent" } }];
+      const resta = s.amount_total - vivos(s.payment_intent), amount = p.amount ? Number(p.amount) : resta;
+      if (amount <= 0 || amount > resta) return [400, { error: { code: "charge_already_refunded", message: "Charge has already been refunded." } }];
+      const r = { id: id("re"), object: "refund", status: "succeeded", amount, currency: "brl", charge: `ch_${s.payment_intent}`, payment_intent: s.payment_intent, created: agora(), metadata: meta("metadata"), balance_transaction: id("txn") };
+      st.estornos.push(r); if (p.refund_application_fee === "true" && s.fee) st.comissoes.push({ id: id("fr"), object: "fee_refund", pi: s.payment_intent, fee: `fee_${s.payment_intent}`, amount: Math.round((s.fee * amount) / s.amount_total), created: agora(), balance_transaction: id("txn") });
+      return [200, r];
+    }
+    if ((m = k.match(/^GET \/v1\/balance_transactions\/(.+)$/))) return [200, { id: m[1], fee: 0, fee_details: [] }];
+    if ((m = k.match(/^GET \/v1\/application_fees\/fee_([^/]+)(\/refunds)?$/))) { const s = porPi(m[1]); return m[2] ? [200, lista(st.comissoes.filter((f) => f.pi === m[1]))] : [200, { id: `fee_${m[1]}`, livemode: false, amount: s?.fee ?? 0 }]; }
+    if (k === "GET /v1/disputes") return [200, lista([])];
+    if (k === "POST /v1/customers") return [200, { id: id("cus") }];
+    if (/^POST \/v1\/payment_methods\/.+\/detach$/.test(k)) return [200, {}];
+    if (k === "GET /v1/payment_method_configurations") return [200, lista([])];
+    if (k === "POST /v2/core/accounts") { const a = id("acct"); st.contas.set(a, "pendente"); return [200, { id: a }]; }
+    if (k === "POST /v2/core/account_links") { const b = JSON.parse(raw); return [200, { url: `https://connect.stripe.com/setup/${b.account}` }]; }
+    if ((m = k.match(/^GET \/v2\/core\/accounts\/(.+)$/))) { const ativo = st.contas.get(m[1]) === "ativa"; return [200, { id: m[1], livemode: false, configuration: { merchant: { capabilities: { card_payments: { status: ativo ? "active" : "pending" }, stripe_balance: { payouts: { status: ativo ? "active" : "pending" } } } } }, requirements: { entries: [] } }]; }
+    if (/^(GET|POST) \/v1\/accounts\//.test(k)) return [200, { id: caminho.split("/")[3], capabilities: { pix_payments: "active" } }];
+    return [404, { error: { message: `simulador: sem rota ${k}` } }];
+  }
+  async function atender(caminho, metodo, query, raw, h) {
+    if (caminho.startsWith("/stripe/")) {
+      const conta = h["stripe-account"] ?? null, ch = `${conta}:${h["idempotency-key"]}`; const c = caminho.slice(7); st.chamadas.push({ metodo, caminho: c, conta, raw: raw.slice(0, 2000) });
+      if (h["idempotency-key"] && st.idem.has(ch)) return [200, st.idem.get(ch)];
+      const r = stripe(metodo, c, query, raw, conta); if (h["idempotency-key"] && r[0] === 200) st.idem.set(ch, r[1]);
+      if (r[0] === 404) console.error("STRIPE 404", metodo, c);
+      return r;
+    }
+    if (caminho.startsWith("/ia/")) { st.ia.pedidos.push(raw); const t = st.ia.fila.length ? st.ia.fila.shift() : st.ia.padrao; return [200, { model: "simulado/modelo", choices: [{ message: { content: t }, finish_reason: "stop" }], usage: { prompt_tokens: 100, completion_tokens: 20 } }]; }
+    if (caminho.startsWith("/email/")) { st.emails.push(JSON.parse(raw)); return [200, { id: id("email") }]; }
+    if (caminho.startsWith("/video/")) return [200, { id: id("sala"), name: "sala", url: "https://sala.daily.co/sala", token: "tok", data: [] }];
+    return [404, {}];
+  }
+  return { st, atender, concluir, aviso };
+}
