@@ -1,0 +1,24 @@
+# Promoção do banco: como aplicar, conferir e voltar — 26/12/2026
+
+**Estado: PREPARADO e ENSAIADO num banco local no estado do hospedado (0230). Nada aplicado.** A consulta de estado foi rodada no hospedado, só leitura, em 26/12: todas as linhas `ok`, nenhuma etapa feita.
+Ordem e motivos: `PLANO_PROMOCAO_UNICO_0231_0237.md` §6. Lista branca: `PACOTE_OPERACIONAL_P2.md` §2. A 0233 nunca é aplicada.
+
+| Peça | Para quê |
+|---|---|
+| `node scripts/promocao/preparar.mjs P4 <pasta>` | confere a lista branca e o sha256 de cada arquivo e monta a pasta da etapa: consulta, migrations na ordem, reversões e roteiro. Não conecta em lugar nenhum |
+| `supabase/ops/promocao_estado.sql` | uma consulta, só leitura, para todos os pontos de parada. Roda antes e depois de **cada** migration |
+
+**A consulta reprova:** ordem trocada ou buraco; etapa pela metade; 0233 presente; histórico sem registro ou com registro a mais; qualquer linha antiga dos dois livros alterada, apagada ou plantada; trava dos livros desligada; segundo fator ligado antes da hora; rotina a menos ou desligada; anomalia de rotina; `edge_base_url` ausente, duplicado ou de outro projeto; divergência financeira; tabela sem RLS; visitante com permissão de escrita.
+
+## Janelas propostas
+| Janela | Conteúdo | Por que junto | Exige antes |
+|---|---|---|---|
+| A | P4, P5 e P6 (oito migrations) | nenhuma muda o contrato das funções publicadas; cada uma volta sozinha | backup real restaurado; V1 (feito) |
+| B | P7: cinco funções prioritárias e as três restantes, uma por vez | dependem da janela A; uma rodada de rotinas entre elas | janela A estável por 1 h |
+| C | P8: 0241, 0242 e `payments` | precisam sair na mesma janela | janela B; `edge_base_url` |
+| D | P9 (H2) e P10 (segundo fator) | homologação com o sistema já nivelado | janela C estável |
+
+## Defeito encontrado e corrigido no ensaio
+A reversão da 0241 devolvia a função de saúde da **0233**, que é proibida e nunca esteve no hospedado. Uma reversão de emergência do P8 a instalaria em produção. Agora devolve a da 0157, a que está lá hoje; `verify_promocao.mjs` impede a volta do erro.
+
+**Provas:** `supabase/verify/verify_promocao.mjs` (as dez migrations uma a uma, 17 situações proibidas e a volta completa) e `tests/promocao-preparar.test.mjs`.

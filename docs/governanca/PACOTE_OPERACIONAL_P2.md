@@ -12,7 +12,7 @@
 | Funções Edge hospedadas | `payments` v37, `platform-billing` v40, `account-recovery` v10, `purge-files` v15, `support-admin` v18, `video` v16, `conecta` v39, `assistant-chat` v64, `push-notify` v20, `send-email` v7 (+ `stripe-check`, `asaas-sandbox-check` inertes) | `list_edge_functions` |
 
 ## 2. Migrations e sequência exata (arquivos, hash e ordem)
-Hash = 16 primeiros hex do sha256 do arquivo na `main` (conferir antes de aplicar; qualquer divergência = **PARE**). Aplicação sempre **um arquivo por vez**, na ordem da tabela, inteiro e sozinho (SQL Editor com os passos de `supabase/rollout/`, ou ferramenta de migration do Supabase com o arquivo escolhido). **Esta é a lista branca: nenhum outro arquivo pode ser aplicado.**
+Hash = 16 primeiros hex do sha256 do arquivo na `main` (conferir antes de aplicar; qualquer divergência = **PARE**). Aplicação sempre **um arquivo por vez**, na ordem da tabela, inteiro e sozinho (SQL Editor com os passos de `supabase/rollout/`, ou ferramenta de migration do Supabase com o arquivo escolhido). **Esta é a lista branca: nenhum outro arquivo pode ser aplicado.** Montagem e conferência automáticas: `PROMOCAO_DO_BANCO.md`.
 | Etapa | Arquivo | sha256 (16) | Reversão | Exige antes |
 |---|---|---|---|---|
 | P4 | `0231_casa_excluida_some_da_rede.sql` | `094aadf7ee74f6ac` | `rollback/0231_rollback.sql` | P2, P3 |
