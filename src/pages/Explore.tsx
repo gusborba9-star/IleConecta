@@ -56,13 +56,13 @@ export default function Explore() {
           <button key={i.id} type="button" aria-pressed={intentId === i.id} onClick={() => set("intencao", intentId === i.id ? "" : i.id)}
             className={cn("min-h-9 rounded-full border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", intentId === i.id ? "border-forest bg-forest text-forest-foreground" : "border-border bg-card hover:bg-muted")}>{i.label}</button>
         ))}
-        <select aria-label="Como atende" className="min-h-9 rounded-full border border-border bg-card px-3 text-xs font-semibold" value={mode} onChange={(e) => set("modo", e.target.value)}>
+        <select aria-label="Como atende" className="min-h-9 max-w-full rounded-full border border-border bg-card px-3 text-xs font-semibold" value={mode} onChange={(e) => set("modo", e.target.value)}>
           <option value="">Presencial e à distância</option>
           <option value="presencial">Presencial</option>
           <option value="distancia">À distância</option>
         </select>
         {states.length > 1 && (
-          <select aria-label="Estado" className="min-h-9 rounded-full border border-border bg-card px-3 text-xs font-semibold" value={state} onChange={(e) => set("uf", e.target.value)}>
+          <select aria-label="Estado" className="min-h-9 max-w-full rounded-full border border-border bg-card px-3 text-xs font-semibold" value={state} onChange={(e) => set("uf", e.target.value)}>
             <option value="">Todos os estados</option>
             {states.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>

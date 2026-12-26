@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, Card, Input } from "@/components/base";
 import { useAskReason } from "@/components/base/Confirm";
@@ -10,7 +10,8 @@ export default function VerifyHouseCard() {
   const [q, setQ] = useState("");
   const [rows, setRows] = useState<VerifyRow[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
-  const load = useCallback(async (v: string) => setRows(await searchHousesToVerify(v)), []);
+  const last = useRef(0); // resposta atrasada de uma busca antiga não cobre a mais nova
+  const load = useCallback(async (v: string) => { const n = ++last.current; const found = await searchHousesToVerify(v); if (n === last.current) setRows(found); }, []);
   useEffect(() => { const t = window.setTimeout(() => void load(q), 250); return () => window.clearTimeout(t); }, [q, load]);
   const change = async (r: VerifyRow) => {
     const why = await askReason({ title: r.verified ? `Retirar o selo de ${r.name}?` : `Dar o selo a ${r.name}?`, message: r.verified ? "A casa é avisada." : "Escreva como você conferiu que a casa existe e quem responde por ela. Não escreva número de documento.", min: 10, confirmLabel: r.verified ? "Retirar selo" : "Dar selo" });
@@ -32,7 +33,7 @@ export default function VerifyHouseCard() {
           <li key={r.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
             <span className="min-w-0 flex-1 break-words font-semibold">{r.name}</span>
             {r.verified && <Badge tone="gold">Verificada</Badge>}
-            <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => void change(r)}>{r.verified ? "Retirar selo" : "Dar selo"}</Button>
+            <Button size="sm" variant="outline" aria-label={r.verified ? `Retirar selo de ${r.name}` : `Dar selo a ${r.name}`} disabled={busy !== null} onClick={() => void change(r)}>{r.verified ? "Retirar selo" : "Dar selo"}</Button>
           </li>
         ))}
       </ul>

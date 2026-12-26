@@ -155,11 +155,11 @@ export default function Discover() {
         </div>
         {isRemoteAuth && (
           <div className="mt-2 flex flex-wrap gap-2">
-            <select aria-label="Como atende" className="h-9 rounded-full border border-border bg-card px-3 text-xs font-semibold" value={mode} onChange={(e) => setParam({ modo: e.target.value || null })}>
+            <select aria-label="Como atende" className="min-h-9 max-w-full rounded-full border border-border bg-card px-3 text-xs font-semibold" value={mode} onChange={(e) => setParam({ modo: e.target.value || null })}>
               <option value="">Presencial e à distância</option><option value="presencial">Presencial</option><option value="distancia">À distância</option>
             </select>
             {states.length > 1 && (
-              <select aria-label="Estado" className="h-9 rounded-full border border-border bg-card px-3 text-xs font-semibold" value={uf} onChange={(e) => setParam({ uf: e.target.value || null })}>
+              <select aria-label="Estado" className="min-h-9 max-w-full rounded-full border border-border bg-card px-3 text-xs font-semibold" value={uf} onChange={(e) => setParam({ uf: e.target.value || null })}>
                 <option value="">Todos os estados</option>{states.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             )}
