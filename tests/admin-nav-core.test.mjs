@@ -38,7 +38,7 @@ test("permissões: dono vê tudo; sem módulo não vê nada; cada módulo de ace
   assert.deepEqual(ids(visibleModules(acc(false, ["suporte"]))), ["suporte"]);
   assert.deepEqual(ids(visibleModules(acc(false, ["contas"]))), []);
   assert.deepEqual(ids(visibleModules(acc(false, ["moderacao"]))), ["moderacao"]);
-  assert.deepEqual(ids(screensOf(acc(false, ["moderacao"]), "moderacao")), ["avaliacoes", "denuncias-chat", "moderacao", "momentos"]); // "Biblioteca de músicas" é só do dono
+  assert.deepEqual(ids(screensOf(acc(false, ["moderacao"]), "moderacao")), ["avaliacoes", "denuncias-chat", "moderacao", "denuncias-conteudo", "momentos"]); // "Biblioteca de músicas" é só do dono
   assert.deepEqual(ids(visibleModules(acc(false, ["indicadores"]))), ["numeros", "usuarios", "equipe", "dinheiro"]);
   assert.deepEqual(ids(screensOf(acc(false, ["indicadores"]), "dinheiro")), ["financeiro"]);
   assert.deepEqual(ids(visibleModules(acc(false, ["comunicacao"]))), ["equipe", "comunicacao"]);

@@ -26,7 +26,7 @@ export default function ToolTile({ icon: Icon, label, tone, to, onClick, badge, 
       <span className={cn("tool-ring relative", TONE_CLASS[tone])}>
         <Icon className="h-[22px] w-[22px]" strokeWidth={1.75} aria-hidden />
         {badge && badge > 0 ? (
-          <span aria-hidden className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-[hsl(var(--danger))] px-1 text-[11px] font-bold text-white shadow-sm">{badge > 9 ? "9+" : badge}</span>
+          <span aria-hidden className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-[hsl(var(--danger-fill))] px-1 text-[11px] font-bold text-white shadow-sm">{badge > 9 ? "9+" : badge}</span>
         ) : null}
       </span>
       <span className="mt-2 block max-w-full break-words text-center text-[11.5px] font-semibold leading-tight tracking-tight text-foreground">{label}</span>

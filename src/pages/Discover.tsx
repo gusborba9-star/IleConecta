@@ -13,6 +13,8 @@ import type { HouseUser } from "@/types";
 import LocationPrompt from "@/components/profile/LocationPrompt";
 import RitualCard from "@/components/feed/RitualCard";
 import { matchesDemoSearch } from "@/lib/demoState";
+import { fetchExplore } from "@/lib/explore";
+import { statesOf, type ExploreHouse } from "@/lib/exploreCore";
 import { fetchFeatured } from "@/lib/referral";
 import { usePromoRanking } from "@/lib/usePromoRanking";
 import PromoTrack from "@/components/promo/PromoTrack";
@@ -58,20 +60,34 @@ export default function Discover() {
     return () => { alive = false; };
   }, [isRemoteAuth]);
 
+  // Serviços e forma de atender de cada casa: a busca acha pelo que ela oferece, não só pelo nome.
+  const [offer, setOffer] = useState<Map<string, ExploreHouse>>(new Map());
+  useEffect(() => {
+    if (!isRemoteAuth) return;
+    let alive = true;
+    void fetchExplore().then((r) => alive && setOffer(new Map(r.houses.map((h) => [h.ownerId, h]))));
+    return () => { alive = false; };
+  }, [isRemoteAuth]);
+  const uf = searchParams.get("uf") ?? "", mode = searchParams.get("modo") ?? "";
+  const states = useMemo(() => statesOf([...offer.values()]), [offer]);
+
   const intent = useMemo(() => INTENTS.find((i) => i.id === chip) ?? intentOf(q), [chip, q]);
   const filtered = useMemo(() => {
     return houses.filter((h) => {
       if (onlyVerified && !h.verified) return false;
       if (onlyRated && !(h.rating >= 4)) return false;
+      if (uf && h.state !== uf) return false;
+      if (mode && !(offer.get(h.id)?.modes ?? []).includes(mode)) return false;
+      const sells = offer.get(h.id)?.services ?? [];
       if (chip === "cidade" && !sameCity(h.city, viewerCity)) return false;
       if (intent) {
         const own = rituals.filter((r) => r.houseId === h.id).flatMap((r) => [r.title, r.description]);
         const pub = real.filter((r) => r.ownerId === h.id).flatMap((r) => [r.title, r.description]);
-        if (!matchesIntent(intent, [h.name, h.category, h.bio, ...h.tags, ...own, ...pub])) return false;
-      } else if (q && !matchesDemoSearch(q, [h.name, h.city, h.state, h.category, h.bio, ...h.tags])) return false;
+        if (!matchesIntent(intent, [h.name, h.category, h.bio, ...h.tags, ...own, ...pub, ...sells])) return false;
+      } else if (q && !matchesDemoSearch(q, [h.name, h.city, h.state, h.category, h.bio, ...h.tags, ...sells, ...real.filter((r) => r.ownerId === h.id).map((r) => r.title)])) return false;
       return true;
     });
-  }, [houses, chip, q, intent, rituals, real, viewerCity, onlyVerified, onlyRated]);
+  }, [houses, chip, q, intent, rituals, real, viewerCity, onlyVerified, onlyRated, offer, uf, mode]);
 
   // Verificada e nota só aparecem quando separam casas (ou já estão ligadas); a contagem considera o resto dos filtros.
   const flagCount = (on: boolean, pred: (h: HouseUser) => boolean) => {
@@ -137,6 +153,18 @@ export default function Discover() {
             </button>
           )}
         </div>
+        {isRemoteAuth && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            <select aria-label="Como atende" className="min-h-9 max-w-full rounded-full border border-border bg-card px-3 text-xs font-semibold" value={mode} onChange={(e) => setParam({ modo: e.target.value || null })}>
+              <option value="">Presencial e à distância</option><option value="presencial">Presencial</option><option value="distancia">À distância</option>
+            </select>
+            {states.length > 1 && (
+              <select aria-label="Estado" className="min-h-9 max-w-full rounded-full border border-border bg-card px-3 text-xs font-semibold" value={uf} onChange={(e) => setParam({ uf: e.target.value || null })}>
+                <option value="">Todos os estados</option>{states.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            )}
+          </div>
+        )}
       </Card>
 
       {currentUser?.type === "personal" && <LocationPrompt context={chip === "cidade" ? "inline" : "home"} />}
@@ -178,7 +206,7 @@ export default function Discover() {
           {filtered.length === 0 && !q.trim() && (
             <Card className="p-8 text-center md:col-span-2">
               <p className="text-muted-foreground">{chip === "cidade" && !viewerCity ? "Informe sua cidade para ver as casas da sua cidade." : chip === "cidade" ? "Ainda não há casas na sua cidade. Veja todas as casas." : "Nenhuma casa encontrada."}</p>
-              {(chip || onlyVerified || onlyRated) && <button type="button" className="mt-2 min-h-11 text-sm font-semibold text-primary hover:underline" onClick={() => setParam({ cidade: null, intencao: null, verificada: null, nota: null })}>Ver todas as casas</button>}
+              {(chip || onlyVerified || onlyRated || uf || mode) && <button type="button" className="mt-2 min-h-11 text-sm font-semibold text-primary hover:underline" onClick={() => setParam({ cidade: null, intencao: null, verificada: null, nota: null, uf: null, modo: null })}>Ver todas as casas</button>}
             </Card>
           )}
         </div>

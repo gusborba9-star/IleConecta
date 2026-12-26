@@ -66,14 +66,14 @@ test("filtros por tipo, vencidas e prioridade", () => {
 });
 
 test("coerência com o SQL: todo tipo e toda aba usados na migration existem na tela", () => {
-  const sql = readFileSync(new URL("../supabase/migrations/0129_central_de_pendencias_admin.sql", import.meta.url), "utf8");
-  const body = sql.slice(sql.indexOf("create or replace function public.admin_pending_center"));
+  const sql = readFileSync(new URL("../supabase/migrations/0245_denuncia_e_retirada_de_conteudo.sql", import.meta.url), "utf8");
+  const body = sql.slice(sql.search(/create or replace function public\.admin_pending_center/i));
   const kinds = new Set([...body.matchAll(/select '([a-z_]+)'(?:::text)? kind|select '([a-z_]+)',/g)].map((m) => m[1] ?? m[2]));
-  for (const k of ["suporte", "moderacao", "denuncia_chat", "avaliacao_denunciada", "exclusao_conta", "reembolso_cliente", "reembolso_plataforma", "cobranca_travada", "pedido_reembolso"]) assert.ok(kinds.has(k), `SQL não emite '${k}'`);
+  for (const k of ["suporte", "moderacao", "denuncia_chat", "denuncia_conteudo", "avaliacao_denunciada", "exclusao_conta", "reembolso_cliente", "reembolso_plataforma", "cobranca_travada", "pedido_reembolso"]) assert.ok(kinds.has(k), `SQL não emite '${k}'`);
   for (const k of kinds) assert.ok(k in KIND_LABELS, `tela não conhece o tipo '${k}'`);
   for (const k of Object.keys(KIND_LABELS)) assert.ok(kinds.has(k), `tela tem tipo '${k}' que o SQL não emite`);
   const tabs = new Set([...body.matchAll(/'([a-z]+)'(?:::text)? tab|, '([a-z]+)'\n?\s*(?:from|union)/g)].map((m) => m[1] ?? m[2]));
-  for (const t of ["suporte", "moderacao", "denuncias", "avaliacoes", "financeiro", "cobranca"]) assert.ok(body.includes(`'${t}'`), `SQL não usa a aba '${t}'`);
+  for (const t of ["suporte", "moderacao", "conteudo", "denuncias", "avaliacoes", "financeiro", "cobranca"]) assert.ok(body.includes(`'${t}'`), `SQL não usa a aba '${t}'`);
   for (const t of Object.keys(TAB_TARGET)) assert.ok(body.includes(`'${t}'`), `aba '${t}' da tela não existe no SQL`);
   assert.deepEqual(Object.keys(PRIORITY_LABELS).sort(), ["alta", "normal", "urgente"]);
   void tabs;

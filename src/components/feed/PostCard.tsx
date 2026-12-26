@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import type { Post } from "@/types";
 import { useApp } from "@/contexts/AppContext";
 import { Avatar, Badge, Button, Card } from "@/components/base";
-import { BadgeCheck, Heart, MessageCircle, Share2, MoreHorizontal, Send, Trash2, Pencil, MessageCircleOff, EyeOff, Eye } from "lucide-react";
+import { BadgeCheck, Heart, MessageCircle, Share2, MoreHorizontal, Send, Trash2, Pencil, MessageCircleOff, EyeOff, Eye, Flag } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { cn, timeAgo } from "@/lib/utils";
@@ -13,6 +13,8 @@ import RitualCard from "./RitualCard";
 import { usePlatformConfig } from "@/contexts/PlatformConfigContext";
 import { isFeatureOn } from "@/lib/platformConfig";
 import { toast } from "sonner";
+import ReportContent from "@/components/moderation/ReportContent";
+import type { ContentTarget } from "@/lib/contentReports";
 import { shownCommentCount, visibleComments as pickVisibleComments } from "@/lib/postCommentsCore";
 
 export default function PostCard({ post }: { post: Post }) {
@@ -25,6 +27,8 @@ export default function PostCard({ post }: { post: Post }) {
   const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const [reporting, setReporting] = useState<ContentTarget | null>(null);
 
   const author = users.find((u) => u.id === post.houseId);
   const houseAuthor = author?.type === "commercial" ? author : null;
@@ -149,6 +153,11 @@ export default function PostCard({ post }: { post: Post }) {
         {canBoost && (
           <Link to={`/impulsionar?item=post:${post.id}`} className="shrink-0 rounded-full border border-primary/40 px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/10">Impulsionar</Link>
         )}
+        {isRemoteAuth && !mine && isHouse && (
+          <button type="button" aria-label="Denunciar publicação" onClick={() => setReporting({ table: "posts", id: post.id, excerpt: post.content, path: `/comunidade?post=${post.id}`, author: post.houseId })} className="h-11 w-11 -mr-2 -mt-2 shrink-0 rounded-full grid place-items-center text-muted-foreground hover:bg-muted">
+            <Flag className="h-4 w-4" aria-hidden />
+          </button>
+        )}
         {mine && (
           <div className="relative shrink-0">
             <button type="button" aria-label="Mais opções da publicação" aria-expanded={menu !== "closed"} onClick={() => setMenu((m) => (m === "closed" ? "open" : "closed"))} className="h-11 w-11 -mr-2 -mt-2 rounded-full grid place-items-center text-muted-foreground hover:bg-muted">
@@ -270,6 +279,11 @@ export default function PostCard({ post }: { post: Post }) {
                   <div className="text-xs font-semibold">{u?.name ?? "Participante"}</div>
                   <div className="text-sm break-words">{c.text}</div>
                   {c.hidden && mine && <div className="text-xs text-muted-foreground mt-1">Oculto para o público</div>}
+                  {isRemoteAuth && !c.hidden && c.userId !== currentUser?.id && (
+                    <button type="button" aria-label={`Denunciar comentário de ${u?.name ?? "Participante"}`} onClick={() => setReporting({ table: "post_comments", id: c.id, excerpt: c.text, path: `/comunidade?post=${post.id}`, author: c.userId })} className="mt-1 mr-3 min-h-8 inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground">
+                      <Flag className="h-3.5 w-3.5" aria-hidden /> Denunciar
+                    </button>
+                  )}
                   {mine && c.userId !== currentUser?.id && (
                     <button type="button" onClick={() => void toggleHidden(c.id, !c.hidden)} className="mt-1 min-h-8 inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-foreground">
                       {c.hidden ? <Eye className="h-3.5 w-3.5" aria-hidden /> : <EyeOff className="h-3.5 w-3.5" aria-hidden />} {c.hidden ? "Mostrar" : "Ocultar"}
@@ -314,6 +328,7 @@ export default function PostCard({ post }: { post: Post }) {
           </div>}
         </div>
       )}
+      <ReportContent target={reporting} onClose={() => setReporting(null)} />
     </Card>
   );
 }

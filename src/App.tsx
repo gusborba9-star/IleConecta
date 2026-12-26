@@ -7,12 +7,15 @@ import Feed from "@/pages/Feed";
 import Login from "@/pages/Login";
 import HouseHome from "@/pages/HouseHome";
 import { useApp } from "@/contexts/AppContext";
+import { isSupabaseConfigured } from "@/lib/supabase";
 import { ConfirmProvider } from "@/components/base/Confirm";
 import TelaComErro from "@/components/layout/TelaComErro";
 
 // Cada tela é baixada só quando a pessoa chega nela: o primeiro carregamento no celular fica bem menor.
 // Entrada (login), feed e página inicial da casa ficam no pacote principal.
 const Register = lazy(() => import("@/pages/Register"));
+const ReceiptPage = lazy(() => import("@/pages/ReceiptPage"));
+const RitualLink = lazy(() => import("@/pages/RitualLink"));
 const Explore = lazy(() => import("@/pages/Explore"));
 const HousePage = lazy(() => import("@/pages/HousePage"));
 const Profile = lazy(() => import("@/pages/Profile"));
@@ -120,7 +123,8 @@ export default function App() {
         <Route path="/comunidade" element={<Feed />} />
         <Route path="/descobrir" element={<Discover />} />
         <Route path="/rituais" element={<Rituals />} />
-        <Route path="/rituais/:id" element={<RitualDetail />} />
+        <Route path="/rituais/:id" element={isSupabaseConfigured ? <RitualLink /> : <RitualDetail />} />
+        <Route path="/comprovante/:id" element={<ReceiptPage />} />
         <Route path="/casa/:id" element={<HousePage />} />
         <Route path="/perfil" element={<Profile />} />
         <Route path="/mensagens" element={<MessagesRoute />} />

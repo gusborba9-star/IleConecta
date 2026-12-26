@@ -72,7 +72,7 @@ test.describe("módulos de acesso da administração (app inteiro)", () => {
     await page.goto("/admin?s=moderacao");
     await expect(tabs(page)).toHaveText(["Início", "Moderação"]);
     const telas = page.locator("main a[href*='c=']");
-    await expect(telas).toHaveText([/Avaliações contestadas/, /Denúncias do chat/, /Conteúdos denunciados/, /Denúncias de momentos/]);
+    await expect(telas).toHaveText([/Avaliações contestadas/, /Denúncias do chat/, /Anúncios sinalizados/, /Denúncias de conteúdo/, /Denúncias de momentos/]);
     await page.goto("/admin?s=moderacao&c=moderacao");
     await expect(page.getByRole("heading", { name: /Moderação de anúncios/, level: 2 })).toBeVisible();
     await page.goto("/admin?s=moderacao&c=denuncias-chat");

@@ -24,12 +24,14 @@ interface Props {
   primary?: { label: string; onClick: () => void };
   hint?: string;
   chat: { onClick: () => void; status: string; label?: string };
+  /** Denunciar este anúncio (só para quem não é dono). */
+  report?: () => void;
   /** Conteúdo extra no fim (ex.: aviso de pedido). */
   children?: ReactNode;
 }
 
 /** Card de oferta da casa visto pelo cliente: tom por segmento, descrição, informações, preço e um botão principal. */
-export default function OfferCard({ segment, typeLabel, typeIcon: TypeIcon, chip, title, description, dateTile, info, slots, selectedSlot, onPickSlot, price, priceNote, primary, hint, chat, children }: Props) {
+export default function OfferCard({ segment, typeLabel, typeIcon: TypeIcon, chip, title, description, dateTile, info, slots, selectedSlot, onPickSlot, price, priceNote, primary, hint, chat, report, children }: Props) {
   const t = SEGMENTS[segment];
   const [open, setOpen] = useState(false);
   const long = (description?.length ?? 0) > 220;
@@ -114,6 +116,7 @@ export default function OfferCard({ segment, typeLabel, typeIcon: TypeIcon, chip
         </button>
       )}
       {!primary && chat.status && <p className="text-center text-[13px] text-[#6B5A4D] -mt-1.5">{chat.status.charAt(0).toUpperCase() + chat.status.slice(1)}</p>}
+      {report && <button type="button" onClick={report} className="-mb-2 min-h-9 self-center text-xs font-semibold text-[#6B5A4D] hover:underline" aria-label={`Denunciar ${title}`}>Denunciar</button>}
       {children}
     </article>
   );

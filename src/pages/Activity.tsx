@@ -23,7 +23,7 @@ export default function Activity({ embedded = false }: { embedded?: boolean }) {
   const confirm = useConfirm();
   const { currentUser } = useApp();
   const nav = useNavigate();
-  const [orders, setOrders] = useState<(ServiceOrder & { houseName: string; houseOwnerId: string | null })[]>([]);
+  const [orders, setOrders] = useState<(ServiceOrder & { houseName: string; houseOwnerId: string | null; paymentIds: string[] })[]>([]);
   const [rituals, setRituals] = useState<MyRitual[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -102,6 +102,7 @@ export default function Activity({ embedded = false }: { embedded?: boolean }) {
                   <div className="text-xs text-muted-foreground">{r.houseOwnerId ? `${r.houseName} · ` : ""}{ritualLabel(r)}</div>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {r.houseOwnerId && <Button size="sm" variant="outline" onClick={() => nav(`/casa/${r.houseOwnerId}?aba=rituais`)}>Ver na casa</Button>}
+                    {r.paymentId && <Link to={`/comprovante/${r.paymentId}`} className="inline-flex min-h-9 items-center px-2 text-sm font-semibold text-primary hover:underline">Comprovante</Link>}
                     {r.status === "aguardando_pagamento" && <Button size="sm" onClick={() => void goToCheckout({ reservationId: r.id }).then((e) => e && toast.error(e))}>Concluir pagamento</Button>}
                     {(r.status === "confirmada" || r.status === "aguardando_pagamento") && r.startsAt && !r.started && new Date(r.startsAt).getTime() > Date.now() && (
                       <Button size="sm" variant="outline" disabled={busy === r.id} onClick={() => void cancelVaga(r.id)}>{busy === r.id ? "Cancelando…" : "Cancelar vaga"}</Button>
@@ -135,6 +136,7 @@ export default function Activity({ embedded = false }: { embedded?: boolean }) {
                   {(o.status === "confirmado" || o.status === "em_andamento") && <OrderVideo orderId={o.id} meetings={orderVideo.get(o.id) ?? []} />}
                   <div className="mt-2 flex flex-wrap gap-2">
                     {o.houseOwnerId && <Button size="sm" variant="outline" onClick={() => nav(`/casa/${o.houseOwnerId}`)}>Ver na casa</Button>}
+                    {o.paymentIds.map((p, i) => <Link key={p} to={`/comprovante/${p}`} className="inline-flex min-h-9 items-center px-2 text-sm font-semibold text-primary hover:underline">Comprovante{o.paymentIds.length > 1 ? ` ${i + 1}` : ""}</Link>)}
                     {o.status === "aguardando_pagamento" && (
                       <Button size="sm" disabled={busy === o.id} onClick={() => void goToCheckout({ orderId: o.id }).then((e) => e && toast.error(e))}>Concluir pagamento</Button>
                     )}

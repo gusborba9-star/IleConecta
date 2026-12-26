@@ -18,6 +18,8 @@ const jwt = (c) => { const b = (o) => Buffer.from(JSON.stringify(o)).toString("b
 export const ANON = jwt({ role: "anon", iss: "bancada", iat: 1700000000, exp: 4000000000 }), SERVICO = jwt({ role: "service_role", iss: "bancada", iat: 1700000000, exp: 4000000000 });
 const filhos = []; const sair = (c) => { for (const f of filhos) f.kill("SIGTERM"); process.exit(c); };
 process.on("SIGTERM", () => sair(0)); process.on("SIGINT", () => sair(0));
+// Falha ao subir também encerra os filhos: um serviço órfão atenderia a próxima bancada com o banco velho.
+for (const ev of ["uncaughtException", "unhandledRejection"]) process.on(ev, (e) => { console.error(e); sair(1); });
 function filho(nome, cmd, args, env, pronto) {
   const p = spawn(cmd, args, { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] }); filhos.push(p); let out = "";
   const log = (d) => { out += d; if (process.env.JORNADA_LOG || /error|FAIL|Uncaught/i.test(String(d))) process.stderr.write(`[${nome}] ${String(d).slice(0, 600)}\n`); };

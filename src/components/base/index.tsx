@@ -13,7 +13,7 @@ const variantClass: Record<BtnVariant, string> = {
   secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
   ghost: "bg-transparent hover:bg-muted text-foreground",
   outline: "bg-card border border-border/80 hover:bg-muted text-foreground shadow-[0_0_0_1px_hsl(22_30%_20%/0.04)]",
-  danger: "bg-[hsl(var(--danger))] text-white hover:brightness-110",
+  danger: "bg-[hsl(var(--danger-fill))] text-white hover:brightness-110",
 };
 const sizeClass: Record<BtnSize, string> = {
   sm: "h-9 px-3.5 text-sm rounded-xl",

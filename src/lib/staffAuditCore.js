@@ -21,6 +21,7 @@ export function describeStaffEvent(e) {
   switch (e.action) {
     case "convite_criado": return `Convite criado para ${who} (${permList(d.perms)}).`;
     case "convite_cancelado": return `Convite de ${who} cancelado.`;
+    case "convite_recusado": return `${who} recusou o convite.`;
     case "aceito": return `${who} aceitou o convite e entrou na equipe (${permList(d.perms)}).`;
     case "pausado": return `Acesso de ${who} pausado.`;
     case "reativado": return `Acesso de ${who} reativado.`;

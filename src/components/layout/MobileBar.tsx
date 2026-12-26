@@ -34,7 +34,7 @@ export default function MobileBar() {
               <>
                 <it.icon className="h-[22px] w-[22px]" strokeWidth={1.75} aria-hidden />
                 <span className="max-w-full truncate px-0.5">{it.label}</span>
-                {it.n ? <><span aria-hidden className="absolute right-[18%] top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[hsl(var(--danger))] px-1 text-[10px] font-bold text-white">{it.n > 9 ? "9+" : it.n}</span><span className="sr-only">{it.n} pendente{it.n > 1 ? "s" : ""}</span></> : null}
+                {it.n ? <><span aria-hidden className="absolute right-[18%] top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[hsl(var(--danger-fill))] px-1 text-[10px] font-bold text-white">{it.n > 9 ? "9+" : it.n}</span><span className="sr-only">{it.n} pendente{it.n > 1 ? "s" : ""}</span></> : null}
                 {isActive && <span aria-hidden className="absolute bottom-1.5 h-[3px] w-5 rounded-full bg-gold" />}
               </>
             )}

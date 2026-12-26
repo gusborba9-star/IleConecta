@@ -1,10 +1,14 @@
 import { useConfirm, type ConfirmOptions } from "@/components/base/Confirm";
+import ReportContent from "@/components/moderation/ReportContent";
+import type { ContentTarget } from "@/lib/contentReports";
+import { focusRow, readFocus } from "@/lib/focusCore.js";
 import RefundModal from "@/components/refunds/RefundModal";
 import { fetchMyPaidSources, fetchMyRefunds, isOpenRefund, withdrawRefund, type RefundRequest } from "@/lib/refunds";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { toastSaveError } from "@/lib/planGuard";
 import { Badge, Button, Card } from "@/components/base";
 import RitualForm from "@/components/rituals/RitualForm";
@@ -34,6 +38,8 @@ export default function RitualsTab({ ownerId, isOwn, startNew }: Props) {
   const { currentUser } = useApp();
   const renewal = useTermsRenewal(currentUser?.id, "termos_casa", "Para publicar uma nova oferta paga, aceite a versão vigente dos Termos da Casa.");
   const nav = useNavigate();
+  // Link de um ritual (?foco=): rola até o cartão e o destaca.
+  const focus = readFocus(useSearchParams()[0].get("foco"));
   const [items, setItems] = useState<RealRitual[] | null>(null);
   const [mine, setMine] = useState<Record<string, MyReservation>>({});
   const [formOpen, setFormOpen] = useState(false);
@@ -41,6 +47,7 @@ export default function RitualsTab({ ownerId, isOwn, startNew }: Props) {
   const [editStream, setEditStream] = useState("");
   const [attendeesOf, setAttendeesOf] = useState<RealRitual | null>(null);
   const [reserving, setReserving] = useState<RealRitual | null>(null);
+  const [reporting, setReporting] = useState<ContentTarget | null>(null);
   const [refunding, setRefunding] = useState<{ kind: "reserva"; id: string; title: string } | null>(null);
   const [paid, setPaid] = useState<Set<string>>(new Set());
   const [refunds, setRefunds] = useState<RefundRequest[]>([]);
@@ -56,6 +63,9 @@ export default function RitualsTab({ ownerId, isOwn, startNew }: Props) {
       alive = false;
     };
   }, [ownerId]);
+
+  const ready = items !== null;
+  useEffect(() => { if (focus && ready) document.querySelector(`[data-foco="${focus}"]`)?.scrollIntoView({ block: "center" }); }, [focus, ready]);
 
   const load = useCallback(async () => {
     setItems(await fetchHouseRituals(ownerId));
@@ -182,8 +192,9 @@ export default function RitualsTab({ ownerId, isOwn, startNew }: Props) {
       )}
 
       {visible.map((r) => (
+        <div key={r.id} {...focusRow(r.id)} className={cn("rounded-3xl", focus === r.id && "ring-2 ring-gold ring-offset-4 ring-offset-background")}>
         <RitualCardReal
-          key={r.id}
+          onReport={() => setReporting({ table: "events", id: r.id, excerpt: `${r.title}: ${r.description ?? ""}`, path: `/casa/${ownerId}?aba=rituais&foco=${r.id}`, author: ownerId })}
           ritual={r}
           isOwn={isOwn}
           mine={mine[r.id]}
@@ -215,8 +226,10 @@ export default function RitualsTab({ ownerId, isOwn, startNew }: Props) {
           }
           onCancelRitual={() => ask({ title: "Cancelar este ritual?", message: r.taken > 0 ? `Ele deixa de aparecer para os clientes. ${r.taken} ${r.taken === 1 ? "pessoa já reservou" : "pessoas já reservaram"}: quem pagou recebe o valor de volta por inteiro e todos são avisados.` : "Ele deixa de aparecer para os clientes.", confirmLabel: "Cancelar ritual", danger: true }, () => act(() => setRitualStatus(r.id, "cancelado"), "Ritual cancelado."))}
         />
+        </div>
       ))}
 
+      <ReportContent target={reporting} onClose={() => setReporting(null)} />
       {isOwn && <RitualForm open={formOpen} onClose={() => setFormOpen(false)} initial={editing} initialStreamUrl={editStream} onSubmit={save} />}
       {isOwn && <Attendees ritual={attendeesOf} onClose={() => setAttendeesOf(null)} />}
       <RefundModal target={refunding} onClose={() => setRefunding(null)} onDone={() => void load()} />

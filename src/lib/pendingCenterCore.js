@@ -3,6 +3,7 @@ export const KIND_LABELS = {
   suporte: "Chamado de suporte",
   moderacao: "Moderação",
   denuncia_chat: "Denúncia de conversa",
+  denuncia_conteudo: "Denúncia de conteúdo",
   avaliacao_denunciada: "Avaliação contestada",
   exclusao_conta: "Exclusão de conta",
   reembolso_cliente: "Reembolso de cliente",
@@ -14,7 +15,8 @@ export const PRIORITY_LABELS = { urgente: "Urgente", alta: "Alta", normal: "Norm
 // Onde a administração resolve cada tipo: módulo do painel (?s=), tela (?c=) e o nome do destino.
 export const TAB_TARGET = {
   suporte: { section: "suporte", screen: "suporte", label: "Suporte" },
-  moderacao: { section: "moderacao", screen: "moderacao", label: "Moderação › Conteúdos denunciados" },
+  moderacao: { section: "moderacao", screen: "moderacao", label: "Moderação › Anúncios sinalizados" },
+  conteudo: { section: "moderacao", screen: "denuncias-conteudo", label: "Moderação › Denúncias de conteúdo" },
   denuncias: { section: "moderacao", screen: "denuncias-chat", label: "Moderação › Denúncias do chat" },
   avaliacoes: { section: "moderacao", screen: "avaliacoes", label: "Moderação › Avaliações contestadas" },
   financeiro: { section: "reembolsos", screen: "reembolsos", label: "Reembolsos" },

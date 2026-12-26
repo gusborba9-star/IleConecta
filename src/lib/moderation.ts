@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase";
 
 export interface ModerationRow {
   id: string; house_id: string; house_name: string; target_table: "services" | "events" | "posts"; target_id: string;
-  reason: "promessa" | "contato_antigo"; excerpt: string;
+  reason: "promessa" | "contato_antigo" | "denuncia"; excerpt: string;
   status: "pendente" | "orientada" | "advertida" | "ocultada" | "contestada" | "encerrada";
   outcome: string | null; created_at: string; orientation_at: string | null; warned_at: string | null; deadline_at: string | null;
   hidden_at: string | null; contested_at: string | null; contest_text: string | null; contest_decision: string | null;

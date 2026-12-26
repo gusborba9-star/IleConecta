@@ -18,6 +18,7 @@ interface Props {
   isOwn: boolean;
   mine?: MyReservation;
   onReserve: () => void;
+  onReport?: () => void;
   waiting?: boolean;
   waitCount?: number;
   onToggleWait?: () => void;
@@ -45,7 +46,7 @@ const when = (iso: string) =>
 
 const STATUS_LABEL = { rascunho: "Rascunho", publicado: "Publicado", encerrado: "Encerrado", cancelado: "Cancelado" } as const;
 
-export default function RitualCardReal({ ritual: r, isOwn, mine, onReserve, waiting, waitCount, onToggleWait, onCancelMine, refund, canRefund, onRefund, onWithdrawRefund, onChat, payOn = false, chatStatus = "", onEdit, onAttendees, onPublish, onUnpublish, onStart, onFinish, onCancelRitual }: Props) {
+export default function RitualCardReal({ ritual: r, isOwn, mine, onReserve, onReport, waiting, waitCount, onToggleWait, onCancelMine, refund, canRefund, onRefund, onWithdrawRefund, onChat, payOn = false, chatStatus = "", onEdit, onAttendees, onPublish, onUnpublish, onStart, onFinish, onCancelRitual }: Props) {
   const nav = useNavigate();
   const left = seatsLeft(r.seatsTotal, r.taken);
   const state = seatsState(r.seatsTotal, r.taken);
@@ -87,6 +88,7 @@ export default function RitualCardReal({ ritual: r, isOwn, mine, onReserve, wait
         priceNote="por pessoa"
         primary={open && !full ? { label: "Reservar vaga", onClick: onReserve } : open && full && onToggleWait ? { label: waiting ? "Sair da fila de espera" : "Entrar na fila de espera", onClick: onToggleWait } : undefined}
         hint={open ? (full ? "Entre na fila de espera e avisamos se abrir uma vaga." : cardHint("ritual", payOn)) : undefined}
+        report={onReport}
         chat={{ onClick: onChat, status: chatStatus }}
       />
     );
