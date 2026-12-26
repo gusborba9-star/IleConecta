@@ -1,17 +1,17 @@
 # Recuperação de desastres na nuvem (P2 sem computador pessoal) — 25/12/2026
 
-**Estado:** IMPLEMENTADA e TESTADA com dados sintéticos no CI (Supabase real local, executor hospedado). **NÃO** executada com dados reais; nada criado na Cloudflare; papel do banco desligado e sem senha. Substitui o ensaio no computador do `BACKUP_HORARIO_RPO.md`.
+**Estado:** IMPLEMENTADA e TESTADA com dados sintéticos no CI (Supabase real local, executor hospedado). **NÃO** executada com dados reais; nada criado no Backblaze B2 nem na Cloudflare; papel do banco desligado e sem senha. Substitui o ensaio no computador do `BACKUP_HORARIO_RPO.md`.
 
 ## Arquitetura
 | Peça | Onde | O que faz | O que NÃO tem |
 |---|---|---|---|
 | Janela do papel | banco (`supabase/ops/backup_janela.sql`) | dá login ao `backup_leitura` por 5 a 60 min; a cópia a encerra assim que lê o banco; se não, vence sozinha | token de GitHub ou Cloudflare |
-| Cópia | GitHub Actions, ambiente `backup` | dump + arquivos, cifra com `age`, envia ao R2 | chave privada, `tax_id_key` |
+| Cópia | GitHub Actions, ambiente `backup` | dump + arquivos, cifra com `age`, envia ao Backblaze B2 | chave privada, `tax_id_key` |
 | Restauração de prova | GitHub Actions, ambiente `restauracao` (aprovação obrigatória) | baixa cifrado, corta a rede, decifra, restaura, confere, destrói | credencial do banco; permissão de gravar no backup |
 | Vigia | Cloudflare Worker (`infra/vigia`) | dispara a cada hora, mede a idade da cópia, avisa por e-mail, fecha o RPO do dia, pede o ensaio mensal | banco, backup, chaves `age` |
 | Segunda vigia | agendador do GitHub, ambiente `vigia` | só confere se a última cópia está em dia | tudo o mais |
-| Backup | R2 `ileconecta-backup`, privado, com trava | cópias cifradas | — |
-| Evidências | R2 `ileconecta-evidencias`, privado | horários, resultados, relatórios, RPO diário | dado de pessoa |
+| Backup | Backblaze B2 `ileconecta-backup`, privado, com trava por versão (`BACKUP_B2.md`) | cópias cifradas | — |
+| Evidências | Backblaze B2 `ileconecta-evidencias`, privado | horários, resultados, relatórios, RPO diário | dado de pessoa |
 
 Nenhuma peça sozinha lê o backup **e** entra no banco. A chave **mestra** `age` não existe em lugar nenhum da nuvem: a do ensaio é outra, trocável.
 
@@ -55,13 +55,13 @@ Cada execução tem identificador próprio (data, hora e 16 dígitos sorteados),
 | outra branch ou PR usar os segredos | ambientes restritos à `main`; aprovação na restauração | configuração sua |
 | credencial do banco vazada | sem janela não entra; só leitura; TLS; senha de 256 bits | `pilha_real.mjs janela` |
 | persistência | VM descartada; antes, chaves e textos apagados e ausência conferida | fase `destruir`, sempre |
-| credencial do R2 vazada | dados cifrados; trava impede apagar; a da restauração é recusada se conseguir gravar | fase `baixar` |
+| credencial do B2 vazada | dados cifrados; nenhuma chave apaga; a restauração usa a versão selada; a da restauração é recusada se conseguir gravar | `verify_backup_b2.mjs` e fase `baixar` |
 
 ## Riscos que permanecem
 1. **Chave S3 do Supabase:** lê, grava e apaga **todos** os arquivos e não tem versão só de leitura nem obedece à janela. É hoje a credencial mais perigosa do conjunto. Fica só no ambiente `backup`; os arquivos têm cópia travada; trocar a cada 90 dias.
-2. **Dado aberto em VM da Microsoft/GitHub** durante a restauração (minutos). O corte protege contra código, não contra o provedor. Informar GitHub e Cloudflare como operadores na Política (advogado).
+2. **Dado aberto em VM da Microsoft/GitHub** durante a restauração (minutos). O corte protege contra código, não contra o provedor. Informar GitHub, Backblaze e Cloudflare (vigia) como operadores na Política (advogado).
 3. **Conta GitHub do proprietário:** quem a tomar aprova, altera a `main` e troca segredos. Exige segundo fator forte e proteção da `main`.
-4. **Chave do ensaio** (`BACKUP_AGE_KEY`) abre todas as cópias; só serve junto com leitura do R2. Trocável, mas não protege cópias antigas.
+4. **Chave do ensaio** (`BACKUP_AGE_KEY`) abre todas as cópias; só serve junto com leitura do B2. Trocável, mas não protege cópias antigas.
 5. Pelas três tabelas internas da plataforma, a credencial do banco, **durante a janela**, alcança filas do `pg_net` (`BACKUP_HORARIO_RPO.md`).
 6. Cloudflare Worker e GitHub não garantem horário. A meta é medida todo dia, não presumida. Garantia de minutos: Pro + PITR.
 7. A prova confirma dados, contas, regras, arquivos e CPF/CNPJ. **Não** recria Edge Functions, segredos, webhooks, configuração do Auth nem Vercel.
@@ -69,8 +69,8 @@ Cada execução tem identificador próprio (data, hora e 16 dígitos sorteados),
 
 ## Suspeita de vazamento
 1. **Banco:** `papel_backup_suspender.sql`, inteiro (derruba, bloqueia e retira a leitura). Trocar os segredos das rotinas no cofre.
-2. **R2:** apagar o token no painel; criar outro. **Arquivos:** apagar a chave S3 no Supabase.
-3. **Chave do ensaio:** gerar outro par, trocar os dois segredos `age`, apagar o token de leitura do R2. As cópias antigas continuam legíveis por quem tiver a chave velha **e** as cópias.
+2. **B2:** apagar a chave no painel; criar outra. **Arquivos:** apagar a chave S3 no Supabase.
+3. **Chave do ensaio:** gerar outro par, trocar os dois segredos `age`, apagar a chave de leitura do B2. As cópias antigas continuam legíveis por quem tiver a chave velha **e** as cópias.
 4. **Token da vigia:** revogar no GitHub (só consegue acionar workflows). 5. Guardar as execuções e o `backup_ops.janelas`; avaliar com o advogado a comunicação à ANPD.
 
 ## Segredos (nomes; valores nunca em conversa)
@@ -80,12 +80,11 @@ Cada execução tem identificador próprio (data, hora e 16 dígitos sorteados),
 | `restauracao` | só `main`; aprovação sua **sempre** | `BACKUP_DEST_ENDPOINT`, `BACKUP_DEST_ACCESS_KEY_ID` e `BACKUP_DEST_SECRET_ACCESS_KEY` (**só leitura**), `BACKUP_AGE_KEY`, `ENSAIO_TAX_ID_KEY`, `EVIDENCIA_ACCESS_KEY_ID`, `EVIDENCIA_SECRET_ACCESS_KEY` |
 | `vigia` (fase contínua) | só `main` | `BACKUP_DEST_ENDPOINT`, `EVIDENCIA_ACCESS_KEY_ID`, `EVIDENCIA_SECRET_ACCESS_KEY` (**só leitura**) |
 
-Tokens do R2: (1) backup, leitura e escrita, só `ileconecta-backup`; (2) restauração, só leitura, só `ileconecta-backup`; (3) evidências, leitura e escrita, só `ileconecta-evidencias`; (4) vigia do GitHub, só leitura, só `ileconecta-evidencias`.
-Trava do `ileconecta-backup`: 2 dias em `db/`, `schema/`, `complementos/`, `manifest/`; 30 dias em `storage/`, `storage-versoes/`, `storage-manifest/`.
-Cloudflare (Worker): `TOKEN_GITHUB` (granular, só este repositório, só *Actions: leitura e escrita*, com validade), `CHAVE_EMAIL` (Resend, só envio), `AVISO_PARA`; `LIGADA = sim` só ao ligar.
+Chaves, trava e regras dos buckets: `BACKUP_B2.md`.
+Cloudflare (Worker): `TOKEN_GITHUB` (granular, só este repositório, só *Actions: leitura e escrita*, com validade), `CHAVE_EMAIL` (Resend, só envio), `AVISO_PARA`, `EVIDENCIA_ENDPOINT`, `EVIDENCIA_ACCESS_KEY_ID`, `EVIDENCIA_SECRET_ACCESS_KEY`; `LIGADA = sim` só ao ligar.
 
 ## Roteiro pelo celular
-**Fase A — preparar (uma vez, você).** 1. Cloudflare: criar os dois buckets, a trava e os tokens. 2. Página `scripts/backup/gerador/pagina.html`: gerar chaves; mestra no gerenciador de senhas e em cópia fora da internet. 3. Supabase, SQL Editor: copiar a `tax_id_key` para o gerenciador. 4. Supabase, Storage: criar a chave S3. 5. GitHub: criar os ambientes `backup` e `restauracao`, com você como aprovador e só `main`, e colar os segredos.
+**Fase A — preparar (uma vez, você).** 1. Backblaze B2: criar os dois buckets, a trava, as regras e as chaves (`BACKUP_B2.md`). 2. Página `scripts/backup/gerador/pagina.html`: gerar chaves; mestra no gerenciador de senhas e em cópia fora da internet. 3. Supabase, SQL Editor: copiar a `tax_id_key` para o gerenciador. 4. Supabase, Storage: criar a chave S3. 5. GitHub: criar os ambientes `backup` e `restauracao`, com você como aprovador e só `main`, e colar os segredos.
 **Fase B — primeira execução (com autorização).** 1. Claude: baseline e instalação da janela. 2. Você: na página, gerar a senha, colar o comando no SQL Editor (não liga o papel) e o `BACKUP_DB_URL` no GitHub. 3. Abrir: `select backup_ops.abrir(30);`. 4. Actions → *Backup* → *Run workflow* → aprovar. 5. Nada a fechar: a cópia encerra a janela (conferir: `select motivo from backup_ops.janelas order by id desc limit 1;` = `copia_ok`). 6. Em até 90 min: *Restauração de prova* → *Run workflow* → aprovar. 7. Claude: baseline depois e registro.
 **Fase C — contínuo (autorização própria, depois da B aprovada).** 1. Publicar a vigia (Cloudflare, importar o repositório, pasta `infra/vigia`) com os segredos dela. 2. `backup_janela_agendar.sql`. 3. Retirar a aprovação do ambiente `backup` (a da restauração fica). 4. `BACKUP_ATIVO = true` e `LIGADA = sim`. 5. Sete dias seguidos dentro do limite para declarar o RPO atendido.
 **Rotina:** uma aprovação por mês no celular; e-mail só quando algo sai do normal.
@@ -99,4 +98,4 @@ Cloudflare (Worker): `TOKEN_GITHUB` (granular, só este repositório, só *Actio
 | Prova em dia | última aprovada há ≤ 35 dias | aviso por e-mail |
 
 ## Decisões do proprietário
-Prazo para eliminar do backup os arquivos de contas excluídas (LGPD); operadores GitHub e Cloudflare na Política; contratar ou não Pro + PITR antes de cobrança LIVE.
+Prazo para eliminar do backup os arquivos de contas excluídas (LGPD); operadores GitHub, Backblaze e Cloudflare na Política; contratar ou não Pro + PITR antes de cobrança LIVE.

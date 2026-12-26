@@ -1,5 +1,5 @@
 name: Backup (fora do Supabase)
-# Backup lógico (dados + Auth + metadados do Storage + esquema) e cópia dos BYTES do Storage, cifrados com `age` ANTES de sair do runner, direto para o R2. Nada vai para artifact, cache ou log.
+# Backup lógico (dados + Auth + metadados do Storage + esquema) e cópia dos BYTES do Storage, cifrados com `age` ANTES de sair do runner, direto para o Backblaze B2, com trava por versão. A chave daqui não consegue apagar nada. Nada vai para artifact, cache ou log.
 # Quem dispara a cada hora é a VIGIA (infra/vigia, fora do GitHub): o agendador do GitHub entregou 6 de cerca de 38 horários e aqui só confere, como segunda vigia, se a última cópia está em dia.
 # origem "manual" roda sempre (ensaio autorizado); origem "agendada" só com a variável do REPOSITÓRIO (não do ambiente) BACKUP_ATIVO = true.
 # O papel do banco só tem login dentro de uma janela aberta no próprio banco (supabase/ops/backup_janela.sql). Sem segredo ou sem janela, a execução REPROVA.
@@ -30,13 +30,13 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
         with: { node-version: 22 }
-      - name: Ferramentas (cliente PostgreSQL 17, age, rclone)
+      - name: Ferramentas (cliente PostgreSQL 17, age)
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client-17 age rclone
+          sudo apt-get install -y -qq postgresql-client-17 age
           echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
       - name: Dependências da cópia dos bytes do Storage (isoladas do app, versões exatas, só produção, sem o emulador de testes)
         run: npm ci --prefix scripts/backup --omit=dev --ignore-scripts
@@ -47,17 +47,9 @@ jobs:
           BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
           BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
           BACKUP_RCLONE_REMOTE: "DEST:ileconecta-backup"
-          RCLONE_CONFIG_DEST_TYPE: s3
-          RCLONE_CONFIG_DEST_PROVIDER: Cloudflare
-          RCLONE_CONFIG_DEST_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
           BACKUP_DEST_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
           BACKUP_DEST_ACCESS_KEY_ID: ${{ secrets.BACKUP_DEST_ACCESS_KEY_ID }}
           BACKUP_DEST_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_DEST_SECRET_ACCESS_KEY }}
-          BACKUP_DEST_REGION: auto
-          RCLONE_CONFIG_DEST_ACCESS_KEY_ID: ${{ secrets.BACKUP_DEST_ACCESS_KEY_ID }}
-          RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_DEST_SECRET_ACCESS_KEY }}
-          RCLONE_CONFIG_DEST_REGION: auto
-          RCLONE_CONFIG_DEST_NO_CHECK_BUCKET: "true"   # credencial restrita a um bucket não pode verificar/criar bucket (R2 devolve 403)
           BACKUP_EXIGIR_COMPLETO: "true"
           BACKUP_EXIGIR_SOMENTE_LEITURA: "true"
           BACKUP_JANELA: "true"

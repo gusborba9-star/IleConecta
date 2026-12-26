@@ -11,6 +11,10 @@ on:
         type: choice
         options: [ensaio, mensal, incidente]
         default: ensaio
+      conjunto:
+        description: "opcional: restaurar uma cópia anterior (AAAA-MM-DD/HHMMSS-código); vazio = a mais nova"
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -43,11 +47,10 @@ jobs:
       - name: Baixar a cópia, ainda cifrada
         env:
           BACKUP_RCLONE_REMOTE: "DEST:ileconecta-backup"
-          BACKUP_DEST_REGION: auto
           BACKUP_DEST_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
           BACKUP_DEST_ACCESS_KEY_ID: ${{ secrets.BACKUP_DEST_ACCESS_KEY_ID }}
           BACKUP_DEST_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_DEST_SECRET_ACCESS_KEY }}
-          NUVEM_EXIGIR_SO_LEITURA: "true"
+          BACKUP_CONJUNTO: ${{ inputs.conjunto }}
         run: bash scripts/backup/nuvem/nuvem.sh baixar
       - name: Provar o isolamento
         run: bash scripts/backup/nuvem/nuvem.sh isolar

@@ -165,7 +165,8 @@ ok("apagar a conversa limpa estado e eventos (cascade)", Number((await su.query(
 
 // Aviso no celular (Não perturbe)
 await su.query(`insert into push_subscriptions(user_id,endpoint,p256dh,auth) values ($1,'e1','p','a')`, [U.H]);
-await su.query(`insert into notification_prefs(user_id,quiet_on,quiet_start,quiet_end) values ($1,true,0,23) on conflict (user_id) do update set quiet_on=true, quiet_start=0, quiet_end=23`, [U.H]);
+// silêncio de 3 horas em volta da hora atual de São Paulo: 0h–23h deixava a hora das 23h de fora e o teste reprovava todo dia entre 23h e meia-noite
+await su.query(`with h as (select extract(hour from now() at time zone 'America/Sao_Paulo')::int a) insert into notification_prefs(user_id,quiet_on,quiet_start,quiet_end) select $1,true,(a+23)%24,(a+2)%24 from h on conflict (user_id) do update set quiet_on=true, quiet_start=excluded.quiet_start, quiet_end=excluded.quiet_end`, [U.H]);
 await su.query(`delete from http_log`);
 await su.query(`insert into notifications(user_id,text,href) values ($1,'Mensagem comum','/m')`, [U.H]);
 { const n = Number((await su.query(`select count(*) n from http_log`)).rows[0].n); ok("Não perturbe: aviso comum é silenciado", n === 0, "n=" + n); }
