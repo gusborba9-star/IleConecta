@@ -86,6 +86,9 @@ export const Avatar: React.FC<{
   ring?: "gold" | "primary" | "none";
   className?: string;
 }> = ({ src, name = "?", size = 40, ring = "none", className }) => {
+  // Foto que não abre (apagada, fora do ar) cai nas iniciais, em vez do ícone de imagem quebrada.
+  const [failed, setFailed] = React.useState<string | null>(null);
+  // As iniciais são só desenho (vêm do CSS): quem usa leitor de tela ouve o nome inteiro, e elas não entram no nome de botões.
   const ringClass = ring === "gold" ? "ring-2 ring-gold ring-offset-2 ring-offset-background" : ring === "primary" ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : "";
   return (
     <div
@@ -96,7 +99,7 @@ export const Avatar: React.FC<{
       )}
       style={{ width: size, height: size, fontSize: size * 0.4 }}
     >
-      {src ? <img src={src} alt={name} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <span>{initials(name)}</span>}
+      {src && failed !== src ? <img src={src} alt={name} loading="lazy" decoding="async" onError={() => setFailed(src)} className="h-full w-full object-cover" /> : <span role="img" aria-label={name} data-initials={initials(name)} className="before:content-[attr(data-initials)]" />}
     </div>
   );
 };

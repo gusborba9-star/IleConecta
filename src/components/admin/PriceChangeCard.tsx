@@ -1,3 +1,4 @@
+import { useAskReason, useConfirm } from "@/components/base/Confirm";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, Card, Input } from "@/components/base";
@@ -21,6 +22,8 @@ function minEffective(): string {
  */
 export default function PriceChangeCard() {
   const { config } = usePlatformConfig();
+  const confirm = useConfirm();
+  const askReason = useAskReason();
   const [items, setItems] = useState<PriceChange[]>([]);
   const [plan, setPlan] = useState<string>(PLANS[0].id);
   const [value, setValue] = useState("");
@@ -37,7 +40,7 @@ export default function PriceChangeCard() {
   const valid = Number.isFinite(num) && num > 0 && (current === null || num > current) && (eff === "" || eff >= minEffective());
 
   const announce = async () => {
-    if (!window.confirm(`Anunciar o reajuste do plano ${config.pricing.plans[plan as keyof typeof config.pricing.plans].name} para R$ ${num.toFixed(2).replace(".", ",")} ${eff ? `a partir de ${shortDate(eff)}` : "com vigência daqui a 30 dias"}? Cada casa matriculada neste plano será avisada agora da data da sua primeira renovação com o valor novo.`)) return;
+    if (!(await confirm({ title: `Anunciar o reajuste do plano ${config.pricing.plans[plan as keyof typeof config.pricing.plans].name} para R$ ${num.toFixed(2).replace(".", ",")} ${eff ? `a partir de ${shortDate(eff)}` : "com vigência daqui a 30 dias"}?`, message: "Cada casa matriculada neste plano será avisada agora da data da sua primeira renovação com o valor novo.", confirmLabel: "Anunciar" }))) return;
     setBusy("announce");
     const r = await announcePriceChange(plan, num, eff || null, reason);
     setBusy(null);
@@ -50,8 +53,8 @@ export default function PriceChangeCard() {
     }
   };
   const cancel = async (id: string) => {
-    const why = window.prompt("Motivo do cancelamento do reajuste (mínimo de 10 caracteres):") ?? "";
-    if (why.trim().length < 10) return;
+    const why = await askReason({ title: "Cancelar o reajuste?", message: "As casas avisadas recebem a notícia do cancelamento.", min: 10, confirmLabel: "Cancelar reajuste" });
+    if (!why) return;
     setBusy(id);
     const error = await cancelPriceChange(id, why);
     setBusy(null);

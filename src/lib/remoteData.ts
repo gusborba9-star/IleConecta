@@ -1,3 +1,4 @@
+import { DEFAULT_COVER } from "@/lib/localArt";
 import { normalizeCategory } from "@/lib/postCategoryCore.js";
 import type { HouseUser, PersonalUser, Post, User } from "@/types";
 import { rememberPlanGuard } from "@/lib/planGuard";
@@ -8,14 +9,10 @@ import { fromColumn } from "@/lib/postCardCore";
 import { fitToMode, lettersFromRow, lettersToColumns, type Letters } from "@/lib/postLettersCore";
 import { cardImageUrl, removeCardImage } from "@/lib/postImages";
 
-const DEFAULT_COVER = "https://images.unsplash.com/photo-1502786129293-79981df4e689?w=1600&h=600&fit=crop";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Ids reais do banco são UUID; os de exemplo (post_1, casa_1…) não. */
 export const isRemoteId = (id: string) => UUID.test(id);
-
-const avatarFallback = (name: string) =>
-  `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(name)}`;
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const one = (v: unknown): Row | null => (Array.isArray(v) ? ((v[0] as Row) ?? null) : ((v as Row) ?? null));
@@ -31,7 +28,7 @@ function toHouse(row: Row): HouseUser {
     name,
     email: "",
     password: "",
-    avatar: p.avatar_url || avatarFallback(name),
+    avatar: p.avatar_url || "",
     cover: row.cover_url || DEFAULT_COVER,
     bio: p.bio ?? undefined,
     city: p.city ?? "",
@@ -152,7 +149,7 @@ export async function fetchPostComments(postId: string): Promise<{ comments: Pos
         name: pr.display_name,
         email: "",
         password: "",
-        avatar: pr.avatar_url || avatarFallback(pr.display_name),
+        avatar: pr.avatar_url || "",
         city: pr.city ?? "",
         state: pr.state ?? "",
         country: "Brasil",

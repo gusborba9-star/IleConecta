@@ -212,6 +212,14 @@ export function greetingWord(now = new Date()) {
   return "Boa noite";
 }
 
+/** "da casa Gezebel", mas "da Casa Alfa", "do Ilê Axé", "da Tenda…": não repete "casa" quando o nome já diz o que é. */
+export function daCasa(name) {
+  const w = String(name ?? "").trim().split(/\s+/)[0]?.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  if (["casa", "tenda", "cabana", "comunidade", "fraternidade", "associacao", "roca", "seara"].includes(w)) return `da ${name}`;
+  if (["ile", "terreiro", "templo", "centro", "barracao", "reino", "instituto", "nucleo", "abaca"].includes(w)) return `do ${name}`;
+  return `da casa ${name}`;
+}
+
 /**
  * Apresentação da assistente na primeira resposta de uma conversa, escrita pelo servidor (não pelo modelo).
  * Funciona para nome feminino ou masculino (sem artigo) e deixa claro que é uma assistente virtual.
@@ -221,8 +229,8 @@ export function buildGreeting({ clientName, assistantName, houseName, now = new 
   const me = oneLine(assistantName, 40);
   const house = oneLine(houseName, 100);
   const intro = me && me.toLocaleLowerCase("pt-BR") !== "assistente"
-    ? `Aqui é ${me}, assistente virtual da casa ${house}.`
-    : `Sou a assistente virtual da casa ${house}.`;
+    ? `Aqui é ${me}, assistente virtual ${daCasa(house)}.`
+    : `Sou a assistente virtual ${daCasa(house)}.`;
   return `${greetingWord(now)}${who ? `, ${who}` : ""}! ${intro} Estou aqui para ajudar no que for preciso.`;
 }
 

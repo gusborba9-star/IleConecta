@@ -123,7 +123,7 @@ export default function AppShell() {
         <main id="conteudo" tabIndex={-1} className="min-w-0 outline-none">
           {isRemoteAuth && <div className="mb-4 empty:hidden"><InstallPrompt /></div>}
           {!gate && <BackBar />}
-          {!gate && isRemoteAuth && <div className="mb-4 empty:hidden"><SecurityWordCard nudge /></div>}
+          {!gate && isRemoteAuth && onHome && <div className="mb-4 empty:hidden"><SecurityWordCard nudge /></div>}
           {!gate && onHome && !bannerHidden && <TermsUpdateBanner docs={renewal} onAccepted={() => setRenewal([])} onDismiss={hideBanner} />}
           {gate ? <TermsGate required={gate.required} optional={gate.optional} onDone={() => setGate(null)} /> : <Suspense fallback={<div className="min-h-[40vh] grid place-items-center text-sm text-muted-foreground" role="status">Carregando…</div>}><Outlet /></Suspense>}
         </main>

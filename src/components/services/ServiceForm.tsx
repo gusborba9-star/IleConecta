@@ -1,3 +1,4 @@
+import { showFirstError } from "@/lib/formErrors";
 import { useEffect, useState } from "react";
 import { toastSaveError } from "@/lib/planGuard";
 import { useOwnerPlan } from "@/lib/housePlan";
@@ -82,6 +83,7 @@ export default function ServiceForm({ open, onClose, initial, onSubmit, ownerId,
     const result = validateService(lockBooking ? { ...form, bookable: true } : form);
     if (!result.ok) {
       setErrors(result.errors);
+      showFirstError();
       return;
     }
     setSaving(true);
@@ -109,33 +111,33 @@ export default function ServiceForm({ open, onClose, initial, onSubmit, ownerId,
               </label>
             ))}
           </div>
-          {errors.kind && <p className="text-sm text-[hsl(var(--danger))] mt-1">{errors.kind}</p>}
+          {errors.kind && <p data-form-error role="alert" className="text-sm text-[hsl(var(--danger))] mt-1">{errors.kind}</p>}
         </fieldset>
 
         {form.kind === "outro" && (
           <div>
             <Label htmlFor="sv-custom">Nome do tipo de serviço</Label>
             <Input id="sv-custom" maxLength={40} value={form.customKind} onChange={(e) => set({ customKind: e.target.value })} placeholder="ex.: Benzimento" />
-            {errors.customKind && <p className="text-sm text-[hsl(var(--danger))] mt-1">{errors.customKind}</p>}
+            {errors.customKind && <p data-form-error role="alert" className="text-sm text-[hsl(var(--danger))] mt-1">{errors.customKind}</p>}
           </div>
         )}
 
         <div>
           <Label htmlFor="sv-title">Nome do serviço</Label>
           <Input id="sv-title" maxLength={100} value={form.title} onChange={(e) => set({ title: e.target.value })} placeholder="ex.: Jogo completo com consulta" />
-          {errors.title && <p className="text-sm text-[hsl(var(--danger))] mt-1">{errors.title}</p>}
+          {errors.title && <p data-form-error role="alert" className="text-sm text-[hsl(var(--danger))] mt-1">{errors.title}</p>}
         </div>
 
         <div>
           <Label htmlFor="sv-desc">Descrição (mín. 20 letras)</Label>
           <Textarea id="sv-desc" maxLength={600} value={form.description} onChange={(e) => set({ description: e.target.value })} placeholder="Escreva como se explicasse ao cliente: o que ele recebe, como é feito, duração, o que levar. A assistente usa este texto para apresentar e vender o serviço antes do pagamento." />
-          {errors.description && <p className="text-sm text-[hsl(var(--danger))] mt-1">{errors.description}</p>}
+          {errors.description && <p data-form-error role="alert" className="text-sm text-[hsl(var(--danger))] mt-1">{errors.description}</p>}
         </div>
 
         <div>
           <Label htmlFor="sv-price">Valor (R$)</Label>
           <MoneyInput id="sv-price" value={form.priceText} onValueChange={(v) => set({ priceText: v })} placeholder="200,00" />
-          {errors.price && <p className="text-sm text-[hsl(var(--danger))] mt-1">{errors.price}</p>}
+          {errors.price && <p data-form-error role="alert" className="text-sm text-[hsl(var(--danger))] mt-1">{errors.price}</p>}
         </div>
 
         <div>
@@ -157,7 +159,7 @@ export default function ServiceForm({ open, onClose, initial, onSubmit, ownerId,
           {needed !== null && needed > stages && (
             <p className="text-sm text-[hsl(var(--danger))] mt-1">Cada pagamento pela plataforma vai até {formatCents(cap)}. Para este valor, escolha pelo menos {needed} etapas; senão o cliente não consegue contratar pela plataforma.</p>
           )}
-          {errors.stages && <p className="text-sm text-[hsl(var(--danger))] mt-1">{errors.stages}</p>}
+          {errors.stages && <p data-form-error role="alert" className="text-sm text-[hsl(var(--danger))] mt-1">{errors.stages}</p>}
         </div>
 
         <fieldset>
@@ -170,7 +172,7 @@ export default function ServiceForm({ open, onClose, initial, onSubmit, ownerId,
                   form.delivery === d.id ? "border-primary bg-primary/5" : "border-border hover:bg-muted"
                 }`}
               >
-                <input type="radio" name="delivery" className="mt-1 h-4 w-4" checked={form.delivery === d.id} onChange={() => set(d.id === "presencial" && !initial ? { delivery: d.id, bookable: true } : { delivery: d.id })} />
+                <input type="radio" name="delivery" className="mt-1 h-4 w-4 shrink-0" checked={form.delivery === d.id} onChange={() => set(d.id === "presencial" && !initial ? { delivery: d.id, bookable: true } : { delivery: d.id })} />
                 <span>
                   <span className="block text-sm font-semibold">{d.label}</span>
                   <span className="block text-sm text-muted-foreground">{d.hint}</span>
@@ -178,7 +180,7 @@ export default function ServiceForm({ open, onClose, initial, onSubmit, ownerId,
               </label>
             ))}
           </div>
-          {errors.delivery && <p className="text-sm text-[hsl(var(--danger))] mt-1">{errors.delivery}</p>}
+          {errors.delivery && <p data-form-error role="alert" className="text-sm text-[hsl(var(--danger))] mt-1">{errors.delivery}</p>}
           {form.delivery === "presencial" && !form.bookable && (
             <p className="text-xs mt-2 rounded-xl bg-gold/15 px-3 py-2 text-foreground">Presencial sem “Agendar horário pela plataforma”: a assistente não consegue vender nem marcar. Ela avisa você e a conversa passa para a casa. Marque o agendamento abaixo para ela vender e marcar o horário sozinha.</p>
           )}
@@ -198,11 +200,11 @@ export default function ServiceForm({ open, onClose, initial, onSubmit, ownerId,
               <div>
                 <Label htmlFor="sv-dur">Duração de cada atendimento (minutos)</Label>
                 <Input id="sv-dur" type="number" min={10} max={240} step={5} className="w-28" value={form.durationMin ?? 30} onChange={(e) => set({ durationMin: e.target.value })} />
-                {errors.durationMin && <p className="text-sm text-[hsl(var(--danger))] mt-1">{errors.durationMin}</p>}
+                {errors.durationMin && <p data-form-error role="alert" className="text-sm text-[hsl(var(--danger))] mt-1">{errors.durationMin}</p>}
               </div>
             )}
             {(lockBooking || form.bookable) && ownerId && <AgendaInline ownerId={ownerId} onChange={onAgendaChange} />}
-            {errors.bookable && <p className="text-sm text-[hsl(var(--danger))]">{errors.bookable}</p>}
+            {errors.bookable && <p data-form-error role="alert" className="text-sm text-[hsl(var(--danger))]">{errors.bookable}</p>}
           </div>
         )}
 

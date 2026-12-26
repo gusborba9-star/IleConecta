@@ -249,7 +249,9 @@ test("cancelamento: pendente/falho no Stripe não lança o estorno; contagem de 
   const w = world({ refund: { refundRef: "re_1", status: "pending", reused: false } }); w.store.confirmedPaymentsOf = async () => [PAY];
   assert.deepEqual(await settleSource({ registry: w.registry, store: w.store, kind: "reserva", sourceId: "r1", log: silent }), { refunded: 0, failed: 1 }); assert.equal(w.cancel.length, 0);
   const w2 = world(); w2.store.confirmedPaymentsOf = async () => [PAY];
-  assert.deepEqual(await settleSource({ registry: w2.registry, store: w2.store, kind: "reserva", sourceId: "r1", log: silent }), { refunded: 1, failed: 0 }); assert.deepEqual(w2.cancel, ["p1"]);
+  assert.deepEqual(await settleSource({ registry: w2.registry, store: w2.store, kind: "reserva", sourceId: "r1", log: silent }), { refunded: 1, failed: 0 }); assert.deepEqual([w2.complete, w2.cancel], [["rr1"], []], "conclui o pedido que o cancelamento abriu");
+  const w3 = world(); w3.rr.clear(); w3.store.confirmedPaymentsOf = async () => [PAY];
+  assert.deepEqual(await settleSource({ registry: w3.registry, store: w3.store, kind: "reserva", sourceId: "r1", log: silent }), { refunded: 1, failed: 0 }); assert.deepEqual([w3.complete, w3.cancel], [[], ["p1"]], "sem pedido aberto, caminho direto");
 });
 
 test("adaptador: modo pela chave, leitura da comissão/reembolsos na conta da casa e devoluções de comissão na plataforma; cobrança direta preservada", async () => {

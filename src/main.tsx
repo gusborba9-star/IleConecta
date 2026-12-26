@@ -7,6 +7,13 @@ import App from "./App";
 import { AppProvider } from "./contexts/AppContext";
 import { PlatformConfigProvider } from "./contexts/PlatformConfigContext";
 import { installClientErrorReporting } from "./lib/clientErrors";
+import "@fontsource/dm-sans/latin-400.css";
+import "@fontsource/dm-sans/latin-500.css";
+import "@fontsource/dm-sans/latin-600.css";
+import "@fontsource/dm-sans/latin-700.css";
+import "@fontsource/fraunces/latin-500.css";
+import "@fontsource/fraunces/latin-600.css";
+import "@fontsource/fraunces/latin-700.css";
 import "./index.css";
 
 // Depois de uma publicação nova, uma aba antiga pode pedir uma tela que mudou de nome: recarrega uma vez só para pegar a versão nova.

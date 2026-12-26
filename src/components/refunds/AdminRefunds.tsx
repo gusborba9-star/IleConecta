@@ -73,7 +73,8 @@ export default function AdminRefunds() {
                   <Button
                     size="sm"
                     disabled={busy === r.id}
-                    onClick={() => void run(r.id, async () => (await decideRefund(r.id, true, notes[r.id] ?? "")) ?? (await sendRefund(r.id)), "Reembolso aprovado e valor devolvido ao cliente.")}
+                    onClick={() => ask({ title: "Aprovar e devolver ao cliente?", message: "A devolução é integral, sai da conta da casa pelo Stripe e não pode ser desfeita.", confirmLabel: "Aprovar e devolver", danger: true },
+                      () => run(r.id, async () => (await decideRefund(r.id, true, notes[r.id] ?? "")) ?? (await sendRefund(r.id)), "Reembolso aprovado e valor devolvido ao cliente."))}
                   >
                     Aprovar e devolver
                   </Button>

@@ -270,7 +270,7 @@ export default function ServicesTab({ ownerId, isOwn, startNew, onReview, orders
                     {o.scheduledAt && <p className="text-sm">Horário: <strong>{formatSlot(o.scheduledAt)}</strong></p>}
                     <div className="mt-1 flex flex-wrap items-center gap-2">
                       <Badge tone={o.status === "concluido" ? "forest" : "primary"}>{ORDER_LABEL[o.status]}</Badge>
-                      {refund && <Badge tone="gold">{REFUND_LABEL[refund.status]}</Badge>}
+                      {refund && !(refund.status === "reembolsado" && o.status === "reembolsado") && <Badge tone="gold">{REFUND_LABEL[refund.status]}</Badge>}
                       <span className="text-xs text-muted-foreground">{formatCents(o.priceCents)}</span>
                       {o.stagesTotal > 1 && <Badge tone="gold">Etapas pagas: {stageDone.get(o.id) ?? 0}/{o.stagesTotal}</Badge>}
                     </div>

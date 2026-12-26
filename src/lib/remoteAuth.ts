@@ -1,3 +1,4 @@
+import { DEFAULT_COVER } from "@/lib/localArt";
 import { reportClientError } from "@/lib/clientErrors";
 import type { AccountType, HouseUser, PersonalUser, User } from "@/types";
 import { supabase } from "@/lib/supabase";
@@ -26,10 +27,6 @@ export interface RegisterInput {
 
 export const MIN_PASSWORD_LENGTH = 8;
 
-const DEFAULT_COVER = "https://images.unsplash.com/photo-1502786129293-79981df4e689?w=1600&h=600&fit=crop";
-
-const avatarFallback = (name: string) =>
-  `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(name)}`;
 
 /** Traduz mensagens do Supabase Auth para português, sem vazar detalhes técnicos. */
 export function translateAuthError(message: string | undefined): string {
@@ -71,7 +68,7 @@ export async function fetchRemoteUser(userId: string, email: string): Promise<Us
     email,
     password: "",
     name: profile.display_name as string,
-    avatar: (profile.avatar_url as string | null) || avatarFallback(profile.display_name as string),
+    avatar: (profile.avatar_url as string | null) || "",
     bio: (profile.bio as string | null) ?? undefined,
     city: (profile.city as string | null) ?? "",
     state: (profile.state as string | null) ?? "",

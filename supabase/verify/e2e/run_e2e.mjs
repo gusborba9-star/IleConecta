@@ -222,16 +222,23 @@ const refundsFor = async (pi) => (await stripeCalls()).refunds.filter((r) => r.p
   const auto = await one(`select status, kind from refund_requests where payment_id=$1`, [p.pid]);
   ok("S12 gatilho pré-existente abriu pedido automático aprovado (antes_do_inicio)", auto?.status === "aprovado" && auto?.kind === "antes_do_inicio");
   const r = await act(U.client, { action: "refund_cancelled", kind: "reserva", source_id: p.res });
-  ok("S12 refund_cancelled: Stripe devolve 1× e NÃO duplica ao repetir (comportamento idêntico ao da main: complete_cancel_refund recusa com pedido aberto)", (await refundsFor("pi_cn1")) === 1 && r.status === 200, JSON.stringify(r.body));
+  ok("S12 refund_cancelled conclui na hora o pedido que o cancelamento abriu: Stripe devolve 1× e o registro fecha sem depender do aviso", (await refundsFor("pi_cn1")) === 1 && r.status === 200 && r.body.refunded === 1 && r.body.failed === 0 && (await pay(p.pid)).s === "estornado", JSON.stringify(r.body));
   const r1b = await act(U.client, { action: "refund_cancelled", kind: "reserva", source_id: p.res });
   const sw = await sweep();
   ok("S12 repetição e rotina agendada não criam segundo reembolso no Stripe (reaproveita o existente)", (await refundsFor("pi_cn1")) === 1 && r1b.status === 200 && sw.status === 200);
   const hk = await hook({ id: "evt_cn1_ch", type: "charge.refunded", account: "acct_1", data: { object: { id: "ch_pi_cn1", amount: 10000, amount_refunded: 10000, metadata: { payment_id: p.pid } } } });
   const l = await ledger(p.pid);
-  ok("S12 webhook charge.refunded fecha o cancelamento: transação 'estornado', reserva 'reembolsada', pedido 'reembolsado'", hk.status === 200 && (await pay(p.pid)).s === "estornado" && (await one(`select status::text s from reservations where id=$1`, [p.res])).s === "reembolsada" && (await one(`select status s from refund_requests where payment_id=$1`, [p.pid])).s === "reembolsado");
+  ok("S12 o aviso charge.refunded que chega depois não muda nada: transação 'estornado', reserva 'reembolsada', pedido 'reembolsado'", hk.status === 200 && (await pay(p.pid)).s === "estornado" && (await one(`select status::text s from reservations where id=$1`, [p.res])).s === "reembolsada" && (await one(`select status s from refund_requests where payment_id=$1`, [p.pid])).s === "reembolsado");
   ok("S12 estorno reverte exatamente o registrado (-10000/-1500/-8500) uma única vez", l.filter((x) => x.a < 0).length === 3 && l.some((x) => x.t === "bruto" && x.a === -10000) && l.some((x) => x.t === "plataforma" && x.a === -1500) && l.some((x) => x.t === "casa" && x.a === -8500));
   const r3 = await act(U.other, { action: "refund_cancelled", kind: "reserva", source_id: p.res });
   ok("S12 usuário estranho à reserva -> 403", r3.status === 403);
+}
+{ // 12a-bis. o aviso nunca chega e a pessoa fechou o app: a rotina agendada conclui sozinha
+  await reset();
+  const p = await confirmed("cn3");
+  await c.query(`update reservations set status = 'reembolso_pendente' where id = $1`, [p.res]);
+  const sw = await sweep(), l = await ledger(p.pid);
+  ok("S12 sem aviso do provedor, a rotina agendada devolve 1× e fecha pagamento, reserva e pedido", sw.body.refunded === 1 && (await refundsFor("pi_cn3")) === 1 && (await pay(p.pid)).s === "estornado" && (await one(`select status::text s from reservations where id=$1`, [p.res])).s === "reembolsada" && (await one(`select status s from refund_requests where payment_id=$1`, [p.pid])).s === "reembolsado" && l.filter((x) => x.a < 0).length === 3, JSON.stringify(sw.body));
 }
 { // 12b. complete_cancel_refund sem pedido automático (ordem em que o gatilho não abre pedido)
   await reset();

@@ -76,14 +76,14 @@ export default function MfaPanel() {
           <p className="text-muted-foreground">Leia o QR code no aplicativo e digite o código de 6 números.</p>
           <img src={enroll.qr} alt="QR code do segundo fator" className="w-40 h-40 bg-white p-1 rounded" />
           <p className="text-xs text-muted-foreground break-all">Sem câmera? Código de configuração: <span className="font-mono">{enroll.secret}</span></p>
-          <input inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} className="border rounded px-3 py-2 w-40 tracking-widest" placeholder="000000" />
+          <input aria-label="Código de 6 números" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} className="border rounded px-3 py-2 w-40 tracking-widest" placeholder="000000" />
           <div className="flex gap-2"><Button size="sm" onClick={() => confirm(enroll.id)} disabled={busy}>Confirmar</Button><Button size="sm" variant="outline" onClick={() => { setEnroll(null); setCode(""); }}>Cancelar</Button></div>
         </div>
       )}
       {st.step === "challenge" && !enroll && (
         <div className="space-y-2">
           <p className="text-muted-foreground">Digite o código do aplicativo para liberar as ações com dinheiro e da administração nesta sessão.</p>
-          <input inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} className="border rounded px-3 py-2 w-40 tracking-widest" placeholder="000000" />
+          <input aria-label="Código de 6 números" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value)} className="border rounded px-3 py-2 w-40 tracking-widest" placeholder="000000" />
           <div><Button size="sm" onClick={() => confirm(verified[0].id)} disabled={busy}>Confirmar</Button></div>
         </div>
       )}

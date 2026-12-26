@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useTaxIdGate } from "@/components/house/useTaxIdGate";
 import { toast } from "sonner";
 import { Badge, Button, Card } from "@/components/base";
 import { useConfirm } from "@/components/base/Confirm";
@@ -11,6 +12,7 @@ import { canBuySeat, dateBR, keepOptions, type SeatStatus } from "@/lib/seatsCor
 export default function SeatCard({ onChanged }: { onChanged?: () => void }) {
   const confirm = useConfirm();
   const [st, setSt] = useState<SeatStatus | null>(null);
+  const taxId = useTaxIdGate();
   const [busy, setBusy] = useState<string | null>(null);
   const [keep, setKeep] = useState<number | null>(null);
   const load = useCallback(async () => setSt(await fetchSeatStatus()), []);
@@ -19,6 +21,7 @@ export default function SeatCard({ onChanged }: { onChanged?: () => void }) {
 
   const buy = async (method: "pix" | "card") => {
     setBusy(method);
+    if (!(await taxId.ensure())) return setBusy(null);
     const err = await startSeat(method);
     setBusy(null);
     if (err) toast.error(err);
@@ -72,6 +75,7 @@ export default function SeatCard({ onChanged }: { onChanged?: () => void }) {
             Vaga extra: <strong>{formatCents(st.quote.monthlyCents)}/mês</strong>. Hoje você paga só os {st.quote.daysLeft} dias que faltam até a renovação
             {st.quote.cycleEnd ? ` (${dateBR(st.quote.cycleEnd)})` : ""}: <strong>{formatCents(st.quote.amountCents)}</strong>. A partir daí a vaga entra na sua fatura mensal de vagas.
           </p>
+          {taxId.field}
           <div className="flex flex-wrap gap-2">
             <Button variant="gold" disabled={busy !== null} onClick={() => void buy("pix")}>{busy === "pix" ? "Abrindo…" : `Contratar com Pix (${formatCents(st.quote.amountCents)})`}</Button>
             <Button variant="outline" disabled={busy !== null} onClick={() => void buy("card")}>{busy === "card" ? "Abrindo…" : "Contratar com cartão"}</Button>

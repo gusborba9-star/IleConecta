@@ -85,7 +85,7 @@ export default function RitualCardReal({ ritual: r, isOwn, mine, onReserve, wait
         ]}
         price={formatCents(r.priceCents)}
         priceNote="por pessoa"
-        primary={open && !full ? { label: "Participar", onClick: onReserve } : open && full && onToggleWait ? { label: waiting ? "Sair da fila de espera" : "Entrar na fila de espera", onClick: onToggleWait } : undefined}
+        primary={open && !full ? { label: "Reservar vaga", onClick: onReserve } : open && full && onToggleWait ? { label: waiting ? "Sair da fila de espera" : "Entrar na fila de espera", onClick: onToggleWait } : undefined}
         hint={open ? (full ? "Entre na fila de espera e avisamos se abrir uma vaga." : cardHint("ritual", payOn)) : undefined}
         chat={{ onClick: onChat, status: chatStatus }}
       />
@@ -126,7 +126,7 @@ export default function RitualCardReal({ ritual: r, isOwn, mine, onReserve, wait
           </span>
         </div>
         <Progress value={pct} tone={state === "abertas" ? "forest" : "primary"} />
-        {isOwn && <p className="text-xs text-muted-foreground mt-2">Valor das vagas reservadas: <strong>{formatCents(grossCents(r.priceCents, r.taken))}</strong> (combinado direto com os participantes por enquanto).</p>}
+        {isOwn && <p className="text-xs text-muted-foreground mt-2">Valor das vagas reservadas: <strong>{formatCents(grossCents(r.priceCents, r.taken))}</strong>{payOn ? "." : " (combinado direto com os participantes)."}</p>}
         {isOwn && (waitCount ?? 0) > 0 && <p className="text-xs mt-1"><Badge tone="gold">Fila de espera: {waitCount}</Badge></p>}
       </div>
 

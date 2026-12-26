@@ -47,7 +47,7 @@ export default function ClientAccount() {
           <div className="absolute inset-0 opacity-[0.08]" style={{ backgroundImage: "radial-gradient(circle at 1px 1px, #F4DC92 1px, transparent 0)", backgroundSize: "24px 24px" }} />
         </div>
         <div className="px-4 pb-5 text-center sm:px-6">
-          <div className="relative z-10 -mt-12 mx-auto flex w-fit rounded-full p-1.5 bg-card shadow-card ring-1 ring-gold/60 [&>*]:block [&_img]:block">
+          <div className="relative z-10 -mt-12 mx-auto flex w-fit rounded-full p-1.5 bg-card shadow-card ring-1 ring-gold/60 [&>*]:flex [&_img]:block">
             <Avatar src={currentUser.avatar} name={currentUser.name} size={92} />
           </div>
           <h1 className="mt-3 font-display font-bold text-2xl sm:text-3xl leading-tight break-words">{currentUser.name}</h1>

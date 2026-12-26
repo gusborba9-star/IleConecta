@@ -1,3 +1,4 @@
+import { showFirstError } from "@/lib/formErrors";
 import { useEffect, useState } from "react";
 import { trackHouseSignal } from "@/lib/houseSignals";
 import { toast } from "sonner";
@@ -63,7 +64,7 @@ export default function ReserveModal({ ritual, onClose, onDone }: Props) {
     event.preventDefault();
     if (!payReady) return;
     const v = validateAnswers(ritual.fields, answers);
-    if (!v.ok) return setErrors(v.errors);
+    if (!v.ok) { setErrors(v.errors); showFirstError(); return; }
     if ((!sensitiveDone && !okSensitive) || (payOn && !termsDone && !okCheckout)) return void toast.error("Marque os aceites para continuar.");
     setSaving(true);
     // Cada compra deixa o seu registro (versão, data, IP e o ritual); se não gravar, a reserva não segue.
@@ -106,7 +107,7 @@ export default function ReserveModal({ ritual, onClose, onDone }: Props) {
           <div key={f.id}>
             <Label htmlFor={`ans-${f.id}`}>{f.label}{f.required ? "" : " (opcional)"}</Label>
             <Input id={`ans-${f.id}`} maxLength={500} value={answers[f.id] ?? ""} onChange={(e) => setAnswers((a) => ({ ...a, [f.id]: e.target.value }))} />
-            {errors[f.id] && <p className="text-sm text-[hsl(var(--danger))] mt-1">{errors[f.id]}</p>}
+            {errors[f.id] && <p data-form-error role="alert" className="text-sm text-[hsl(var(--danger))] mt-1">{errors[f.id]}</p>}
           </div>
         ))}
         <p className="text-xs text-muted-foreground">

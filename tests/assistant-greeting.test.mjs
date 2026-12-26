@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildGreeting, buildSystemPrompt, firstName, greetingWord } from "../supabase/functions/assistant-chat/logic.js";
+import { daCasa, buildGreeting, buildSystemPrompt, firstName, greetingWord } from "../supabase/functions/assistant-chat/logic.js";
 
 const at = (hourBrt) => new Date(Date.UTC(2026, 9, 27, hourBrt + 3, 30));
 
@@ -41,4 +41,11 @@ test("o prompt manda o modelo não repetir a saudação", () => {
     assistant: { enabled: true, display_name: "Luz", business_hours: {} },
   });
   assert.match(p, /Nunca repita saudação/);
+});
+
+test("a apresentação não repete 'casa' quando o nome já traz Casa, Ilê, Terreiro ou Tenda", () => {
+  assert.equal(daCasa("Gezebel"), "da casa Gezebel");
+  assert.equal(daCasa("Casa Alfa"), "da Casa Alfa");
+  assert.equal(daCasa("Ilê Axé Oxum"), "do Ilê Axé Oxum");
+  assert.equal(daCasa("Tenda São Jorge"), "da Tenda São Jorge");
 });
