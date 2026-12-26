@@ -9,6 +9,7 @@ export interface BillingCharge {
 export interface BillingStatus { houseId: string | null; level: "ok" | "parcial" | "total"; overdue: boolean; charges: BillingCharge[] }
 export interface AlertView { tone: "gold" | "danger"; title: string; text: string; totalCents: number; processing: boolean; level: "ok" | "parcial" | "total"; charges: BillingCharge[] }
 export function statusLabel(s: string): string;
+export function invoiceLabel(r: { status: string; amountCents: number; refundedCents: number }): string;
 export function statusTone(s: string): "forest" | "danger" | "gold" | "muted" | "primary";
 export function kindLabel(k: string): string;
 export function shortDate(iso: string): string;

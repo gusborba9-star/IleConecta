@@ -57,7 +57,8 @@ export default function PublicHousePage() {
     return (
       <Card className="p-8 text-center">
         <div className="font-display text-2xl">Casa indisponível</div>
-        <p className="text-sm text-muted-foreground mt-1">Esta casa não existe ou não está disponível no momento. Confira o endereço do link ou procure outra casa dentro do Ilê Conecta.</p>
+        <p className="text-sm text-muted-foreground mt-1">Esta casa não existe ou não está disponível no momento. Confira o endereço do link ou procure outra casa.</p>
+        <Link to="/explorar" className="inline-block mt-4 mr-4 text-primary font-semibold hover:underline">Ver outras casas</Link>
         <Link to="/login" className="inline-block mt-4 text-primary font-semibold hover:underline">Entrar no Ilê Conecta</Link>
       </Card>
     );
@@ -107,7 +108,7 @@ export default function PublicHousePage() {
           {house.tags.length > 0 && <div className="flex gap-1.5 mt-3 flex-wrap">{house.tags.map((t) => <Badge key={t} tone="muted">{t}</Badge>)}</div>}
           <div className="mt-5 flex flex-wrap gap-2">
             <Link to="/login" state={{ from: `/casa/${house.ownerId}` }} onClick={() => origin && trackCampaign(house.slug, origin, "contact")}><Button>Falar com a casa</Button></Link>
-            <Link to="/register"><Button variant="outline">Cadastrar conta</Button></Link>
+            <Link to="/register" state={{ from: `/casa/${house.ownerId}` }}><Button variant="outline">Cadastrar conta</Button></Link>
             <Button variant="ghost" onClick={() => void share()}><Share2 className="h-4 w-4" /> Compartilhar</Button>
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Para conversar com a casa, entre na sua conta ou cadastre-se (é grátis).</p>
@@ -137,6 +138,23 @@ export default function PublicHousePage() {
           </Card>
         );
       })()}
+
+      {house.rituals.length > 0 && (
+        <Card className="p-5">
+          <h2 className="font-display font-bold text-lg mb-3">Próximos rituais</h2>
+          <ul className="divide-y divide-border">
+            {house.rituals.map((r) => (
+              <li key={r.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-[180px] flex-1">
+                  <div className="font-semibold">{r.title}</div>
+                  <div className="text-sm text-muted-foreground">{new Date(r.startsAt).toLocaleString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })} · {r.priceCents > 0 ? formatCents(r.priceCents) : "gratuito"}</div>
+                </div>
+                <Link to="/login" state={{ from: `/rituais/${r.id}` }}><Button size="sm" variant="outline">Entrar para reservar</Button></Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {house.services.length > 0 && (
         <Card className="p-5">

@@ -13,7 +13,7 @@ const res = []; const t0 = Date.now();
 const SUPERADAS = { "verify_rollout_99.mjs": "espera passos de produção 100–108, que nunca existiram no repositório (o passo 99 é o único da faixa); o rollout já aplicado é provado pelo fingerprint hospedado × migrations" };
 const run = (nome, cmd, args, env = {}) => {
   const t = Date.now(); const r = spawnSync(cmd, args, { cwd: root, encoding: "utf8", env: { ...process.env, ...env }, maxBuffer: 1 << 28 });
-  const ok = r.status === 0; res.push({ nome, ok, s: Math.round((Date.now() - t) / 1000), cauda: ok ? "" : (r.stdout + r.stderr).slice(-400) });
+  const ok = r.status === 0; res.push({ nome, ok, s: Math.round((Date.now() - t) / 1000), cauda: ok ? "" : [...(r.stdout ?? "").split("\n").filter((l) => /^(FAIL|not ok)/.test(l.trim())).slice(0, 8).map((l) => l.slice(0, 500)), (r.stdout + r.stderr).slice(-400)].join("\n") });
   console.log(`${ok ? "PASS" : "FAIL"}  ${nome}  (${res.at(-1).s}s)`); return ok;
 };
 // 2) reconstrução completa + seed + fingerprint

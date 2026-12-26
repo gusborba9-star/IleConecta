@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Badge, Button, Card } from "@/components/base";
 import { useApp } from "@/contexts/AppContext";
 import { fetchBillingStatus, fetchInvoices, payCharge, type InvoiceRow } from "@/lib/platformBilling";
-import { canPay, kindLabel, splitInvoices, pixOffer, shortDate, statusLabel, statusTone } from "@/lib/platformBillingCore";
+import { canPay, invoiceLabel, kindLabel, splitInvoices, pixOffer, shortDate, statusLabel, statusTone } from "@/lib/platformBillingCore";
 import { formatCents } from "@/lib/financePanelCore";
 
 /** Faturas da plataforma para a casa (planos, vagas, destaque...). Só aparece quando a casa já tem alguma. */
@@ -58,7 +58,7 @@ export default function InvoicesCard({ refreshKey = 0 }: { refreshKey?: number }
             <span className="flex-1 min-w-40">{r.description ?? kindLabel(r.kind)}</span>
             <span className="text-xs text-muted-foreground">vence {shortDate(r.dueDate)}</span>
             <span className="font-semibold">{formatCents(r.amountCents)}</span>
-            <Badge tone={statusTone(r.status)}>{statusLabel(r.status)}</Badge>
+            <Badge tone={r.refundedCents > 0 ? "muted" : statusTone(r.status)}>{invoiceLabel(r)}</Badge>
             {canPay({ status: r.status }) && (
               <span className="w-full flex flex-wrap items-center gap-2 pt-1">
                 <Button size="sm" variant="gold" disabled={busy !== null} onClick={() => void pay(r.id, "pix")}>{busy === `${r.id}:pix` ? "Abrindo…" : offer(r) ? `Pagar com Pix (${formatCents(offer(r)!.payCents)})` : "Pagar com Pix"}</Button>

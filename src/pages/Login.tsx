@@ -5,6 +5,7 @@ import { useApp } from "@/contexts/AppContext";
 import PasswordInput from "@/components/base/PasswordInput";
 import { GoldMark, LogoMark } from "@/components/brand/Logo";
 import { toast } from "sonner";
+import { returnTo } from "@/lib/returnTo";
 import Footer from "@/components/layout/Footer";
 import { dayPeriodGreeting, welcomeName } from "@/lib/greeting";
 
@@ -15,9 +16,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const nav = useNavigate();
   const location = useLocation();
-  const raw = (location.state as { from?: string } | null)?.from;
-  // Só volta para caminhos do próprio app.
-  const back = raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/";
+  const back = returnTo(location.state);
 
   useEffect(() => {
     if (currentUser) nav(back, { replace: true });
@@ -103,7 +102,11 @@ export default function Login() {
 
           <div className="text-sm text-muted-foreground">
             Ainda não tem conta?{" "}
-            <Link to="/register" className="text-primary font-semibold hover:underline">Criar agora</Link>
+            <Link to="/register" state={{ from: back }} className="text-primary font-semibold hover:underline">Criar agora</Link>
+          </div>
+          <div className="mt-2 text-sm text-muted-foreground">
+            Só quer conhecer?{" "}
+            <Link to="/explorar" className="text-primary font-semibold hover:underline">Ver as casas sem entrar</Link>
           </div>
 
           {!isRemoteAuth && (

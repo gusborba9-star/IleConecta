@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase";
 import { LEGAL_VERSION } from "@/lib/legalCore";
 import { readStatus, type BillingMethod, type BillingStatus } from "@/lib/platformBillingCore";
 
-export interface InvoiceRow { id: string; kind: string; description: string | null; amountCents: number; dueDate: string; status: string; paidAt: string | null; pixDiscountCents: number; pixDiscountUntil: string | null }
+export interface InvoiceRow { id: string; kind: string; description: string | null; amountCents: number; dueDate: string; status: string; paidAt: string | null; pixDiscountCents: number; pixDiscountUntil: string | null; refundedCents: number }
 
 /** Situação de cobrança da casa de quem está logado (o banco decide; a tela só mostra). */
 export async function fetchBillingStatus(): Promise<BillingStatus | null> {
@@ -12,6 +12,18 @@ export async function fetchBillingStatus(): Promise<BillingStatus | null> {
   return readStatus(data);
 }
 
+/** Quanto já voltou de cada fatura paga (só estorno concluído). Falha de leitura não esconde a fatura: ela aparece como paga. */
+async function fetchRefundedByCharge(ids: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>(), db = supabase;
+  if (!db) return out;
+  const tables = ["platform_plan_refunds", "platform_seat_refunds", "platform_credit_refunds", "promo_refunds"] as const;
+  await Promise.all(tables.map(async (t) => {
+    const { data } = await db.from(t).select("charge_id, amount_cents").eq("status", "concluido").in("charge_id", ids);
+    for (const r of data ?? []) out.set(String(r.charge_id), (out.get(String(r.charge_id)) ?? 0) + Number(r.amount_cents));
+  }));
+  return out;
+}
+
 /** Últimas faturas da casa (a segurança do banco já limita à própria casa). */
 export async function fetchInvoices(houseId: string, limit = 24): Promise<InvoiceRow[]> {
   if (!supabase) return [];
@@ -19,11 +31,14 @@ export async function fetchInvoices(houseId: string, limit = 24): Promise<Invoic
     .select("id, kind, description, amount_cents, due_date, status, paid_at, idempotency_key, pix_discount_cents, pix_discount_until")
     .eq("house_id", houseId).or("kind.neq.credit_pack,status.neq.cancelada").order("due_date", { ascending: false }).limit(limit);
   if (error || !data) return [];
+  const paid = data.filter((r) => r.status === "paga").map((r) => String(r.id));
+  const refunded = paid.length ? await fetchRefundedByCharge(paid) : new Map<string, number>();
   // pedidos de assinatura/upgrade que a casa abandonou (cancelados sozinhos depois de 2 dias) não poluem a lista de faturas
   return data.filter((r) => !(r.status === "cancelada" && /^(assinatura|upgrade):/.test(String(r.idempotency_key ?? "")))).map((r) => ({
     id: String(r.id), kind: String(r.kind), description: r.description ? String(r.description) : null,
     amountCents: Number(r.amount_cents), dueDate: String(r.due_date), status: String(r.status), paidAt: r.paid_at ? String(r.paid_at) : null,
     pixDiscountCents: Number(r.pix_discount_cents ?? 0), pixDiscountUntil: r.pix_discount_until ? String(r.pix_discount_until) : null,
+    refundedCents: refunded.get(String(r.id)) ?? 0,
   }));
 }
 

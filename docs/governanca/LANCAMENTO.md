@@ -5,14 +5,14 @@ Documento de comando da reta final. A divergência item a item entre plataformas
 ## 1. As cinco categorias
 **Produto implementado.** Todos os módulos do Blueprint previstos para a abertura: contas, casas, descoberta, comunidade, serviços, rituais, agenda, proposta no chat, pagamentos, reembolsos, comissões, planos, créditos, equipe, membros, assistente, Conecta, destaque, suporte, moderação, recuperação de acesso, exclusão de conta, vídeo e administração.
 
-**Produto validado.** 38 jornadas no navegador, com login, API, banco e funções reais; Stripe, IA, e-mail e vídeo simulados (seção 2). Repetidas com o banco como está hoje em produção (0230), onde o segundo fator ainda não existe. Com Stripe TEST real: cobrança automática, 20/20.
+**Produto validado.** 50 jornadas no navegador, com login, API, banco e funções reais; Stripe, IA, e-mail e vídeo simulados (seção 2). Repetidas com o banco como está hoje em produção (0230), onde o segundo fator ainda não existe. Com Stripe TEST real: cobrança automática, 20/20.
 
 **Código pronto, ainda não publicado.**
 | O quê | Onde entra |
 |---|---|
-| Correções de tela desta entrega | merge desta PR (a Vercel publica sozinha) |
-| 0231 e 0232; 0238 a 0240; 0234, 0235 e 0243 | janela A |
-| `purge-files`, `account-recovery`, `support-admin`, `video`, `platform-billing`, `push-notify`, `conecta`, `assistant-chat` | janela B |
+| Descoberta aberta ao visitante, faturas devolvidas, números ao vivo no menu | merge da PR de fechamento do produto (a Vercel publica sozinha) |
+| 0231 e 0232; 0238 a 0240; 0234, 0235, 0243 e 0244 | janela A |
+| `purge-files`, `account-recovery`, `support-admin`, `video`, `platform-billing` (inclui guardar o cartão mesmo se a casa fechar a página do provedor), `push-notify`, `conecta`, `assistant-chat` | janela B |
 | 0241, 0242 e `payments` (inclui o fechamento do reembolso por cancelamento) | janela C |
 | 0236 e 0237 | cerca de 30 dias depois da abertura |
 | 0233 | nunca |
@@ -25,24 +25,25 @@ Documento de comando da reta final. A divergência item a item entre plataformas
 | Domínio | Provado de ponta a ponta |
 |---|---|
 | Clientes e casas | cadastro com aceite; conta de recebimento; publicar serviço e ritual; seguir; avaliar e responder; excluir a conta |
-| Descoberta e campanhas | casa aparece na busca; destaque pago aparece primeiro na cidade; 6 de 7 dias devolvidos |
+| Descoberta e campanhas | visitante sem conta busca, abre a casa e volta para ela ao se cadastrar; impulsionamento de serviço com selo e resultado; destaque lotado com fila e aviso; destaque pago aparece primeiro na cidade; 6 de 7 dias devolvidos |
 | CRM, membros e administração | convite, aceite, mensalidade gerada e paga; equipe atende e perde o acesso na hora; 40 telas da administração |
 | Pagamentos e comissões | 15% em ritual, 4% em serviço, chat e mensalidade; livro com bruto, plataforma e casa; pagamento atrasado volta sozinho |
 | Reembolsos | cancelamento do cliente e da casa; problema na entrega com decisão; plano, créditos e destaque em 7 dias |
-| Planos e créditos | assinatura com CPF; cobrança única com aviso duplicado; franquia antes do pacote; suspensão, bloqueio e volta ao pagar |
-| IA | responde fora do horário, vende no chat, passa para a pessoa e não fala por cima |
+| Planos e créditos | assinatura com CPF; subida proporcional; vaga extra e redução; descida agendada e desfeita; cartão automático com recusa e nova tentativa, uma cobrança só; cancelamento no vencimento e na hora; cobrança única com aviso duplicado; franquia antes do pacote; suspensão, bloqueio e volta ao pagar |
+| IA | com a venda desligada, só apresenta e encaminha; responde fora do horário, vende no chat, passa para a pessoa e não fala por cima |
 | Reservas e agenda | última vaga, fila de espera, horário de 15 minutos, proposta de 24 horas |
 | Vídeo | casa e membro entram na sala (fornecedor simulado) |
+| Tempo real | mensagem e aviso chegam na hora a quem deve e a mais ninguém (servidor real do Supabase, no CI) |
+| Moderação | promessa garantida: orientação, advertência, contestação, só aquele anúncio sai e volta ao corrigir |
 | Segurança | segundo fator, bloqueio por senha errada, contato externo recusado no Grátis, sem envio a terceiros |
 
-Provas: `npm run test:jornadas` 38/38 · unitários 1356/1356 · Connect 128/128 · rotina completa do banco, funções, financeiro e backup 188/188.
+Provas: `npm run test:jornadas` 50/50 · unitários 1363/1363 · Connect 128/128 · rotina completa do banco, funções, financeiro e backup 189/189.
 
 ## 3. O que falta testar, e só dá com o serviço real
 | Teste | Depende de | Aceite |
 |---|---|---|
 | Vendas, reembolso, disputa e comissão no Stripe TEST (H2) | janela C | toda linha do roteiro com o esperado e confronto sem divergência nova |
 | Vídeo com 3 aparelhos e contagem de minutos | proprietário | `ROTEIRO_TESTE_VIDEO.md`; só trava a venda do Plus |
-| Mensagem em tempo real entre dois aparelhos | nada: 5 minutos | aparece sem recarregar |
 | Resposta da IA real em 20 perguntas típicas | teto de gasto (J9) | nenhuma resposta inventada sobre preço ou regra |
 | Uma cobrança real mínima, devolvida | conta LIVE | conciliada nos dois livros |
 
@@ -89,7 +90,7 @@ D0 = dia em que a conta de backup existir. Prazos de trabalho, não promessa: de
 - 7 dias sem rotina estourando o tempo, contados da janela A;
 - Termos aceitos na versão final por uma conta nova.
 
-## 7. Pendências menores, que não travam
-- fatura devolvida continua com o selo "Paga" (o histórico mostra o reembolso);
-- a sugestão do sistema na recuperação de acesso é conservadora demais com três acertos fortes;
-- o número de pedidos pendentes no menu só atualiza ao trocar de tela.
+## 7. Decisões que ficam abertas, sem travar
+- **Visitas e alcance da página da casa** (Blueprint §28.1): prontos e desligados; dependem do texto na Política (`RASCUNHO_POLITICA_VISITAS_E_INTENCOES.md`).
+- **Plus:** nome, preço e minutos.
+- **Desconto no Pix:** pronto e desligado.

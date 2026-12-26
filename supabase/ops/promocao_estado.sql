@@ -12,8 +12,9 @@ m(ordem, num, etapa, aplicada) as (values
   (6, '0234', 'P6', to_regclass('public.cron_edge_calls') is not null),
   (7, '0235', 'P6', exists (select 1 from f where nome = 'platform_auto_attempt_resumed')),
   (8, '0243', 'P6', exists (select 1 from f where nome = 'platform_ledger_record_refund_fee')),
-  (9, '0241', 'P8', to_regclass('public.cron_edge_runs') is not null),
-  (10, '0242', 'P8', to_regclass('public.payment_disputes') is not null)),
+  (9, '0244', 'P6', has_table_privilege('anon', 'public.live_pings', 'SELECT')),
+  (10, '0241', 'P8', to_regclass('public.cron_edge_runs') is not null),
+  (11, '0242', 'P8', to_regclass('public.payment_disputes') is not null)),
 k as (select count(*) filter (where aplicada) q, coalesce(max(ordem) filter (where aplicada), 0) u from m),
 e as (select coalesce(string_agg(etapa, ', ' order by o) filter (where todas), 'nenhuma (0230)') feitas, coalesce(string_agg(etapa, ', ' order by o) filter (where alguma and not todas), '') meio
       from (select etapa, min(ordem) o, bool_and(aplicada) todas, bool_or(aplicada) alguma from m group by etapa) x),

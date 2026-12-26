@@ -15,7 +15,7 @@ export function vigiar(page) {
 }
 export async function semRecusas(permitidas = []) {
   // Com o banco como está hoje em produção (JORNADA_ATE=230), o segundo fator (0240) ainda não existe e o app mostra que ele não está disponível.
-  if (Number(process.env.JORNADA_ATE ?? 9999) < 240) permitidas = [...permitidas, /^404 POST .*\/rpc\/(my_mfa_status|mfa_enforced) /];
+  if (Number(process.env.JORNADA_ATE ?? 9999) < 240) permitidas = [...permitidas, /^404 POST .*\/rpc\/(my_mfa_status|mfa_enforced|platform_auto_attempt_resumed) /];
   const { recusas } = await estado(); const resto = recusas.filter((r) => !permitidas.some((p) => p.test(`${r.s} ${r.m} ${r.u} ${typeof r.r === "string" ? r.r : JSON.stringify(r.r)}`)));
   await ctl("limpar"); expect(resto, "a API recusou algo que a jornada não esperava").toEqual([]);
 }

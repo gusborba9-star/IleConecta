@@ -13,4 +13,4 @@ Allow: /
 User-agent: *
 Allow: /
 
-Sitemap: https://ile-conecta.vercel.app/sitemap.xml
+Sitemap: https://ileconecta.com.br/sitemap.xml

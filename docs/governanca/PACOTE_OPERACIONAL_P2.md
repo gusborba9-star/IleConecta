@@ -23,6 +23,7 @@ Hash = 16 primeiros hex do sha256 do arquivo na `main` (conferir antes de aplica
 | P6 | `0234_rotinas_de_funcoes_robustas.sql` | `1e1cddc11af2c21a` | `rollback/0234_rollback.sql` | V1 verde (P3) |
 | P6 | `0235_rotinas_sem_efeito_duplicado.sql` | `1e9ee41d2d66b95e` | `rollback/0235_rollback.sql` | 0234 |
 | P6 | `0243_tarifas_completas_da_plataforma.sql` | `93928e01d5019298` | `rollback/0243_rollback.sql` | 0238; antes de publicar `platform-billing` |
+| P6 | `0244_tempo_real_sem_sinal_ao_visitante.sql` | `0f27e0e665762bb5` | `rollback/0244_rollback.sql` | nenhuma |
 | P8 | `0241_rotinas_resultado_por_execucao.sql` | `bbe936baa60a82be` | `rollback/0241_rollback.sql` (recusa com a 0242 ativa) | 0234 + segredo `edge_base_url` |
 | P8 | `0242_connect_fechamento_financeiro.sql` | `dc2163d8f7c85722` | `rollback/0242_rollback.sql` (não desfaz lançamentos) | 0234, 0238, 0241 |
 | P11 | `0236_indices_de_chaves_estrangeiras.sql` / `0237_politicas_de_leitura_unicas.sql` | `dd45822a6537ec1d` / `56c6e83489e8bdb9` | `rollback/0236…`, `0237…` | ~30 dias de tráfego |

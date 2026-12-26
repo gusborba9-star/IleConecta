@@ -4,10 +4,10 @@ Estados: **testado** = provado localmente ou no CI · **pilha real** = provado n
 
 | Camada | Estado | Evidência |
 |---|---|---|
-| Produto, ponta a ponta | **testado**: 38 jornadas e 80 telas no navegador, com login, API, banco e 10 funções reais; também com o banco como está hoje (0230) · fornecedores externos **simulados** | `tests/jornadas/`; `LANCAMENTO.md` |
-| Site | **no ar** no SHA `b2795ab` (`main`, #438 a #443 integradas); domínio principal e `www` | Vercel, `version.json` |
+| Produto, ponta a ponta | **testado**: 50 jornadas e 80 telas no navegador, com login, API, banco e 10 funções reais; também com o banco como está hoje (0230) · fornecedores externos **simulados** | `tests/jornadas/`; `LANCAMENTO.md` |
+| Site | **no ar** no SHA `f282ca5` (`main`, #444 e #445 integradas); domínio principal e `www` | Vercel, `version.json` |
 | Banco hospedado | **no ar** na 0230; **idêntico ao repositório até a 0230** (3.069 objetos iguais, 1 diferença textual aceita) | `comparar.mjs banco` com a impressão digital lida em 25/12 |
-| Migrations 0231, 0232, 0234–0243 (**12**) | testado e ensaiado do estado do hospedado até o P8 · **pendente** de promoção | `verify_promocao`, `verify_*`, job `pilha` |
+| Migrations 0231, 0232, 0234–0244 (**13**) | testado e ensaiado do estado do hospedado até o P8 · **pendente** de promoção | `verify_promocao`, `verify_*`, job `pilha` |
 | Migration 0233 | **proibida** (substituída pela 0241) | lista branca do `PACOTE_OPERACIONAL_P2.md`; testes |
 | Funções de borda | 9 das 10 à frente do hospedado (só `send-email` igual) · testado · **pendente** de publicação | comparação fonte a fonte em 25/12 |
 | Financeiro Connect (`payments` + 0242) | testado ponta a ponta com a função real · Stripe **simulado** · H2 **pendente** | `run_e2e.mjs` 128/128 (novo caso: o aviso do Stripe nunca chega) |

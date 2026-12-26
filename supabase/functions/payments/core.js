@@ -422,6 +422,11 @@ export async function openCheckout({ registry, store, pay, providerId, houseAcco
     // A transação mudou entre a leitura e a gravação. Mesma sessão (chave de idempotência igual) = abertura concorrente benigna.
     const cur = await store.paymentById(pay.id);
     if (cur?.provider_ref === created.ref) return { url: created.url };
+    // Dois toques em "pagar" quase juntos: o outro gravou primeiro. A pessoa vai para a página registrada, a única que vale.
+    if (cur?.status === "pendente" && cur.provider_ref && cur.provider_ref !== pay.provider_ref && cur.stripe_account_id === account) {
+      const other = await registry.forPayment(cur).getCheckout({ ref: cur.provider_ref, account }).catch(() => null);
+      if (other?.status === "open" && other.url) return { url: other.url };
+    }
     // Outra sessão ficou registrada (ou o pagamento deixou de estar pendente): esta sessão nova NÃO é gravada. Fica sem vínculo,
     // mas não paga nada por si; expira sozinha. O registro abaixo permite localizar a sessão órfã.
     log.error("checkout_orphan_session", pay.id, created.ref, cur?.provider_ref ?? null, cur?.status ?? null);
