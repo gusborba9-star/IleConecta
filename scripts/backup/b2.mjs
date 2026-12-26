@@ -39,7 +39,7 @@ export const venceEmDias = (sessao, agora = Date.now()) => (sessao.expira ? Math
 // ---- configuração do bucket ----
 export const CONJUNTO = ["db/", "schema/", "complementos/", "manifest/"], ARQUIVOS = ["storage/", "storage-versoes/", "storage-manifest/"];
 const casa = (regra, prefixo) => prefixo.startsWith(regra.fileNamePrefix) || regra.fileNamePrefix.startsWith(prefixo);
-/** O bucket do backup precisa: privado, trava ligada, apagar sozinho SÓ o que a limpeza escondeu nas pastas dos conjuntos, e nunca esconder nada sozinho (backup parado não pode apagar a última cópia). */
+/** O bucket do backup precisa: privado, trava ligada, apagar sozinho SÓ o que a limpeza escondeu (7 dias depois, tempo para desfazer), e nunca esconder nada sozinho (backup parado não pode apagar a última cópia). */
 export function conferirBalde(papel, b, prefixo = "") {
   const p = [], pre = prefixo ? `${prefixo}/` : "", regras = b?.lifecycleRules ?? [];
   if (!b) return ["não encontrado"];
@@ -51,8 +51,7 @@ export function conferirBalde(papel, b, prefixo = "") {
       if (t.value?.isFileLockEnabled !== true) p.push("está sem a trava contra exclusão (Object Lock)");
       const d = t.value?.defaultRetention, dias = d?.period ? d.period.duration * (d.period.unit === "years" ? 365 : 1) : 0; if (dias > TRAVA_MAX_DIAS) p.push(`trava padrão do bucket acima de ${TRAVA_MAX_DIAS} dias: não teria como desfazer`);
     }
-    for (const x of ARQUIVOS) if (apaga(x).length) p.push(`há regra que apaga em ${x}: os arquivos não têm segunda cópia ali`);
-    for (const x of CONJUNTO) { const r = apaga(x); if (!r.length) p.push(`falta a regra que apaga o que foi escondido em ${x}`); else if (r.some((y) => y.daysFromHidingToDeleting < 7)) p.push(`a regra de ${x} apaga antes de 7 dias: sem tempo para desfazer`); }
+    for (const x of [...CONJUNTO, ...ARQUIVOS]) { const r = apaga(x); if (!r.length) p.push(`falta a regra que apaga o que foi escondido em ${x}`); else if (r.some((y) => y.daysFromHidingToDeleting < 7)) p.push(`a regra de ${x} apaga antes de 7 dias: sem tempo para desfazer`); }
   } else for (const x of ["execucoes/", "restauracoes/", "rpo/"]) if (apaga(x).length) p.push(`há regra que apaga em ${x}`);
   return p;
 }

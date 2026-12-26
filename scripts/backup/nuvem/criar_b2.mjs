@@ -3,13 +3,14 @@
 //   criar_b2.mjs provar    bucket descartável com dados sintéticos: responde o que só o B2 real responde (docs/governanca/BACKUP_B2.md)
 //   criar_b2.mjs criar     buckets definitivos e as três chaves; mostra cada valor uma vez, com o nome do segredo e o ambiente do GitHub
 //   criar_b2.mjs chaves    só chaves novas (troca anual); não apaga as antigas
+//   criar e chaves aceitam `--gravar`: cada valor vai direto para o segredo do GitHub, sem aparecer na tela (recomendado no celular)
 // A chave mestra é digitada na hora, sem aparecer na tela; não vai para arquivo, argumento nem variável de ambiente. Nada existente é alterado nem apagado.
 import { randomBytes } from "node:crypto";
-import { createInterface } from "node:readline";
-import { CHAVES, CONJUNTO, COPIA, EVIDENCIAS, TRAVA_MODO, classificar, conferirBalde, conferirChave, entrar, explicar, originais, regiaoDe } from "../b2.mjs";
+import { ARQUIVOS, CHAVES, CONJUNTO, COPIA, EVIDENCIAS, TRAVA_MODO, classificar, conferirBalde, conferirChave, entrar, explicar, originais, regiaoDe } from "../b2.mjs";
+import { ambientes, exigirAcesso, gravar, recusar, terminal } from "./segredos.mjs";
 export const VALIDADE_DIAS = 365;
 const regra = (fileNamePrefix, dias = 7) => ({ fileNamePrefix, daysFromHidingToDeleting: dias, daysFromUploadingToHiding: null });
-export const BUCKETS = { copia: { bucketName: COPIA, fileLockEnabled: true, lifecycleRules: CONJUNTO.map((x) => regra(x)) }, evidencia: { bucketName: EVIDENCIAS, fileLockEnabled: false, lifecycleRules: [regra("estado/")] } };
+export const BUCKETS = { copia: { bucketName: COPIA, fileLockEnabled: true, lifecycleRules: [...CONJUNTO, ...ARQUIVOS].map((x) => regra(x)) }, evidencia: { bucketName: EVIDENCIAS, fileLockEnabled: false, lifecycleRules: [regra("estado/")] } };
 /** Cada chave: papel, bucket e onde o proprietário a cadastra. */
 export const DESTINOS = [
   { papel: "copia", balde: "copia", nome: "ileconecta-copia", segredos: [["backup", "BACKUP_DEST"]] },
@@ -53,22 +54,20 @@ export async function provar(mestra, abrir) {
 }
 export function cartoes(chaves, endpoint) { return chaves.flatMap((c) => c.segredos.flatMap(([amb, pre]) => [...(pre === "BACKUP_DEST" ? [{ amb, nome: "BACKUP_DEST_ENDPOINT", valor: endpoint }] : []), { amb, nome: `${pre}_ACCESS_KEY_ID`, valor: c.id }, { amb, nome: `${pre}_SECRET_ACCESS_KEY`, valor: c.segredo }])); }
 
-function terminal() {
-  let mudo = false; const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true }), w = rl._writeToOutput?.bind(rl); rl._writeToOutput = (t) => { if (!mudo) w(t); };
-  return { perguntar: (t, oculto = false) => new Promise((r) => { process.stdout.write(t); mudo = oculto; rl.question("", (v) => { mudo = false; if (oculto) process.stdout.write("\n"); r(v.trim()); }); }), fechar: () => rl.close() };
-}
-async function cli(modo) {
+async function cli(modo, direto) {
   if (modo === "plano" || !["provar", "criar", "chaves"].includes(modo)) {
     for (const [p, b] of Object.entries(BUCKETS)) console.log(`bucket ${b.bucketName}: privado, ${b.fileLockEnabled ? "com trava" : "sem trava"}; apaga 7 dias depois de escondido em ${b.lifecycleRules.map((x) => x.fileNamePrefix).join(" ")} (${p})`); for (const d of DESTINOS) console.log(`chave ${d.nome}: ${CHAVES[d.papel].join(", ")}; ${VALIDADE_DIAS} dias`); console.log("modos: plano | provar | criar | chaves"); return modo === "plano" ? 0 : 2;
   }
-  if (process.env.CI || process.env.GITHUB_ACTIONS || !process.stdin.isTTY) { console.log("recusado: só num terminal seu, com você digitando. Nunca no GitHub."); return 1; }
+  const nao = recusar(); if (nao) { console.log(nao); return 1; }
+  if (direto && modo !== "provar") ambientes(exigirAcesso(), undefined, console.log); // antes de criar qualquer chave: se o GitHub não aceitar, nada nasce sem destino
   const t = terminal(); try {
     const id = await t.perguntar("keyID da chave mestra: "), segredo = await t.perguntar("applicationKey da chave mestra (não aparece): ", true), abrir = (i, s) => entrar({ id: i, segredo: s }), mestra = exigirMestra(await abrir(id, segredo).catch(comContexto("entrada no B2")));
     if (modo === "provar") { const { Bucket, r } = await provar(mestra, abrir); for (const x of r) console.log(`${x.ok === null ? "----" : x.ok ? "PASS" : "FAIL"} ${x.n}${x.d ? ` (${x.d})` : ""}`); console.log(`\nbucket de prova: ${Bucket} (só dado sintético; pode ser apagado no painel depois de 25 horas). Este resultado não contém segredo: pode colar na conversa.`); return r.some((x) => x.ok === false) ? 1 : 0; }
     let ids; if (modo === "criar") ids = await garantirBuckets(mestra, (x) => console.log(x)); else { ids = {}; for (const [p, c] of Object.entries(BUCKETS)) { const b = await mestra.balde(c.bucketName), e = conferirBalde(p, b); if (e.length) throw new Error(`bucket ${c.bucketName}: ${e.join("; ")}`); ids[p] = b.bucketId; } }
-    const l = cartoes(await criarChaves(mestra, ids, abrir), mestra.s3); console.log(`\n${l.length} valores para cadastrar em GitHub, Settings, Environments. Nunca na conversa.`);
+    const l = cartoes(await criarChaves(mestra, ids, abrir), mestra.s3); if (direto) { for (const c of l) { gravar(c); console.log(`gravado em ${c.amb}: ${c.nome}`); } console.log("Pronto. Nenhum valor foi mostrado. Falta: segredos.mjs colar"); return 0; }
+    console.log(`\n${l.length} valores para cadastrar em GitHub, Settings, Environments. Nunca na conversa.`);
     for (const [i, c] of l.entries()) { console.log(`\n[${i + 1} de ${l.length}] ambiente ${c.amb}\n  ${c.nome}\n  ${c.valor}`); await t.perguntar("Enter depois de cadastrar: "); process.stdout.write("\u001b[2J\u001b[3J\u001b[H"); }
     console.log("Pronto. Conferir com o workflow Conferir segredos do P2."); return 0;
   } finally { t.fechar(); }
 }
-if (process.argv[1]?.endsWith("criar_b2.mjs")) process.exit(await cli(process.argv[2]).catch((e) => { console.log(`PAROU: ${e.message}`); return 1; }));
+if (process.argv[1]?.endsWith("criar_b2.mjs")) process.exit(await cli(process.argv[2], process.argv.includes("--gravar")).catch((e) => { console.log(`PAROU: ${e.message}`); return 1; }));

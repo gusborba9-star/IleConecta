@@ -10,7 +10,7 @@ Documento de comando da reta final. O confronto requisito a requisito está em `
 **Código pronto, ainda não publicado.**
 | O quê | Onde entra |
 |---|---|
-| 0231 e 0232; 0238 a 0240; 0234, 0235, 0243, 0244 a 0248 | janela A |
+| 0231 e 0232; 0238 a 0240; 0234, 0235, 0243, 0244 a 0249 | janela A |
 | `purge-files`, `account-recovery`, `support-admin`, `video`, `platform-billing` (inclui guardar o cartão mesmo se a casa fechar a página do provedor), `push-notify`, `conecta`, `assistant-chat` | janela B |
 | 0241, 0242 e `payments` (inclui o fechamento do reembolso por cancelamento) | janela C |
 | 0236 e 0237 | cerca de 30 dias depois da abertura |

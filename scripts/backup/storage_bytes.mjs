@@ -7,7 +7,8 @@
 //  - INTEGRIDADE: o md5 lido é conferido com o ETag da origem, e o enviado com o ETag gravado no destino;
 //    cada rodada grava uma lista storage-manifest/<execução>.json, presa ao dump da mesma execução por conjunto.mjs (chave, tamanho e sha256 do original; tamanho, ETag e sha256 do que foi gravado).
 //  - TRAVA (`trava`, destino B2): cada objeto entra com Object Lock e é anotado pela VERSÃO; o que alguém escondeu ou gravou por cima não engana a cópia, a conferência nem a restauração;
-//    a trava do que ainda existe na origem é renovada antes de vencer. O que saiu da origem deixa de ser renovado.
+//    a trava do que ainda existe na origem é renovada antes de vencer. O que saiu da origem deixa de ser renovado e, quando nenhuma cópia guardada o usa mais, é escondido (destino.mjs).
+//  - VOLTA: arquivo que reaparece na origem depois de escondido é gravado em caminho novo; o antigo segue para a exclusão sem levar o novo junto.
 //  - VERIFICAÇÃO: `verificar` relê do destino o que foi gravado na rodada (sha256), confere o resto por tamanho e ETag e compara com a lista atual da origem (nada faltando).
 //  - RESTAURAÇÃO: `restaurar` recria os objetos num S3 alvo conferindo o sha256 e, se informado, as linhas de storage.objects do banco restaurado.
 // Credenciais só por variável de ambiente; nunca impressas.
@@ -122,7 +123,7 @@ export async function copiar({ src, dst, destinoBucket, prefixo = "", agora = ne
     if (o.destino === chaveDest(prefixo, b.nome, o.chave) + ext) original.set(`${b.nome}/${o.chave}`, o);
   }
   // com trava, "está no destino" quer dizer: a versão anotada ainda existe, mesmo que alguém a tenha escondido ou gravado outra por cima
-  const mapa = async (p) => (trava ? [...originais(await listarVersoes(dst, destinoBucket, p))].map(([k, v]) => [k, { Key: k, Size: v.tamanho, ETag: v.etag, versao: v.versao, versoes: new Set(v.todas.map((x) => x.versao)) }]) : (await todos(dst, destinoBucket, p)).map((o) => [o.Key, o]));
+  const mapa = async (p) => { if (!trava) return (await todos(dst, destinoBucket, p)).map((o) => [o.Key, o]); const vs = await listarVersoes(dst, destinoBucket, p), fora = new Set(vs.filter((v) => v.marcador && v.atual).map((v) => v.chave)); return [...originais(vs)].map(([k, v]) => [k, { Key: k, escondido: fora.has(k), Size: v.tamanho, ETag: v.etag, versao: v.versao, versoes: new Set(v.todas.map((x) => x.versao)) }]); };
   const vive = (m, r) => !!r && (trava ? !!m.get(r.destino)?.versoes.has(r.destino_versao) : m.has(r.destino));
   const renovar = async (r) => {
     if (!trava || !precisaRenovar(r.trava_ate, agora)) return r;
@@ -132,19 +133,20 @@ export async function copiar({ src, dst, destinoBucket, prefixo = "", agora = ne
     const noDestino = new Map([...await mapa(chaveDest(prefixo, b, "")), ...await mapa(chaveVersao(prefixo, b, "", "").replace(/\/+$/, "/"))]);
     const itens = [];
     for await (const o of listar(src, b)) {
-      const id = `${b}/${o.Key}`, kDest = chaveDest(prefixo, b, o.Key) + ext, orig = original.get(id), ex = trava && orig && !vive(noDestino, orig) ? undefined : noDestino.get(kDest), ant = atual.get(id), etag = norm(o.ETag);
+      const id = `${b}/${o.Key}`, kDest = chaveDest(prefixo, b, o.Key) + ext, orig = original.get(id), ex0 = trava && orig && !vive(noDestino, orig) ? undefined : noDestino.get(kDest), voltou = !orig && !!ex0?.escondido, ex = voltou ? undefined : ex0, ant = atual.get(id), etag = norm(o.ETag);
       const preservado = async () => ({ ...await renovar(orig ?? { chave: o.Key, destino: kDest, ...(trava ? { destino_versao: ex.versao } : {}), destino_tamanho: Number(ex.Size), destino_etag: norm(ex.ETag) }), acao: "original_preservado" });
       try {
         if (etag && ant?.etag_origem === etag && ant.tamanho === Number(o.Size) && vive(noDestino, ant)) {
           const ehOriginal = ant.destino === kDest; if (!ehOriginal && ex) itens.push(await preservado());
-          itens.push({ ...await renovar(ant), acao: ehOriginal ? "ignorado" : "versao_ja_existia" }); man.resumo.ignorados++; continue;
+          itens.push({ ...await renovar(ant), acao: ehOriginal || !ex ? "ignorado" : "versao_ja_existia" }); man.resumo.ignorados++; continue;   // sem o original, é ela que se restaura
         }
         const l = await lerComHash(src, b, o.Key);
         if (ehMd5(etag) && etag !== l.md5) throw new Error("integridade: md5 lido difere do ETag da origem");
         const item = { chave: o.Key, tipo: l.tipo, tamanho: l.bytes, md5: l.md5, sha256: l.sha256, etag_origem: etag };
-        if (!ex) { itens.push({ ...item, ...await gravar({ dst, bucket: destinoBucket, chave: kDest, lido: l, cifrar, trava }), acao: "copiado" }); man.resumo.copiados++; man.resumo.bytes += l.bytes; continue; }
+        const base = chaveVersao(prefixo, b, o.Key, l.sha256), kV = (noDestino.get(base + ext)?.escondido ? `${base}-${agora.toISOString().slice(0, 10)}` : base) + ext;
+        if (!ex) { itens.push({ ...item, ...await gravar({ dst, bucket: destinoBucket, chave: voltou ? kV : kDest, lido: l, cifrar, trava }), acao: "copiado" }); man.resumo.copiados++; man.resumo.bytes += l.bytes; continue; }
         // mudou na origem: guarda como VERSÃO, o original do backup fica como está
-        const kV = chaveVersao(prefixo, b, o.Key, l.sha256) + ext, tem = noDestino.get(kV);
+        const tem = noDestino.get(kV);
         const g = tem ? { destino: kV, ...(trava ? { destino_versao: tem.versao } : {}), destino_tamanho: Number(tem.Size), destino_etag: norm(tem.ETag), destino_sha256: (await lerComHash(dst, destinoBucket, kV, tem.versao)).sha256 } : await gravar({ dst, bucket: destinoBucket, chave: kV, lido: l, cifrar, trava });
         itens.push(await preservado(), { ...item, ...g, acao: tem ? "versao_ja_existia" : "versao" }); if (tem) man.resumo.ignorados++; else { man.resumo.versoes++; man.resumo.bytes += l.bytes; }
       } catch (e) { man.resumo.falhas++; itens.push({ chave: o.Key, erro: explicar(e), acao: "falha" }); log(`falha ${paraLog(b, o.Key)}: ${explicar(e)}`); }
@@ -164,7 +166,7 @@ export async function copiar({ src, dst, destinoBucket, prefixo = "", agora = ne
 /** Confere no destino: (1) cada objeto do manifesto (os gravados nesta rodada são relidos inteiros, sha256; os demais por tamanho e ETag); (2) nada que existe hoje na origem está faltando. */
 export async function verificar({ src = null, dst, destinoBucket, prefixo = "", manifesto, manifestoVersao }) {
   const man = JSON.parse((await lerComHash(dst, destinoBucket, manifesto, manifestoVersao)).corpo.toString("utf8")), ext = man.cifrado ? ".age" : "";
-  const problemas = []; let conferidos = 0;
+  const problemas = [], presentes = new Set(); let conferidos = 0;
   for (const b of man.buckets) for (const o of b.objetos) {
     if (o.acao === "falha") { problemas.push(`falha registrada: ${b.nome}/${o.chave}`); continue; }
     const h = await dst.send(new HeadObjectCommand({ Bucket: destinoBucket, Key: o.destino, VersionId: o.destino_versao })).catch(() => null);
@@ -172,13 +174,13 @@ export async function verificar({ src = null, dst, destinoBucket, prefixo = "", 
     if (Number(h.ContentLength) !== o.destino_tamanho) { problemas.push(`tamanho difere: ${o.destino}`); continue; }
     if (/^(copiado|versao)$/.test(o.acao)) { const l = await lerComHash(dst, destinoBucket, o.destino, o.destino_versao); if (l.sha256 !== o.destino_sha256) { problemas.push(`sha256 difere (corrompido): ${o.destino}`); continue; } }
     else if (norm(h.ETag) !== o.destino_etag) { problemas.push(`ETag difere: ${o.destino}`); continue; }
-    conferidos++;
+    conferidos++; presentes.add(`${b.nome}/${o.chave}`);   // onde quer que esteja gravado
   }
   let faltandoNoBackup = 0;
   if (src) {
     for (const b of (await src.send(new ListBucketsCommand({}))).Buckets?.map((x) => x.Name) ?? []) {
       const p = chaveDest(prefixo, b, ""), dest = new Set(man.travado ? originais(await listarVersoes(dst, destinoBucket, p)).keys() : (await todos(dst, destinoBucket, p)).map((o) => o.Key));
-      for await (const o of listar(src, b)) if (!dest.has(chaveDest(prefixo, b, o.Key) + ext)) { faltandoNoBackup++; problemas.push(`origem tem e o backup não: ${b}/${o.Key}`); }
+      for await (const o of listar(src, b)) if (!presentes.has(`${b}/${o.Key}`) && !dest.has(chaveDest(prefixo, b, o.Key) + ext)) { faltandoNoBackup++; problemas.push(`origem tem e o backup não: ${b}/${o.Key}`); }
     }
   }
   return { conferidos, faltandoNoBackup, problemas };

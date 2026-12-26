@@ -1,4 +1,4 @@
-# Backup no Backblaze B2 — 25/12/2026
+# Backup no Backblaze B2 — 26/12/2026
 
 **Estado: IMPLEMENTADO e TESTADO com B2 emulado e dados sintéticos. NÃO HOMOLOGADO contra uma conta B2 real.** Nenhuma conta, bucket, chave ou segredo foi criado; nenhum backup ou restauração real foi executado.
 Código: `scripts/backup/b2.mjs` (regras), `destino.mjs` (gravação), `storage_bytes.mjs` (arquivos), `nuvem/` (restauração, evidência, conferência), `infra/vigia/b2.js`. Emulador, só para testes: `scripts/backup/emulador_b2.mjs`.
@@ -18,12 +18,28 @@ Código: `scripts/backup/b2.mjs` (regras), `destino.mjs` (gravação), `storage_
 |---|---|---|
 | `db/`, `schema/`, `complementos/`, `manifest/`: primeiro conjunto do dia | 30 dias | escondido aos 30 dias; o bucket apaga 7 dias depois |
 | as mesmas, demais conjuntos | 2 dias | escondido às 48 h; o bucket apaga 7 dias depois |
-| `storage/`, `storage-versoes/`, `storage-manifest/` | 30 dias; a de `storage/` e `storage-versoes/` é renovada quando faltam menos de 20, enquanto o arquivo existir na origem | nunca apagado pelo sistema |
+| `storage/`, `storage-versoes/` | 30 dias, renovada quando faltam menos de 20 enquanto o arquivo existir na origem | arquivo que **saiu da origem** e que **nenhuma cópia guardada usa mais**: escondido uma vez por dia; o bucket apaga 7 dias depois. Some de vez entre 30 e 40 dias depois de sair |
+| `storage-manifest/` (listas, levam nomes de arquivos) | 30 dias | as que nenhuma cópia guardada usa: escondidas e apagadas do mesmo jeito |
 
-Os 7 dias são o prazo para desfazer uma limpeza indevida. Arquivo de conta excluída deixa de ser renovado: 30 dias depois, no máximo, pode ser eliminado pelo dono da conta. O prazo e a forma continuam decisão do proprietário (LGPD).
+Os 7 dias são o prazo para desfazer uma limpeza indevida.
+
+**Conta excluída (corrigido em 26/12):** antes, o arquivo de quem saiu ficava no B2 para sempre, se ninguém o apagasse à mão. Agora sai sozinho em até 40 dias. Provado em 60 dias simulados: qualquer cópia ainda guardada continua restaurando tudo, nenhum falso alerta, e o arquivo que volta ganha cópia nova.
+**Freio:** se mais de 25% dos arquivos (mínimo de 20) sumirem da origem, nada é escondido e a execução fica vermelha. Só siga com `liberar_limpeza` se foi você quem apagou. Lista ilegível ou ausente: nada é escondido.
+**Se a chave da cópia vazar** e alguém esconder arquivos vivos: a trava segura cada versão por pelo menos 19 dias, com alerta em toda execução. É o prazo para trocar a chave.
+
+## O que não tem volta: ler antes de autorizar
+| Ação | Consequência | O que reduz o risco |
+|---|---|---|
+| ligar o Object Lock no bucket | não pode mais ser desligado naquele bucket | só vale para o bucket da cópia; dá para parar de usá-lo |
+| gravar com trava *compliance* | até o prazo vencer, **ninguém** apaga nem encurta: nem você, nem eu, nem a Backblaze | 30 dias é o teto no código; as cópias de hora em hora ficam só 2 dias |
+| 30 dias de trava | dado de quem pediu exclusão continua, cifrado, até 40 dias | texto M1 na Política, aprovado **antes** da primeira cópia real |
+| gravar algo errado ou grande demais | ocupa espaço (e custa, acima de 10 GB) até vencer | a prova usa poucos KB, com trava de 1 dia, em bucket descartável; hoje o total é de cerca de 80 MB |
+| perder a chave mestra | as cópias ficam ilegíveis para sempre; ninguém recupera | gerenciador de senhas **e** papel, antes da primeira cópia; o ensaio usa outra chave |
+
+*Governance* não serve aqui: quem tem a permissão certa a derruba, e o objetivo é resistir a uma conta invadida.
 
 ## Configuração que o código exige (`b2.mjs` confere e recusa o que faltar)
-**Bucket `ileconecta-backup`:** privado; Object Lock ligado, sem retenção padrão; quatro regras de ciclo de vida, uma para cada prefixo `db/`, `schema/`, `complementos/`, `manifest/`: esconder = vazio, apagar = 7 dias depois de escondido. Nenhuma regra em `storage*` nem para o bucket inteiro.
+**Bucket `ileconecta-backup`:** privado; Object Lock ligado, sem retenção padrão; sete regras de ciclo de vida, uma para cada prefixo `db/`, `schema/`, `complementos/`, `manifest/`, `storage/`, `storage-versoes/`, `storage-manifest/`: esconder = vazio, apagar = 7 dias depois de escondido. Regra que esconda por idade é recusada.
 **Bucket `ileconecta-evidencias`:** privado; regra só em `estado/`, apagar 7 dias depois de escondido (esse caminho é regravado a toda hora).
 
 | Chave | Bucket | Permissões |
@@ -36,15 +52,22 @@ Os 7 dias são o prazo para desfazer uma limpeza indevida. Arquivo de conta excl
 **Criação sem erro manual, inclusive pelo celular:** `scripts/backup/nuvem/criar_b2.mjs`. O painel do B2 só oferece três tipos prontos de chave; o script cria os buckets, as regras e as chaves com as permissões exatas, confere cada uma no próprio B2 e mostra um valor por vez, com o nome do segredo e o ambiente do GitHub. Bucket que já exista e esteja diferente: para, sem alterar.
 
 ### Roteiro pelo celular (exige autorização; nada disto foi executado)
-Precisa de um terminal no navegador. O Google Cloud Shell serve: é gratuito, pede só uma conta Google e já traz Node.js. Se pedir cartão ou faturamento, **parar**. O script recusa rodar no GitHub.
-1. B2: criar a conta e ligar o segundo fator. Se pedir cartão, **parar**. Em *Application Keys*, gerar a chave mestra.
-2. Terminal: `git clone https://github.com/gusborba9-star/IleConecta && cd IleConecta && npm ci --prefix scripts/backup --omit=dev --ignore-scripts`
-3. `node scripts/backup/nuvem/criar_b2.mjs provar` — bucket descartável, só dado sintético. Responde os itens 1 a 4 e 7 da lista abaixo. O resultado não tem segredo: pode ser colado na conversa.
-4. Só com a prova aprovada: `node scripts/backup/nuvem/criar_b2.mjs criar` — cadastrar cada valor no GitHub antes do Enter; a tela é apagada em seguida.
-5. No B2, gerar **outra** chave mestra: isso invalida a que foi digitada. Fechar o terminal.
-6. Actions → *Conferir segredos do P2*.
+Usa o **GitHub Codespaces**: um terminal no navegador, na conta que você já tem. A conta pessoal tem uma cota mensal gratuita; sem cartão cadastrado, ele para em vez de cobrar. **Se qualquer tela pedir cartão ou cobrança, parar e me avisar.**
 
-Troca anual: `criar_b2.mjs chaves`; a cópia avisa 30 dias antes do vencimento.
+**Parte 1 — provar, com dado de mentira**
+1. B2: criar a conta e ligar o segundo fator. Em *Application Keys*, gerar a chave mestra e guardar no gerenciador.
+2. No repositório: *Code* → *Codespaces* → *Create codespace on main*. No terminal: `npm ci --prefix scripts/backup --omit=dev --ignore-scripts`
+3. `node scripts/backup/nuvem/criar_b2.mjs provar`. Bucket descartável, poucos KB, trava de 1 dia. Responde os itens 1 a 4 e 7 da lista abaixo. O resultado não tem segredo: pode ser colado na conversa.
+
+**Parte 2 — criar de verdade (outra autorização, só com a prova aprovada)**
+4. `unset GITHUB_TOKEN && gh auth login --web --scopes repo`: o token automático do Codespaces não alcança segredos.
+5. `node scripts/backup/nuvem/segredos.mjs ambientes`: cria `backup` e `restauracao`, só na `main` e com a sua aprovação.
+6. `node scripts/backup/nuvem/criar_b2.mjs criar --gravar`: cria buckets, regras e chaves e grava cada valor direto no GitHub, sem mostrar.
+7. `node scripts/backup/nuvem/segredos.mjs colar`: pede, sem mostrar, as chaves de cifra, a do CPF/CNPJ e a dos arquivos. `segredos.mjs faltam` lista o que falta, só por nome.
+8. B2: gerar **outra** chave mestra; isso invalida a que foi digitada. Depois `gh auth logout` e apagar o codespace.
+9. Actions → *Conferir segredos do P2*.
+
+Troca anual: `criar_b2.mjs chaves --gravar`; a cópia avisa 30 dias antes do vencimento.
 
 Os nomes dos segredos do GitHub não mudaram. A região sai do endereço. A vigia passa a precisar também de `EVIDENCIA_ENDPOINT`, `EVIDENCIA_ACCESS_KEY_ID` e `EVIDENCIA_SECRET_ACCESS_KEY` (chave 3 ou outra igual).
 
@@ -75,7 +98,6 @@ Os nomes dos segredos do GitHub não mudaram. A região sai do endereço. A vigi
 ## Riscos que permanecem
 - Quem roubar a chave da cópia consegue **gravar** lixo, ocupar espaço e forjar a lista usada pela cópia incremental. Não consegue apagar nem alterar o que já está travado; o ensaio mensal confere cada arquivo.
 - Quem tomar a **conta** B2 apaga o que não estiver travado e pode encerrar a conta. Exige segundo fator.
-- `storage-manifest/` não tem limpeza: cresce devagar.
 - Cada arquivo é lido inteiro na memória e enviado de uma vez: limite prático de poucos GB por arquivo.
 
 ## Provas

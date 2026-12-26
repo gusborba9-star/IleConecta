@@ -19,9 +19,9 @@ Fora de qualquer backup do banco: segredos (recriar pelos NOMES), Edge Functions
 ## Como funciona (`scripts/backup/backup_horario.mjs` + `.github/workflows/backup-horario.yml`)
 1. Roda quando a vigia externa aciona (a cada hora, só com a variável do repositório `BACKUP_ATIVO = true`) ou à mão (*Run workflow*, sem a variável: é assim que se faz a primeira cópia). Só na `main`, no ambiente `backup`. O agendador do GitHub não copia: só confere.
 2. Antes de copiar, mede a idade da cópia anterior; se > 90 min, **refaz a cópia e reprova a execução** (o GitHub avisa por e-mail): é o alarme de RPO violado.
-3. **Bytes do Storage** (depois do dump): cada arquivo é **cifrado** e vai para `storage/<bucket>/<chave>.age` no destino; objeto alterado na origem vira versão em `storage-versoes/…/<sha256-16>` (o original do backup fica intacto); objeto apagado na origem **permanece** no backup; cada rodada grava `storage-manifest/AAAA-MM-DD/HHMMSS.json` e é **verificada** na hora (md5 lido × ETag da origem × ETag gravado; sha256 no manifesto; nada da origem pode faltar). Falha de integridade reprova a execução. O log nunca mostra nomes de arquivo (o repositório é público); eles ficam no manifesto, no destino privado.
+3. **Bytes do Storage** (depois do dump): cada arquivo é **cifrado** e vai para `storage/<bucket>/<chave>.age` no destino; objeto alterado na origem vira versão em `storage-versoes/…/<sha256-16>` (o original do backup fica intacto); objeto apagado na origem **permanece** no backup enquanto alguma cópia guardada o usar (30 a 40 dias); cada rodada grava `storage-manifest/AAAA-MM-DD/HHMMSS.json` e é **verificada** na hora (md5 lido × ETag da origem × ETag gravado; sha256 no manifesto; nada da origem pode faltar). Falha de integridade reprova a execução. O log nunca mostra nomes de arquivo (o repositório é público); eles ficam no manifesto, no destino privado.
 4. Dump, esquema e complementos são **cifrados com `age`** (chave pública) antes de sair do runner e enviados a `db/<execução>.dump.age`, `schema/…`, `complementos/…`; por último, com os arquivos conferidos, o **selo** `manifest/<execução>.json` (hash de tudo). Sem selo a execução não conta.
-5. Retenção, por conjunto completo: horários por 48 h; depois só o primeiro de cada dia (UTC), por 30 dias. O vencido é escondido e o bucket o apaga 7 dias depois. Arquivos do Storage: nunca apagados.
+5. Retenção, por conjunto completo: horários por 48 h; depois só o primeiro de cada dia (UTC), por 30 dias. O vencido é escondido e o bucket o apaga 7 dias depois. Arquivos do Storage: ficam enquanto existirem na origem ou enquanto uma cópia guardada os usar; depois saem do mesmo jeito (`BACKUP_B2.md`, Prazos).
 6. Sem configuração completa (inclusive a dos arquivos) a execução **reprova** e diz **só os nomes** do que falta: cópia parcial nunca termina verde.
 
 ## Restauração (ensaiada de ponta a ponta na pilha real do Supabase, com dados sintéticos)
@@ -49,7 +49,8 @@ Num projeto Supabase **novo e vazio** (os scripts recusam o de produção e recu
 
 ## Decisões em aberto do proprietário
 1. **RPO contínuo de 1 hora: NÃO garantido.** O agendador do GitHub não entrega a cada hora (ver limites). Escolher disparador externo ou Pro + PITR.
-2. **Arquivos de contas excluídas:** o backup nunca os apaga. Falta definir o prazo de retenção e a forma de eliminação (LGPD), de preferência com o advogado, **antes** de ligar o agendamento contínuo.
+2. **Arquivos de contas excluídas:** resolvido em 26/12: saem sozinhos em até 40 dias. Falta o texto M1 na Política, aprovado pelo advogado, **antes** da primeira cópia real.
+3. **PITR:** ver a avaliação abaixo. Recomendação: não contratar na abertura.
 
 ## Critérios de aprovação (o ensaio imprime PASS/FAIL para cada um; basta um FAIL para reprovar)
 | Tema | Critério | Itens |
@@ -61,11 +62,21 @@ Num projeto Supabase **novo e vazio** (os scripts recusam o de produção e recu
 | RTO | ≤ 60 min para baixar, decifrar e restaurar; o tempo para republicar funções, segredos e webhooks é anotado à parte | B10 |
 | Evidência | relatório no bucket de evidências com `aprovado: true`, link da execução do workflow e saída do `p2_baseline.sql` antes e depois | — |
 
+## PITR: vale a pena agora? (avaliação de 26/12/2026)
+| Opção | Custo mensal aproximado | Perda possível no pior caso |
+|---|---|---|
+| Pro, backup diário | US$ 25 | até 24 h |
+| Pro + B2 de hora em hora (vigia externa) | US$ 25 + centavos | cerca de 1 h |
+| Pro + PITR de 7 dias | cerca de US$ 125, mais o computador maior que ele exige | minutos |
+
+**Recomendação: Pro + B2 na abertura, sem PITR.** O dinheiro não some com o banco: toda cobrança, reembolso e comissão está também no Stripe e a conciliação refaz o que faltar. O que se perderia em 1 h são mensagens, publicações e reservas gratuitas.
+**Contratar quando acontecer o primeiro:** mais de 50 vendas pagas por dia; ou uma hora perdida custar mais que cerca de R$ 600 em retrabalho; ou uma casa exigir por contrato. PITR não cobre arquivos nem a perda da conta: não substitui o B2.
+
 ## Limites honestos
 - **O agendador do GitHub não entrega a cada hora.** Medido de 23 a 25/12 neste repositório: 6 disparos em cerca de 38 horários previstos, com intervalos de até 7h46. Ligado assim, o backup funciona como cópia de algumas vezes por dia e o alarme de 90 min vai disparar com frequência. Para RPO contínuo de 1 h, escolher: (a) um disparador externo de hora em hora que acione o *Run workflow* (por exemplo, rotina no banco com um token do GitHub restrito a este repositório; é alteração hospedada); ou (b) Pro + PITR.
-- **RPO ≤ 1 h NÃO é garantido no Free**: a perda possível é de até ~1 h **mais** o atraso do agendador (alarme em 90 min). Garantia de minutos exige **Pro + PITR** (decisão e custo seus). Recomendação: PITR antes de qualquer cobrança LIVE; este backup fica como segunda camada independente do provedor.
+- **RPO ≤ 1 h NÃO é garantido no Free**: a perda possível é de até ~1 h **mais** o atraso do agendador (alarme em 90 min). Garantia de minutos exige **Pro + PITR** (decisão e custo seus). A recomendação anterior, de PITR antes de cobrar de verdade, foi **revista em 26/12** (seção abaixo).
 - Projeto Free pausa por inatividade (o heartbeat é preventivo). Pausado, o dump falha e o alarme dispara.
 - Provado na pilha real: `ListBuckets`, cópia e reenvio. Não verificado: paginação em projetos grandes e as cotas de saída; o primeiro ensaio real deve ser feito à mão (*Run workflow*) e conferido.
-- Arquivo apagado ou alterado por engano na origem **continua no backup** (append-only); o custo de armazenamento só cresce — a limpeza do destino é decisão sua e manual. Isso inclui arquivo de conta excluída: o prazo para apagá-lo do backup (LGPD) é uma decisão sua ainda em aberto.
+- Arquivo apagado por engano na origem pode ser recuperado por cerca de 30 dias; depois, não.
 - O GitHub desliga agendamentos de repositório público sem atividade por 60 dias.
 - Restauração do backup de **produção** ainda **não foi ensaiada** (só a pilha real local, com dados sintéticos).

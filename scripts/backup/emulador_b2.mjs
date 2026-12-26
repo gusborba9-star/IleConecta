@@ -4,14 +4,14 @@
 // Uso: node emulador_b2.mjs <porta>   |   import { emulador }   |   controle dos testes: POST /__ctl
 import { createServer } from "node:http";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { CHAVES, CONJUNTO } from "./b2.mjs";
+import { CHAVES, ARQUIVOS, CONJUNTO } from "./b2.mjs";
 const DIA = 86400000, sha = (b) => createHash("sha256").update(b).digest("hex"), hmac = (k, d) => createHmac("sha256", k).update(d).digest(), md5 = (b, e = "hex") => createHash("md5").update(b).digest(e);
 const xml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const trava = { isFileLockEnabled: true, defaultRetention: { mode: null, period: null } };
 /** Conta de teste com os dois buckets e as quatro chaves de privilégio mínimo. `pre` = prefixos usados no bucket do backup. */
 export const configPadrao = ({ copia = "bkp", evidencias = "evid", pre = [""] } = {}) => ({
   buckets: {
-    [copia]: { bucketType: "allPrivate", trava, lifecycleRules: pre.flatMap((p) => CONJUNTO.map((x) => ({ fileNamePrefix: p + x, daysFromHidingToDeleting: 7, daysFromUploadingToHiding: null }))) },
+    [copia]: { bucketType: "allPrivate", trava, lifecycleRules: pre.flatMap((p) => [...CONJUNTO, ...ARQUIVOS].map((x) => ({ fileNamePrefix: p + x, daysFromHidingToDeleting: 7, daysFromUploadingToHiding: null }))) },
     [evidencias]: { bucketType: "allPrivate", trava: { isFileLockEnabled: false }, lifecycleRules: [{ fileNamePrefix: "estado/", daysFromHidingToDeleting: 7, daysFromUploadingToHiding: null }] },
   },
   chaves: Object.fromEntries([["copia", copia], ["leitura", copia], ["evidencia", evidencias], ["evidencia_leitura", evidencias]].map(([k, b]) => [`id-${k}`, { segredo: `segredo-${k}`, caps: [...CHAVES[k]], buckets: [b] }])),
