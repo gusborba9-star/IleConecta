@@ -91,6 +91,7 @@ export function adulteracoes(versoes, podeEsconder) {
 export function classificar(e) {
   const s = e?.$metadata?.httpStatusCode ?? e?.status, t = `${e?.name ?? ""} ${e?.Code ?? ""} ${e?.code ?? ""} ${e?.message ?? ""}`;
   if (/cap[ _]?exceeded/i.test(t)) return "limite";
+  if (/access_denied/.test(t)) return "permissao";   // a API nativa usa 401 também para arquivo travado
   if (s === 401 || /InvalidAccessKeyId|SignatureDoesNotMatch|bad_auth_token|expired_auth_token|unauthorized/i.test(t)) return "credencial";
   if (s === 403 || /AccessDenied/i.test(t)) return "permissao";
   if (s === 404 || /NoSuch(Key|Bucket|Version)|NotFound/i.test(t)) return "ausente";
@@ -117,7 +118,8 @@ async function pedir(url, opcoes, { fetch: f = globalThis.fetch, tentativas = 5,
 }
 /** Abre a sessão da chave. O endereço devolvido só é aceito se for do próprio B2: o passe da sessão nunca vai para outro lugar. */
 export async function entrar({ endpoint, id, segredo }, rede) {
-  regiaoDe(endpoint); const local = LOCAL.test(endpoint), casaApi = local ? endpoint : "https://api.backblazeb2.com";
+  // sem endereço: preparação da conta (criar_b2.mjs), quando a região ainda não é conhecida
+  if (endpoint !== undefined) regiaoDe(endpoint); const local = LOCAL.test(endpoint ?? ""), casaApi = local ? endpoint : "https://api.backblazeb2.com";
   const r = await pedir(`${casaApi}/b2api/v4/b2_authorize_account`, { headers: { Authorization: `Basic ${Buffer.from(`${id}:${segredo}`).toString("base64")}` } }, rede), a = r.apiInfo?.storageApi;
   if (!a?.allowed || !Array.isArray(a.allowed.capabilities)) throw new Error("resposta inesperada do B2 ao abrir a sessão");
   if (!(local ? a.apiUrl === endpoint : API.test(a.apiUrl))) throw new Error("o B2 devolveu um endereço desconhecido: recusado");
@@ -125,6 +127,8 @@ export async function entrar({ endpoint, id, segredo }, rede) {
   return {
     capacidades: a.allowed.capabilities, buckets: a.allowed.buckets ?? [], prefixo: a.allowed.namePrefix ?? null, s3: a.s3ApiUrl, expira: r.applicationKeyExpirationTimestamp ?? null,
     balde: async (nome) => (await chamar("b2_list_buckets", { accountId: r.accountId, bucketName: nome })).buckets?.find((b) => b.bucketName === nome) ?? null,
+    // só para criar_b2.mjs, com a chave mestra digitada pelo proprietário; nenhuma chave do sistema tem permissão para estas
+    criarBalde: (c) => chamar("b2_create_bucket", { accountId: r.accountId, bucketType: "allPrivate", ...c }), criarChave: (c) => chamar("b2_create_key", { accountId: r.accountId, ...c }), apagarVersao: (fileName, fileId) => chamar("b2_delete_file_version", { fileName, fileId }),
     esconder: (fileName) => chamar("b2_hide_file", { bucketId: (a.allowed.buckets ?? [])[0]?.id, fileName }),
   };
 }

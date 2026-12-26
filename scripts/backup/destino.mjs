@@ -1,6 +1,6 @@
 // Destino do backup no Backblaze B2: tudo o que a cópia faz lá fora passa por aqui. Regras e motivos em b2.mjs.
 import { criarCliente, destinoDeRemote, gravarTravado, listarVersoes } from "./storage_bytes.mjs";
-import { adulteracoes, conferirBalde, conferirChave, diasDeTrava, entrar, explicar, originais, regiaoDe, ARQUIVOS, CONJUNTO } from "./b2.mjs";
+import { adulteracoes, conferirBalde, conferirChave, diasDeTrava, entrar, explicar, originais, regiaoDe, venceEmDias, ARQUIVOS, CONJUNTO } from "./b2.mjs";
 import { FOLGA_RELOGIO, execucaoDe, manter, quandoDe } from "./conjunto.mjs";
 
 export async function abrirDestino(env, { papel = "copia", rede } = {}) {
@@ -10,6 +10,7 @@ export async function abrirDestino(env, { papel = "copia", rede } = {}) {
   // antes de qualquer leitura do banco: chave com o mínimo e bucket com a proteção ligada. Destino mal configurado reprova aqui, não depois.
   const p = conferirChave(papel, sessao, bucket); if (sessao.s3 !== endpoint) p.push("é de outra região: o endereço não confere");
   if (p.length) throw new Error(`chave do destino recusada: ${p.join("; ")}`);
+  const vence = venceEmDias(sessao); if (vence !== null && vence < 30) console.log(`::warning::a chave do destino vence em ${vence} dia(s): criar outra com scripts/backup/nuvem/criar_b2.mjs chaves`);
   if (papel === "copia") { const b = conferirBalde("copia", await sessao.balde(bucket).catch(erro("configuração do bucket")), prefixo); if (b.length) throw new Error(`bucket do backup recusado: ${b.join("; ")}`); }
   const versoes = async (pasta) => (await listarVersoes(s3, bucket, pre + pasta).catch(erro("listagem do destino"))).map((v) => ({ ...v, chave: v.chave.slice(pre.length) }));
   return {

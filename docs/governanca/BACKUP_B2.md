@@ -33,7 +33,19 @@ Os 7 dias são o prazo para desfazer uma limpeza indevida. Arquivo de conta excl
 | 3. evidências | evidências | `listBuckets,listFiles,readFiles,writeFiles` |
 | 4. segunda vigia (contínuo) | evidências | `listFiles,readFiles` |
 
-Comando oficial: `b2 key create --bucket <bucket> <nome> <permissões>`. **O painel do B2 só oferece "Read and Write", "Read Only" e "Write Only"**, sem mostrar o que cada um inclui; se incluir permissão a mais, a conferência recusa. Criar as chaves exatas exige a linha de comando, com a chave mestra digitada só por você. Definir juntos, antes de começar, como fazer isso pelo celular.
+**Criação sem erro manual, inclusive pelo celular:** `scripts/backup/nuvem/criar_b2.mjs`. O painel do B2 só oferece três tipos prontos de chave; o script cria os buckets, as regras e as chaves com as permissões exatas, confere cada uma no próprio B2 e mostra um valor por vez, com o nome do segredo e o ambiente do GitHub. Bucket que já exista e esteja diferente: para, sem alterar.
+
+### Roteiro pelo celular (exige autorização; nada disto foi executado)
+Precisa de um terminal no navegador. O Google Cloud Shell serve: é gratuito, pede só uma conta Google e já traz Node.js. Se pedir cartão ou faturamento, **parar**. O script recusa rodar no GitHub.
+1. B2: criar a conta e ligar o segundo fator. Se pedir cartão, **parar**. Em *Application Keys*, gerar a chave mestra.
+2. Terminal: `git clone https://github.com/gusborba9-star/IleConecta && cd IleConecta && npm ci --prefix scripts/backup --omit=dev --ignore-scripts`
+3. `node scripts/backup/nuvem/criar_b2.mjs provar` — bucket descartável, só dado sintético. Responde os itens 1 a 4 e 7 da lista abaixo. O resultado não tem segredo: pode ser colado na conversa.
+4. Só com a prova aprovada: `node scripts/backup/nuvem/criar_b2.mjs criar` — cadastrar cada valor no GitHub antes do Enter; a tela é apagada em seguida.
+5. No B2, gerar **outra** chave mestra: isso invalida a que foi digitada. Fechar o terminal.
+6. Actions → *Conferir segredos do P2*.
+
+Troca anual: `criar_b2.mjs chaves`; a cópia avisa 30 dias antes do vencimento.
+
 Os nomes dos segredos do GitHub não mudaram. A região sai do endereço. A vigia passa a precisar também de `EVIDENCIA_ENDPOINT`, `EVIDENCIA_ACCESS_KEY_ID` e `EVIDENCIA_SECRET_ACCESS_KEY` (chave 3 ou outra igual).
 
 ## Quando algo dá errado
@@ -58,7 +70,7 @@ Os nomes dos segredos do GitHub não mudaram. A região sai do endereço. A vigi
 7. Os códigos 401 e 403 de chave errada, e o que cada opção do painel inclui.
 8. Tempo e consumo reais de uma cópia inteira.
 
-Roteiro sugerido, com autorização própria: bucket descartável, dados sintéticos, trava de 1 dia, antes de qualquer dado real.
+`criar_b2.mjs provar` responde os itens 1 a 4 e 7. Os itens 5, 6 e 8 só aparecem com dias de uso.
 
 ## Riscos que permanecem
 - Quem roubar a chave da cópia consegue **gravar** lixo, ocupar espaço e forjar a lista usada pela cópia incremental. Não consegue apagar nem alterar o que já está travado; o ensaio mensal confere cada arquivo.
@@ -67,5 +79,5 @@ Roteiro sugerido, com autorização própria: bucket descartável, dados sintét
 - Cada arquivo é lido inteiro na memória e enviado de uma vez: limite prático de poucos GB por arquivo.
 
 ## Provas
-`tests/backup-b2.test.mjs`, `tests/conferir-segredos.test.mjs`, `supabase/verify/verify_backup_b2.mjs` (integração e ataques, com o cliente S3 real), `verify_backup_horario.mjs` (dump real) e, no CI, cópia, ataque, restauração isolada e evidência na pilha real do Supabase.
+`tests/backup-b2.test.mjs`, `tests/conferir-segredos.test.mjs`, `supabase/verify/verify_b2_provisionamento.mjs` (criação da conta e prova), `supabase/verify/verify_backup_b2.mjs` (integração e ataques, com o cliente S3 real), `verify_backup_horario.mjs` (dump real) e, no CI, cópia, ataque, restauração isolada e evidência na pilha real do Supabase.
 Fontes: documentação da Backblaze sobre Object Lock, ciclo de vida, permissões de chaves, API S3 e API nativa v4, lida em 25/12/2026.
