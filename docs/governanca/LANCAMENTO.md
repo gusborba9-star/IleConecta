@@ -2,6 +2,19 @@
 
 Documento de comando da reta final. O confronto requisito a requisito está em `CONFRONTO_BLUEPRINT.md`. A divergência item a item entre plataformas continua em `MATRIZ_NIVELAMENTO.md`.
 
+## 0. Plano por objetivos (vigente desde 26/12/2026)
+Estados: **código** pronto · **CI** testado, com fornecedores simulados · **externo** testado com o fornecedor real em teste · **no ar** publicado · **provado** em produção.
+| Objetivo | Feito | Falta | Depende de |
+|---|---|---|---|
+| 1. Produto | 25 de 25 critérios do Blueprint: código e CI; site no ar | pôr no ar as partes que esperam o banco e as funções | objetivo 4 |
+| 2. Segurança | isolamento entre casas, RLS, exclusão de conta e auditoria: código e CI | segundo fator do dono; senha vazada recusada (Pro); varredura de segredos | janelas; dono |
+| 3. Backup | código e CI, com B2 emulado; arquitetura proposta | prova descartável → buckets → cópia real → **restauração comprovada** | conta B2 |
+| 4. Nivelamento | 19 migrations e 9 funções prontas; estados entre janelas ensaiados | janelas A, B e C; ajustes no GitHub e na Vercel | objetivo 3 |
+| 5. Financeiro | os dois defeitos (reembolso pendente e cartão automático): corrigidos em código e CI; cobrança automática: externo, 20/20 | publicar nas janelas B e C; venda, reembolso e disputa no Stripe TEST real | objetivo 4 |
+| 6. Lançamento | desempenho remedido; custos e margem (`CUSTOS_E_MARGEM.md`) | Pro, Stripe LIVE, textos jurídicos, teto de IA | dono; advogado |
+
+**Caminho crítico:** conta B2 → restauração comprovada → janela A → B → C → Stripe TEST → Pro e LIVE → abertura.
+
 ## 1. As cinco categorias
 **Produto implementado.** Todos os módulos do Blueprint previstos para a abertura: contas, casas, descoberta, comunidade, serviços, rituais, agenda, proposta no chat, pagamentos, reembolsos, comissões, planos, créditos, equipe, membros, assistente, Conecta, destaque, suporte, moderação, recuperação de acesso, exclusão de conta, vídeo e administração.
 
@@ -10,7 +23,7 @@ Documento de comando da reta final. O confronto requisito a requisito está em `
 **Código pronto, ainda não publicado.**
 | O quê | Onde entra |
 |---|---|
-| 0231 e 0232; 0238 a 0240; 0234, 0235, 0243, 0244 a 0249 | janela A |
+| 0231 e 0232; 0238 a 0240; 0234, 0235, 0243, 0244 a 0250 | janela A |
 | `purge-files`, `account-recovery`, `support-admin`, `video`, `platform-billing` (inclui guardar o cartão mesmo se a casa fechar a página do provedor), `push-notify`, `conecta`, `assistant-chat` | janela B |
 | 0241, 0242 e `payments` (inclui o fechamento do reembolso por cancelamento) | janela C |
 | 0236 e 0237 | cerca de 30 dias depois da abertura |

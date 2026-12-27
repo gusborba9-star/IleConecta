@@ -78,3 +78,22 @@ Mediana de 5 execuções da rota `/` logada:
 O que mudou: (1) leituras idênticas que estão em andamento ao mesmo tempo viram um pedido só (`coalesceFetchCore.js`; a Home pedia a mesma coisa até 4 vezes; uma escrita esvazia a lista para nunca devolver resposta velha); (2) os textos institucionais (~54 KB) saíram do código inicial; (3) o visualizador e o editor de Momentos carregam só ao abrir. Ficou dentro dos limites "bom" (LCP 2,5 s e bloqueio 200 ms), porém com pouca folga: o peso restante do código inicial é do React Router, do Supabase e do app em si. Para medir: `VITE_SUPABASE_URL=http://sb.test VITE_SUPABASE_ANON_KEY=anon-key-de-teste npx vite build --outDir dist-medida` e depois `node scripts/carga/celular_logado.mjs "/"`.
 
 Orçamento fixado (a conferir a cada etapa): entrada até 260 KB transferidos (hoje 249 sem login e 235 logada; era 210 em 17/11, o aumento vem das telas e dos recursos novos), CLS até 0,1, LCP até 2,5 s. Limite conhecido: a medição logada usa dados simulados e uma conta vazia; com muitos posts o tempo real será maior.
+
+## Remedição de 26/12/2026 (banco até a 0250, mesmos dados simulados)
+A ferramenta media o feed antigo, com todos os comentários; agora pede o mesmo que o app pede. `varrer.mjs` é novo: mede toda leitura do app (109 funções e 42 tabelas, em três papéis).
+| Medida | Novembro (0147) | Hoje (0249) | Com a 0250 |
+|---|---|---|---|
+| 40 conexões simultâneas | 156 op/s | 145 op/s | **244 a 265 op/s** (3 rodadas) |
+| Regra "casa visível" em 5.000 linhas | — | 570 a 600 ms | **65 ms** |
+| Lista de casas, sob carga (mediana) | — | 699 ms | **241 ms** |
+| Feed, sob carga (mediana) | — | 487 ms | **235 ms** |
+
+Pico estimado no dimensionamento (200 casas, 5.400 contas): 50 a 60 op/s. Folga de cerca de 4 vezes, em 2 núcleos. A bancada usa o JIT desligado, como o banco publicado.
+
+**Entrada do app no celular (4G lento, processador 4 vezes mais lento):** tinha passado do orçamento sem ninguém ver. O painel da casa e o editor de publicação viraram pacotes próprios.
+| | Antes | Depois |
+|---|---|---|
+| Visitante | 279 KB | 262 KB |
+| Cliente com login | 285 KB, 2,02 s | 268 KB, 1,91 s |
+
+Separar também o feed foi testado e **descartado**: atrasava quem já entrou (2,0 → 2,9 s). `scripts/carga/orcamento.mjs` roda no CI e reprova quando os arquivos da entrada passam de 222 KB com brotli (hoje 217).

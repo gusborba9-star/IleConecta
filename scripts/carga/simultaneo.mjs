@@ -9,13 +9,12 @@ const withConv = (await su.query(`select distinct user_id id from conversation_m
 const posts = (await su.query(`select id from posts order by random() limit 800`)).rows.map((r) => r.id);
 await su.end();
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const FEED = `select p.id, p.house_id, p.kind, p.content, p.created_at,
+const FEED = `select p.id, p.house_id, p.kind, p.category, p.event_id, p.content, p.image_url, p.edited_at, p.comments_off, p.created_at,
   (select to_jsonb(h) from (select owner_id from houses h where h.id=p.house_id) h) houses,
-  coalesce((select jsonb_agg(jsonb_build_object('user_id',l.user_id)) from post_likes l where l.post_id=p.id),'[]') post_likes,
-  coalesce((select jsonb_agg(to_jsonb(cc)) from (select c.id,c.user_id,c.text,c.created_at,c.hidden_by_house,(select to_jsonb(pr) from (select display_name,avatar_url,account_type,city,state from profiles pr where pr.id=c.user_id) pr) profiles from post_comments c where c.post_id=p.id) cc),'[]') post_comments
- from posts p order by p.created_at desc limit 50`;
+  coalesce((select jsonb_agg(jsonb_build_object('user_id',l.user_id)) from post_likes l where l.post_id=p.id),'[]') post_likes
+ from posts p order by p.created_at desc limit 50`;   // igual ao que fetchRemotePosts pede: comentários só em contagem
 const ops = [
-  [30, "feed", async (c, u) => { const r = await c.query(FEED); await c.query(`select * from post_like_counts($1::uuid[])`, [r.rows.map((x) => x.id)]); }, "c"],
+  [30, "feed", async (c, u) => { const r = await c.query(FEED); const ids = r.rows.map((x) => x.id); await c.query(`select * from post_like_counts($1::uuid[])`, [ids]); await c.query(`select * from post_comment_counts($1::uuid[])`, [ids]); await c.query(`select public.vitrine_hidden_house_ids()`); }, "c"],
   [12, "casas", async (c) => { await c.query(`select h.id,h.owner_id,h.name,h.category,h.tags,h.cover_url,h.verified,(select to_jsonb(p) from (select avatar_url,bio,city,state,country,created_at from profiles p where p.id=h.owner_id) p) profiles from houses h order by h.created_at desc limit 200`); await c.query(`select public.house_follow_summary()`); await c.query(`select public.vitrine_hidden_house_ids()`); }, "c"],
   [14, "abrir conversa", async (c) => { await c.query(`select * from my_conversations()`); await c.query(`select id,sender_id,text,read,created_at from messages where conversation_id=(select conversation_id from conversation_members where user_id=auth.uid() limit 1) order by created_at limit 200`); }, "m"],
   [8, "enviar mensagem", async (c) => { await c.query(`insert into messages(conversation_id,sender_id,text) select conversation_id, auth.uid(), 'oi' from conversation_members where user_id=auth.uid() limit 1`); }, "m"],
