@@ -83,7 +83,7 @@ export function criarSimulador({ funcoes }) {
       if (r[0] === 404) console.error("STRIPE 404", metodo, c);
       return r;
     }
-    if (caminho.startsWith("/ia/")) { st.ia.pedidos.push(raw); const t = st.ia.fila.length ? st.ia.fila.shift() : st.ia.padrao; return [200, { model: "simulado/modelo", choices: [{ message: { content: t }, finish_reason: "stop" }], usage: { prompt_tokens: 100, completion_tokens: 20 } }]; }
+    if (caminho.startsWith("/ia/")) { st.ia.pedidos.push(raw); const t = st.ia.fila.length ? st.ia.fila.shift() : st.ia.padrao; return [200, { model: "simulado/modelo", choices: [{ message: { content: t }, finish_reason: "stop" }], usage: { prompt_tokens: 100, completion_tokens: 20, cost: st.ia.custo ?? 0.0008 } }]; }
     if (caminho.startsWith("/email/")) { st.emails.push(JSON.parse(raw)); return [200, { id: id("email") }]; }
     if (caminho.startsWith("/video/")) return [200, { id: id("sala"), name: "sala", url: "https://sala.daily.co/sala", token: "tok", data: [] }];
     return [404, {}];

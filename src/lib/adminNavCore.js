@@ -52,6 +52,7 @@ export const ADMIN_SCREENS = [
   { id: "teto", module: "dinheiro", title: "Teto por pagamento", desc: "Valor máximo de cada pagamento pela plataforma.", keys: "limite pix valor maximo", need: "dono" },
   { id: "precos", module: "dinheiro", title: "Preços (R$)", desc: "Mensalidades, acesso extra da equipe, impulsionar e destaque.", keys: "valores tabela planos reais", need: "dono" },
   // Assistente e alcance
+  { id: "orcamento-ia", module: "assistente", title: "Orçamento da IA", desc: "Quanto a IA gastou, quem gastou e os limites.", keys: "custo consumo gasto openrouter tokens", need: "dono" },
   { id: "avaliacao-ia", module: "assistente", title: "Avaliação da assistente", desc: "Teste da IA com o modelo real.", keys: "ia conecta inteligencia artificial eval", need: "dono" },
   { id: "alcance", module: "assistente", title: "Alcance por região", desc: "Onde Impulsionar e Destaques podem ser vendidos.", keys: "regioes cidade estado pais", need: "dono" },
   // Documentos e histórico
