@@ -1,6 +1,6 @@
 import { useConfirm } from "@/components/base/Confirm";
 import MemberRequestCard from "@/components/members/MemberRequestCard";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Bot, CalendarClock, Check, CheckCheck, Paperclip, Send, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
@@ -121,11 +121,14 @@ export default function RealMessages() {
     };
   }, [otherId, peerIsHouse]);
 
+  const limitRef = useRef(limit);
+  limitRef.current = limit;
+  const anchorRef = useRef<number | null>(null); // distância até o fim da lista, para não perder o ponto de leitura ao carregar as anteriores
   const refreshThread = useCallback(async () => {
     const mine = () => openRef.current === otherId;
     if (convId) {
       const list = await fetchMessages(convId, limit);
-      if (!mine()) return;
+      if (!mine() || limitRef.current > limit) return; // outra conversa, ou uma leitura mais curta que a tela já mostra
       setMsgs(list);
       if (me && document.visibilityState === "visible" && list.some((m) => m.senderId !== me && !m.read)) void markConversationRead(convId);
     }
@@ -156,14 +159,19 @@ export default function RealMessages() {
   const loadOlder = async () => {
     if (!convId || loadingOlder) return;
     setLoadingOlder(true);
-    const el = listRef.current, before = el ? el.scrollHeight - el.scrollTop : 0;
     const list = await fetchMessages(convId, limit + MESSAGES_PAGE);
     setLoadingOlder(false);
     if (openRef.current !== otherId) return;
+    const el = listRef.current;
+    anchorRef.current = el ? el.scrollHeight - el.scrollTop : null;
     setLimit(limit + MESSAGES_PAGE);
     setMsgs(list);
-    requestAnimationFrame(() => { if (el) el.scrollTop = el.scrollHeight - before; }); // a pessoa continua lendo no mesmo ponto
   };
+  useLayoutEffect(() => { // depois de desenhar e antes de aparecer: a pessoa continua lendo no mesmo ponto
+    const el = listRef.current;
+    if (el && anchorRef.current !== null) el.scrollTop = el.scrollHeight - anchorRef.current;
+    anchorRef.current = null;
+  }, [msgs]);
 
   // "Pedir horário à casa": a conversa abre com a mensagem pronta citando o serviço (a pessoa ajusta e envia).
   const askTitle = query.get("t");
