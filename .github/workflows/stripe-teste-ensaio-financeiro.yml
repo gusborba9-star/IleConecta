@@ -1,0 +1,48 @@
+name: Stripe TESTE - ensaio financeiro (venda, reembolso, disputa)
+# Somente manual e so a partir da main. Banco, login e funcoes sao descartaveis e rodam dentro do GitHub; o Stripe e o de TESTE (sandbox isolada, secret STRIPE_TEST_SECRET do ambiente "stripe-teste").
+# Nao toca no Supabase publicado, no site nem no Stripe LIVE. Aborta se houver qualquer destino de avisos ligado ou resposta fora do modo TESTE.
+on:
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: "conferir = so leitura (chave, isolamento e Connect); ensaiar = roda os cenarios"
+        type: choice
+        options: [conferir, ensaiar]
+        default: conferir
+permissions: {}
+concurrency:
+  group: stripe-teste-idempotencia
+  cancel-in-progress: false
+jobs:
+  ensaio:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: stripe-teste
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with: { node-version: 22 }
+      - run: npm ci 
+      - name: PostgreSQL 16, Deno, GoTrue e PostgREST em versao fixa
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-16
+          mkdir -p "$RUNNER_TEMP/deno" && npm install --prefix "$RUNNER_TEMP/deno" --no-audit --no-fund deno@2.9.10
+          echo "DENO_BIN=$RUNNER_TEMP/deno/node_modules/.bin/deno" >> "$GITHUB_ENV"
+          sh tests/jornadas/binarios.sh
+          sh scripts/local/subir_postgres.sh
+      - name: O mesmo roteiro no simulador (sem segredo)
+        run: bash tests/ensaio/rodar.sh
+      - name: No Stripe de TESTE
+        env:
+          ENSAIO_STRIPE: real
+          STRIPE_TEST_SECRET: ${{ secrets.STRIPE_TEST_SECRET }}
+          ACAO: ${{ inputs.acao }}
+        run: |
+          echo "::add-mask::$STRIPE_TEST_SECRET"
+          case "$ACAO" in
+            conferir) bash tests/ensaio/rodar.sh --conferir ;;
+            ensaiar) bash tests/ensaio/rodar.sh ;;
+            *) echo "acao desconhecida"; exit 2 ;;
+          esac

@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import pg from "pg";
 import { STUBS, admin, connect } from "../../supabase/verify/pgbase.mjs";
 import { criarSimulador, SEGREDOS } from "./simulador.mjs";
+import { criarIntermediario, mascarar } from "../ensaio/intermediario.mjs";
 
 pg.types.setTypeParser(20, Number); pg.types.setTypeParser(1700, Number);
 const DB = process.argv[2] ?? "jornadas", BASE = 54331, PORTAS = { gotrue: 54332, rest: 54333 }, BIN = process.env.JORNADA_BIN ?? "/tmp/jornada-bin", DENO = process.env.DENO_BIN ?? "deno";
@@ -18,6 +19,10 @@ const FUNCOES = ["account-recovery", "assistant-chat", "conecta", "payments", "p
 const APP = process.env.JORNADA_APP ?? "http://127.0.0.1:4175", URL_ = `http://127.0.0.1:${BASE}`, JWT = "segredo-local-da-bancada-das-jornadas-0123456789";
 const jwt = (c) => { const b = (o) => Buffer.from(JSON.stringify(o)).toString("base64url"), h = `${b({ alg: "HS256", typ: "JWT" })}.${b(c)}`; return `${h}.${createHmac("sha256", JWT).update(h).digest("base64url")}`; };
 export const ANON = jwt({ role: "anon", iss: "bancada", iat: 1700000000, exp: 4000000000 }), SERVICO = jwt({ role: "service_role", iss: "bancada", iat: 1700000000, exp: 4000000000 });
+// Ensaio financeiro (tests/ensaio): com ENSAIO_STRIPE=real, as chamadas de `payments` vão ao Stripe de TESTE pelo intermediário. A chave sai do ambiente antes de qualquer filho nascer.
+const SEGREDO = process.env.STRIPE_TEST_SECRET ?? ""; delete process.env.STRIPE_TEST_SECRET;
+const REAL = process.env.ENSAIO_STRIPE === "real" ? criarIntermediario({ segredo: SEGREDO, abortar: (m) => { console.error(m); setTimeout(() => sair(3), 50); } }) : null;
+if (REAL) for (const k of ["log", "error"]) { const o = console[k].bind(console); console[k] = (...a) => o(...a.map((x) => mascarar(x?.stack ?? (typeof x === "string" ? x : JSON.stringify(x)), SEGREDO))); }
 const filhos = []; const sair = (c) => { for (const f of filhos) f.kill("SIGTERM"); process.exit(c); };
 process.on("SIGTERM", () => sair(0)); process.on("SIGINT", () => sair(0));
 // Falha ao subir também encerra os filhos: um serviço órfão atenderia a próxima bancada com o banco velho.
@@ -75,7 +80,7 @@ await filho("gotrue", `${BIN}/auth`, ["serve"], env, responde(`http://127.0.0.1:
 await filho("postgrest", `${BIN}/postgrest`, [], { PGRST_DB_URI: `postgres://authenticator@127.0.0.1:5544/${DB}`, PGRST_DB_SCHEMAS: "public", PGRST_DB_EXTRA_SEARCH_PATH: "public,extensions", PGRST_DB_ANON_ROLE: "anon", PGRST_JWT_SECRET: JWT, PGRST_SERVER_HOST: "127.0.0.1", PGRST_SERVER_PORT: String(PORTAS.rest), PGRST_DB_MAX_ROWS: "1000", PGRST_LOG_LEVEL: "error" }, responde(`http://127.0.0.1:${PORTAS.rest}/`));
 const portaFn = Object.fromEntries(FUNCOES.map((f, i) => [f, 54340 + i]));
 const sim = criarSimulador({ funcoes: Object.fromEntries(FUNCOES.map((f) => [f, `http://127.0.0.1:${portaFn[f]}`])) });
-const arquivos = new Map();
+const arquivos = new Map(); let perder = null;
 
 /** Storage: só o contrato usado pelo app. Quem manda é a RLS de verdade de storage.objects, avaliada como a pessoa. */
 async function como(claims, fn) {
@@ -108,11 +113,24 @@ const servidor = createServer(async (req, res) => {
   if (req.method === "OPTIONS") { res.writeHead(200, CORS); return res.end("ok"); }
   try {
     if (url.pathname === "/pronto") return json(200, { ok: true });
+    if (REAL && url.pathname.startsWith("/sim/stripe/")) {
+      if (!/^Bearer sk_test_bancada$/.test(req.headers.authorization ?? "")) return json(403, { error: { message: "intermediário: só a função payments participa do ensaio" } });
+      const [s, o] = await REAL.atender(url.pathname.slice(11) + url.search, req.method, corpo.toString(), req.headers, "funcao"); return s ? json(s, o) : json(504, {});
+    }
+    if (url.pathname.startsWith("/sim/stripe/") && perder && req.method === "POST" && perder.test(url.pathname)) { perder = null; await sim.atender(url.pathname.slice(4), req.method, url.searchParams, corpo.toString(), req.headers); return json(504, {}); }
     if (url.pathname.startsWith("/sim/")) { const r = await sim.atender(url.pathname.slice(4), req.method, url.searchParams, corpo.toString(), req.headers); return json(...r); }
     if (url.pathname.startsWith("/ctl/")) { // controle da bancada (os testes): SQL como dono, pagar, e-mails, IA, rotinas
       const b = corpo.length ? JSON.parse(corpo) : {}, a = url.pathname.slice(5);
       if (a === "sql") return json(200, (await c.query(b.sql, b.p ?? [])).rows ?? []);
       if (a === "concluir") return json(200, await sim.concluir(b.cs, b) ?? {});
+      if (a === "stripe") { // o roteiro do ensaio age como o cliente que paga e como a casa no painel do Stripe
+        const u = new URL(b.caminho, "http://x"), h = { ...(b.conta ? { "stripe-account": b.conta } : {}), "content-type": "application/x-www-form-urlencoded" }, form = b.form ? new URLSearchParams(b.form).toString() : "";
+        const [s, o] = REAL ? await REAL.atender(b.caminho, b.metodo ?? "GET", form, h, "roteiro") : await sim.atender(`/stripe${u.pathname}`, b.metodo ?? "GET", u.searchParams, form, h); return json(200, { status: s, corpo: o });
+      }
+      if (a === "avisar") return json(200, await sim.aviso("payments", b.evento));
+      if (a === "isolamento") return json(200, REAL ? await REAL.conferirIsolamento() : { ok: true, motivo: "" });
+      if (a === "perder") { if (REAL) REAL.perder(b.rota); else perder = new RegExp(b.rota); return json(200, {}); }
+      if (a === "objetos") return json(200, { real: Boolean(REAL), objetos: REAL?.objetos ?? [] });
       if (a === "cartao") { sim.st.recusarCartao = b.recusar === true; return json(200, {}); }
       if (a === "conta") { sim.st.contas.set(b.conta, "ativa"); return json(200, {}); }
       if (a === "ia") { if (b.fila) sim.st.ia.fila.push(...b.fila); if (b.padrao) sim.st.ia.padrao = b.padrao; return json(200, sim.st.ia); }

@@ -6,7 +6,7 @@ export const SEGREDOS = { payments: "whsec_jornada_pay", "platform-billing": "wh
 const agora = () => Math.floor(Date.now() / 1000);
 const pares = (raw) => Object.fromEntries(new URLSearchParams(raw));
 export function criarSimulador({ funcoes }) {
-  const st = { sessoes: new Map(), estornos: [], comissoes: [], contas: new Map(), idem: new Map(), emails: [], ia: { fila: [], padrao: "Claro! Posso ajudar com isso.", pedidos: [] }, chamadas: [], seq: 0 };
+  const st = { sessoes: new Map(), estornos: [], comissoes: [], contas: new Map(), idem: new Map(), emails: [], ia: { fila: [], padrao: "Claro! Posso ajudar com isso.", pedidos: [] }, chamadas: [], eventos: [], disputas: [], pms: new Map(), seq: 0 };
   const id = (p) => `${p}_j${++st.seq}${randomBytes(3).toString("hex")}`;
   const valor = (p) => Number(p["line_items[0][price_data][unit_amount]"] ?? 0);
   const porPi = (pi) => [...st.sessoes.values()].find((s) => s.payment_intent === pi);
@@ -16,6 +16,8 @@ export function criarSimulador({ funcoes }) {
   const cobranca = (s) => ({ id: `ch_${s.payment_intent}`, object: "charge", livemode: false, amount: s.amount_total, amount_refunded: vivos(s.payment_intent), refunded: vivos(s.payment_intent) >= s.amount_total, payment_intent: s.payment_intent, metadata: s.meta_pi,
     payment_method_details: { type: "card", card: { fingerprint: "FpJornada0001" } }, balance_transaction: bt(s),
     application_fee: s.fee ? { id: `fee_${s.payment_intent}`, amount: s.fee, amount_refunded: st.comissoes.filter((f) => f.pi === s.payment_intent).reduce((a, f) => a + f.amount, 0), livemode: false } : null });
+  /** Histórico de avisos da conta, como GET /v1/events. */
+  const evento = (type, object, account) => { st.eventos.unshift({ id: id("evt"), object: "event", type, livemode: false, created: agora(), account, data: { object: structuredClone(object) } }); };
   async function aviso(fn, corpo) {
     const raw = JSON.stringify(corpo), t = agora(), v1 = createHmac("sha256", SEGREDOS[fn]).update(`${t}.${raw}`).digest("hex");
     const r = await fetch(funcoes[fn], { method: "POST", headers: { "content-type": "application/json", "stripe-signature": `t=${t},v1=${v1}` }, body: raw });
@@ -50,13 +52,40 @@ export function criarSimulador({ funcoes }) {
     if (k === "GET /v1/refunds") { const pi = query.get("payment_intent") ?? query.get("charge")?.replace("ch_", ""); return [200, lista(st.estornos.filter((r) => (pi ? r.payment_intent === pi : (porPi(r.payment_intent)?.account ?? null) === conta)))]; }
     if ((m = k.match(/^GET \/v1\/refunds\/(.+)$/))) { const r = st.estornos.find((x) => x.id === m[1]); return r ? [200, r] : [404, { error: { message: "No such refund" } }]; }
     if (k === "POST /v1/refunds") {
-      const s = porPi(p.payment_intent); if (!s) return [404, { error: { message: "No such payment_intent" } }];
+      const s = porPi(p.payment_intent ?? p.charge?.replace("ch_", "")); if (!s) return [404, { error: { message: "No such payment_intent" } }];
       const resta = s.amount_total - vivos(s.payment_intent), amount = p.amount ? Number(p.amount) : resta;
       if (amount <= 0 || amount > resta) return [400, { error: { code: "charge_already_refunded", message: "Charge has already been refunded." } }];
       const r = { id: id("re"), object: "refund", status: "succeeded", amount, currency: "brl", charge: `ch_${s.payment_intent}`, payment_intent: s.payment_intent, created: agora(), metadata: meta("metadata"), balance_transaction: id("txn") };
       st.estornos.push(r); if (p.refund_application_fee === "true" && s.fee) st.comissoes.push({ id: id("fr"), object: "fee_refund", pi: s.payment_intent, fee: `fee_${s.payment_intent}`, amount: Math.round((s.fee * amount) / s.amount_total), created: agora(), balance_transaction: id("txn") });
-      return [200, r];
+      evento("charge.refunded", cobranca(s), s.account); evento("refund.created", r, s.account); return [200, r];
     }
+    // ----- usados só pelo ensaio financeiro (tests/ensaio): pagar sem navegador, avisos, contestação e saldo da conta
+    if (k === "GET /v1/accounts") return [200, lista([])];
+    if (k === "GET /v1/balance") return [200, { object: "balance", livemode: false }];
+    if (k === "GET /v1/events") { const tipos = query.getAll("types[]"), desde = Number(query.get("created[gte]") ?? 0); return [200, lista(st.eventos.filter((e) => e.account === conta && e.created >= desde && (!tipos.length || tipos.includes(e.type))))]; }
+    if (k === "POST /v1/payment_methods") { const pm = id("pm"); st.pms.set(pm, p["card[token]"]); return [200, { id: pm, object: "payment_method", livemode: false }]; }
+    if ((m = k.match(/^GET \/v1\/payment_pages\/([^/]+)$/)) && st.sessoes.has(m[1])) return [200, { id: m[1], livemode: false }];
+    if ((m = k.match(/^POST \/v1\/payment_pages\/(.+)\/confirm$/))) {
+      const s = st.sessoes.get(m[1]), tok = st.pms.get(p.payment_method); if (!s || s.account !== conta) return [404, { error: { message: "No such payment_page" } }];
+      if (s.status !== "open") return [400, { error: { code: "payment_page_not_open", message: "This Checkout Session is no longer active." } }];
+      if (Number(p.expected_amount) !== s.amount_total) return [400, { error: { code: "checkout_amount_mismatch", message: "Amount mismatch." } }];
+      if (tok === "tok_chargeDeclined") return [402, { error: { type: "card_error", code: "card_declined", message: "Your card was declined." } }];
+      Object.assign(s, { status: "complete", payment_status: "paid", payment_intent: id("pi") }); evento("checkout.session.completed", publica(s), s.account);
+      if (tok === "tok_createDispute") { const d = { id: id("dp"), object: "dispute", livemode: false, conta, charge: `ch_${s.payment_intent}`, payment_intent: s.payment_intent, amount: s.amount_total, currency: "brl", status: "needs_response", reason: "fraudulent", created: agora(), evidence_details: { due_by: agora() + 604800 }, is_charge_refundable: false, balance_transactions: [{ id: id("txn"), type: "adjustment", reporting_category: "dispute", net: -(s.amount_total + 5500) }] }; st.disputas.push(d); evento("charge.dispute.created", d, conta); evento("charge.dispute.funds_withdrawn", d, conta); }
+      return [200, { id: s.id, livemode: false }];
+    }
+    if ((m = k.match(/^(GET|POST) \/v1\/disputes\/(.+)$/))) {
+      const d = st.disputas.find((x) => x.id === m[2] && x.conta === conta); if (!d) return [404, { error: { message: "No such dispute" } }];
+      if (m[1] === "POST") { d.status = p["evidence[uncategorized_text]"] === "winning_evidence" ? "won" : "lost"; if (d.status === "won") { d.balance_transactions.push({ id: id("txn"), type: "adjustment", reporting_category: "dispute_reversal", net: d.amount }); evento("charge.dispute.funds_reinstated", d, conta); } evento("charge.dispute.closed", d, conta); }
+      return [200, d];
+    }
+    if (k === "GET /v1/balance_transactions") {
+      const l = []; for (const s of st.sessoes.values()) if (s.account === conta && s.payment_intent) l.push({ id: `txn_${s.payment_intent}`, type: "charge", source: `ch_${s.payment_intent}`, net: s.amount_total - bt(s).fee });
+      for (const x of st.estornos) if (porPi(x.payment_intent)?.account === conta) l.push({ id: x.balance_transaction, type: "refund", source: x.id, net: -x.amount }); for (const f of st.comissoes) if (porPi(f.pi)?.account === conta) l.push({ id: `${f.balance_transaction}c`, type: "application_fee_refund", source: f.id, net: f.amount });
+      for (const d of st.disputas) if (d.conta === conta) l.push(...d.balance_transactions); return [200, lista(l)];
+    }
+    if (k === "GET /v1/webhook_endpoints") return [200, lista([])];
+    if (k === "GET /v2/core/event_destinations") return [200, { data: [], next_page_url: null }];
     if ((m = k.match(/^GET \/v1\/balance_transactions\/(.+)$/))) return [200, { id: m[1], fee: 0, fee_details: [] }];
     if ((m = k.match(/^GET \/v1\/application_fees\/fee_([^/]+)(\/refunds)?$/))) { const s = porPi(m[1]); return m[2] ? [200, lista(st.comissoes.filter((f) => f.pi === m[1]))] : [200, { id: `fee_${m[1]}`, livemode: false, amount: s?.fee ?? 0 }]; }
     if (k === "POST /v1/payment_intents") { // cartão salvo, sem a pessoa presente. st.recusarCartao = recusa do banco emissor
@@ -65,7 +94,7 @@ export function criarSimulador({ funcoes }) {
       return [200, { id: pi, object: "payment_intent", livemode: false, status: "succeeded", amount: Number(p.amount), currency: "brl", metadata: md, latest_charge: `ch_${pi}` }];
     }
     if (k === "GET /v1/payment_intents/search") return [200, lista([])];
-    if (k === "GET /v1/disputes") return [200, lista([])];
+    if (k === "GET /v1/disputes") return [200, lista(st.disputas.filter((d) => d.conta === conta))];
     if (k === "POST /v1/customers") return [200, { id: id("cus") }];
     if (/^POST \/v1\/payment_methods\/.+\/detach$/.test(k)) return [200, {}];
     if (k === "GET /v1/payment_method_configurations") return [200, lista([])];

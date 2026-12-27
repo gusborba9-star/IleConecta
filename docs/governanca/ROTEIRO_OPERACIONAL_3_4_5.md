@@ -1,8 +1,8 @@
-# Roteiro operacional: backup, nivelamento e financeiro — 26/12/2026
+# Roteiro operacional: backup, nivelamento e financeiro — 27/12/2026
 
 Junta os objetivos 3, 4 e 5 numa sequência só, do estado de hoje até o financeiro homologado. **Nada daqui foi executado no hospedado.** Cada linha com 🔒 pede uma autorização própria; autorizar uma não autoriza a seguinte.
 
-**Hoje:** `main` publicada; banco na 0230; 20 migrations e 9 funções esperando; backup só com B2 emulado.
+**Hoje:** `main` publicada; banco na 0230; 21 migrations e 9 funções esperando; backup só com B2 emulado.
 **Dependência única que trava tudo:** a conta B2.
 
 ## Mapa
@@ -12,10 +12,10 @@ Junta os objetivos 3, 4 e 5 numa sequência só, do estado de hoje até o financ
 | 3.2 🔒 | buckets, chaves e segredos definitivos | 3.1 (etapas `iniciar` e `depois`); texto M1 aprovado | você, no Codespaces | 40 min | o bucket sim; **a trava não** |
 | 3.3 🔒 | primeira cópia real | 3.2 | você aprova, Claude confere | 30 min | nada muda no banco |
 | 3.4 🔒 | restauração comprovada | 3.3 | você aprova, Claude confere | 60 min | ambiente some no fim |
-| 4.1 🔒 | janela A: 16 migrations | **3.4 aprovada** e cópia nova | Claude | 1 a 2 h | sim, uma a uma |
+| 4.1 🔒 | janela A: 17 migrations | **3.4 aprovada** e cópia nova | Claude | 1 a 2 h | sim, uma a uma |
 | 4.2 🔒 | janela B: 8 funções | 4.1 estável por 1 h | Claude, você aprova no GitHub | 2 a 3 h | sim: republica a anterior |
 | 4.3 🔒 | janela C: 0241, 0242 e `payments` | 4.2 estável; `edge_base_url` | Claude, você aprova | 1 h | sim, ordem inversa |
-| 5.1 | ensaio antecipado no Stripe TEST | nada: roda no GitHub | Claude prepara, você aprova | — | não toca no hospedado |
+| 5.1 🔒 | ensaio antecipado no Stripe TEST | nada: roda no GitHub | você dispara e aprova, Claude confere | 15 min | não toca no hospedado |
 | 5.2 🔒 | H2: venda, reembolso e disputa | 4.3 | você e Claude | 2 h | dados de teste |
 | 5.3 🔒 | uma cobrança real, devolvida | 5.2, conta LIVE, planos Pro | você | 15 min | devolvida |
 
@@ -35,7 +35,7 @@ Detalhe: `BACKUP_B2.md`, `ROTEIRO_P2_P3_CELULAR.md`, `RECONSTRUCAO_DO_AMBIENTE.m
 ## Objetivo 4 — nivelamento
 Detalhe: `PROMOCAO_DO_BANCO.md`, `PLANO_PROMOCAO_UNICO_0231_0237.md` §6.3. **Regra das três janelas:** cópia nova antes; `promocao_estado.sql` antes e depois de cada passo; a primeira linha que não for `ok` para tudo.
 
-**4.1 Janela A.** 0231, 0232 → 0238, 0239, 0240 → 0234, 0235, 0243 a 0251. **A 0233 nunca.** Efeito para quem usa: denúncia de publicação, tarefas, salvos, meus dados completos e extrato passam a funcionar; listas mais rápidas. Risco: baixo; cada uma foi ensaiada com o código publicado hoje e nenhuma falha nova apareceu. Verificar: livros financeiros idênticos, 40 rotinas ativas, 1 h sem anomalia. Reversão: da última para a primeira; perde só o que foi criado nas tabelas novas.
+**4.1 Janela A.** 0231, 0232 → 0238, 0239, 0240 → 0234, 0235, 0243 a 0252. **A 0233 nunca.** Efeito para quem usa: denúncia de publicação, tarefas, salvos, meus dados completos e extrato passam a funcionar; listas mais rápidas. Risco: baixo; cada uma foi ensaiada com o código publicado hoje e nenhuma falha nova apareceu. Verificar: livros financeiros idênticos, 40 rotinas ativas, 1 h sem anomalia. Reversão: da última para a primeira; perde só o que foi criado nas tabelas novas.
 
 **4.2 Janela B.** `purge-files` → `account-recovery` → `support-admin` → `video` → `platform-billing` → `push-notify` → `conecta` → `assistant-chat`. Uma por vez, com uma rodada de rotinas entre elas. Efeito: corrige o cartão automático e liga o orçamento da IA. Verificar: função igual ao repositório; chamada sem credencial recusada; na `assistant-chat`, uma pergunta real aparece em *Orçamento da IA* com custo e nenhuma linha "sem custo informado". Reversão: republicar a fonte guardada.
 
@@ -46,7 +46,7 @@ Detalhe: `PROMOCAO_DO_BANCO.md`, `PLANO_PROMOCAO_UNICO_0231_0237.md` §6.3. **Re
 ## Objetivo 5 — financeiro
 **Já provado no Stripe TEST real:** cobrança automática do plano, 20 de 20. **Só simulado:** venda, reembolso, disputa, comissão.
 
-**5.1 Ensaio antecipado (próxima construção).** O código novo de `payments` e o banco completo rodam dentro do GitHub, contra o Stripe TEST de verdade, numa área restrita sem ligação com o site. Cobre estorno total e parcial, comissão devolvida, disputa aberta, ganha e perdida, aviso repetido e fora de ordem, conciliação. Serve para achar defeito **antes** da janela C, sem esperar o B2. Não substitui a H2, que prova os avisos chegando ao sistema publicado.
+**5.1 Ensaio antecipado (pronto; falta rodar no Stripe TEST).** Workflow *Stripe TESTE - ensaio financeiro*, só manual e só da `main`. O código novo de `payments` e o banco completo rodam dentro do GitHub, contra a sandbox `V1 isolada`. São 62 conferências: venda, clique duplo, recusa, aviso repetido e perdido, última vaga, cancelamento com queda de rede, reembolso aprovado, estornos parciais, disputa ganha e perdida, conciliação sem aviso e, no fim, o livro contra o saldo da conta, centavo a centavo. **Primeiro `conferir`** (só leitura: chave, isolamento e Connect); **depois `ensaiar`**. Parar se: qualquer FAIL (o ensaio para sozinho). Fica na sandbox: 1 conta e cerca de 12 cobranças de teste. Continua simulado: a entrega do aviso e a conclusão do cadastro da casa. **No simulador já achou um defeito nosso**, corrigido na 0252. Serve para achar defeito **antes** da janela C, sem esperar o B2. Não substitui a H2, que prova os avisos chegando ao sistema publicado.
 
 **5.2 H2.** Antes: ampliar os eventos dos dois endpoints TEST (lista no plano único §6.4) e pôr os segredos de assinatura.
 | Cenário | Esperado |
