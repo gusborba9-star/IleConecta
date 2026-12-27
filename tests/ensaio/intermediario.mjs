@@ -11,7 +11,7 @@ const ESCRITAS = [
   { re: /^\/v1\/payment_methods$/, conta: true, roteiro: true }, { re: /^\/v1\/payment_pages\/cs_test_\w+\/confirm$/, conta: true, roteiro: true }, { re: /^\/v1\/disputes\/(dp|du)_\w+$/, conta: true, roteiro: true },
 ];
 export const chaveValida = (s) => /^sk_test_[A-Za-z0-9_]{20,}$/.test(String(s ?? ""));
-export const mascarar = (texto, segredo) => String(texto).split(segredo).join("***").replace(/\b(sk|rk)_(test|live)_[A-Za-z0-9_]+/g, "$1_$2_***");
+export const mascarar = (texto, segredo) => String(texto).split(segredo).join("***").replace(/\b(sk|rk)_(test|live)_[A-Za-z0-9_]+/g, "$1_$2_***").replace(/\bacct_\w{8,}/g, (x) => `acct_…${x.slice(-4)}`); // o registro do GitHub é público
 
 /** A sandbox do ensaio, pelo nome que ela tem no Stripe. As outras duas contas do projeto (a do app publicado e a "Área restrita") são recusadas mesmo que alguém troque o nome. */
 export const SANDBOX = "V1 isolada", OUTRAS_CONTAS = ["BJ38OHLLDv", "BgdF2GsAze"];

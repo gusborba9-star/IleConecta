@@ -79,9 +79,11 @@ Deno.serve(async (req) => {
             headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "HTTP-Referer": "https://ile-conecta.vercel.app", "X-Title": "Ile Conecta" },
             body: JSON.stringify(corpo),
           });
+          conta.resultado("falha"); // até prova em contrário; a resposta lida troca por "ajuda"
           if (!res.ok) { conta.recusado(); throw new Error(`openrouter_${res.status}`); }
           const out = await res.json();
           conta.respondeu(out);
+          conta.resultado("ajuda");
           return String(out?.choices?.[0]?.message?.content ?? "");
         } catch (e) {
           // a falha vai para a Saúde da plataforma (só o código do provedor, nunca o texto da pessoa); a assistente responde "indisponível"

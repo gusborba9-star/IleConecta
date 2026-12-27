@@ -36,7 +36,8 @@ const CARTAO = "tok_bypassPending"; // cartão de teste cujo valor entra no sald
 
 async function roteiro() {
   const iso = await ctl("isolamento"); ok("0.1 é a sandbox certa, em modo TESTE, e nenhum destino de avisos está ligado", iso.ok, iso.motivo); if (iso.identidade) console.log(`Conta: "${iso.identidade.nome}", final ${iso.identidade.final}.`); ({ real } = await ctl("objetos")); console.log(real ? "Stripe: TESTE verdadeiro." : "Stripe: SIMULADOR (isto não homologa nada).");
-  if (process.argv.includes("--conferir")) { const c = await ctl("stripe", { caminho: "/v1/accounts?limit=1" }); ok("0.2 o Connect responde nesta conta", c.status === 200, c.corpo?.error?.message ?? c.status);
+  if (process.argv.includes("--conferir")) { // /v1/accounts responde vazio mesmo SEM o Connect (foi o que enganou a conferência de 27/12). A API que o nosso cadastro usa é a v2: é ela que precisa aceitar.
+    const c = await ctl("stripe", { caminho: "/v2/core/accounts?limit=1" }); ok("0.2 o Connect está ativado e aceita contas como o nosso cadastro cria", c.status === 200, `${c.corpo?.error?.code ?? c.status}: ative o Connect no painel da sandbox (Configurações > Connect)`);
     const o = await ctl("objetos"); ok("0.3 só leitura: nenhuma escrita saiu e nenhum objeto foi criado", o.objetos.length === 0 && (o.contagem?.escritas ?? 0) === 0, o); if (o.contagem) console.log(`Pedidos ao Stripe: ${o.contagem.leituras} de leitura, ${o.contagem.escritas} de escrita. Contas conectadas visíveis: ${(c.corpo?.data ?? []).length ? "sim" : "nenhuma"}.`); return; }
   // ---------- 1. recebimento
   const casa = await pessoa("Casa Ensaio", "casa"), ana = await pessoa("Ana Cliente", "cliente"), bia = await pessoa("Bia Cliente", "cliente"), dona = await pessoa("Dona Plataforma", "cliente");
