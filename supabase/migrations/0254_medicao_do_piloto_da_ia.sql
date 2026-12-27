@@ -26,7 +26,7 @@ begin
 end $$;
 
 -- Datas em dias UTC, como o orçamento e a chave do OpenRouter. "fim" entra no período. Até 366 dias (o histórico guarda 400).
-create or replace function public.admin_ai_usage(p_from date, p_to date) returns jsonb language plpgsql stable security definer set search_path = public as $$
+create or replace function public.admin_ai_usage(p_from date, p_to date) returns jsonb language plpgsql stable security definer set search_path = public set jit = off as $$
 declare v_ini timestamptz; v_fim timestamptz; v_dias int;
 begin
   if not public.admin_can('dono') then raise exception 'not_admin' using errcode = '42501'; end if;

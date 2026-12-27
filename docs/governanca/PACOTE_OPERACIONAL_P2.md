@@ -33,7 +33,7 @@ Hash = 16 primeiros hex do sha256 do arquivo na `main` (conferir antes de aplica
 | P6 | `0251_orcamento_da_ia.sql` | `e3a9d5199f7b0e3c` | `rollback/0251_rollback.sql` | — |
 | P6 | `0252_pagamento_atrasado_no_livro.sql` | `f1de587d1e2eba5c` | `rollback/0252_rollback.sql` | — |
 | P6 | `0253_conversas_integras_e_lembretes.sql` | `29157f96ef06ca2d` | `rollback/0253_rollback.sql` | — |
-| P6 | `0254_medicao_do_piloto_da_ia.sql` | `31f6dd4135156e30` | `rollback/0254_rollback.sql` | — |
+| P6 | `0254_medicao_do_piloto_da_ia.sql` | `7b8fdd08531a5cbd` | `rollback/0254_rollback.sql` | — |
 | P8 | `0241_rotinas_resultado_por_execucao.sql` | `bbe936baa60a82be` | `rollback/0241_rollback.sql` (recusa com a 0242 ativa) | 0234 + segredo `edge_base_url` |
 | P8 | `0242_connect_fechamento_financeiro.sql` | `dc2163d8f7c85722` | `rollback/0242_rollback.sql` (não desfaz lançamentos) | 0234, 0238, 0241 |
 | P11 | `0236_indices_de_chaves_estrangeiras.sql` / `0237_politicas_de_leitura_unicas.sql` | `dd45822a6537ec1d` / `56c6e83489e8bdb9` | `rollback/0236…`, `0237…` | ~30 dias de tráfego |
