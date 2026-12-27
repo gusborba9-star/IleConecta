@@ -54,16 +54,16 @@ Os 7 dias são o prazo para desfazer uma limpeza indevida.
 ### Roteiro pelo celular (exige autorização; nada disto foi executado)
 Usa o **GitHub Codespaces**: um terminal no navegador, na conta que você já tem. A conta pessoal tem uma cota mensal gratuita; sem cartão cadastrado, ele para em vez de cobrar. **Se qualquer tela pedir cartão ou cobrança, parar e me avisar.**
 
-**Parte 1 — provar, com texto fictício (autorizada em 26/12, só esta parte)**
-Programa próprio, `prova_b2.mjs`, que não sabe criar nada definitivo. Bucket `prova-descartavel-7d5ee9fadc`, nunca reutilizado: o backup real recusa esse bucket.
-1. B2: criar a conta pelo e-mail e abrir o link de confirmação no mesmo navegador. Ligar o segundo fator com aplicativo autenticador. Guardar no gerenciador de senhas a senha e os códigos de recuperação, e estes também em papel.
-2. *Application Keys* → gerar a chave mestra. Ela aparece **uma vez**: guardar no gerenciador. Perdeu? Gerar outra invalida a anterior; nenhum arquivo se perde.
-3. No repositório: *Code* → *Codespaces* → criar. No terminal, `git checkout <commit indicado na autorização>` e `npm ci --prefix scripts/backup --omit=dev --ignore-scripts`
-4. `node scripts/backup/nuvem/prova_b2.mjs iniciar`. Mostra a configuração e só continua com o nome do bucket digitado.
-5. 24 horas depois: `… prova_b2.mjs depois` (recupera com a trava vencida e mostra que só agora dá para apagar).
-6. Dois dias depois do início: `… prova_b2.mjs encerrar`. Apaga o bucket. Gerar outra chave mestra e apagar o codespace.
+**Parte 1 — provar, com texto fictício (autorizada em 26 e 27/12, só esta parte): sem terminal**
+Workflow *Prova do Backblaze B2 (bucket descartavel)*, `prova-b2.yml`, com `prova_b2_acoes.mjs`. Só manual, só da `main`. Bucket `prova-descartavel-7d5ee9fadc`, nunca reutilizado: o backup real recusa esse bucket.
+- **Sem chave mestra.** Usa uma chave comum, restrita a esse bucket, em dois segredos do ambiente `prova-b2`: `B2_PROVA_KEY_ID` e `B2_PROVA_APPLICATION_KEY`. Recusa a mestra pelo formato, antes da rede, e qualquer chave que alcance outro bucket ou a conta.
+- **Permissões necessárias:** listBuckets, readBucketRetentions, listFiles, readFiles, writeFiles, deleteFiles, readFileRetentions, writeFileRetentions. A documentação do B2 não diz se o tipo *Read and Write* do painel traz as três de retenção; a etapa `conferir` lê as permissões reais e para se faltar alguma.
+- **Mão do proprietário, no painel do B2:** criar o bucket (privado, Object Lock ligado, sem retenção padrão), criar a chave, colar os dois segredos no GitHub e, no fim, apagar bucket e chave (uma chave restrita não pode apagar o bucket).
+- **Etapas:** `preparar` (sem segredo) → `conferir` (só leitura) → `iniciar` → 24 h → `acompanhar` → `encerrar` → `confirmar`. Cada execução roda antes a mesma prova no simulador.
+- **O que prova:** integridade, leitura, Object Lock (a chave que apaga um arquivo solto não apaga o travado), retenção de 24 h que não encurta nem enfraquece, restauração de um banco PostgreSQL fictício depois de um ataque e depois do vencimento, encerramento.
+- **O que não prova:** as três chaves definitivas com permissões separadas, a limpeza automática por regra do bucket e o backup real do Supabase. `prova_b2.mjs`, de terminal, continua disponível e cobre os dois primeiros.
 
-**Só é prova concluída** com as três etapas verdes. O resultado de cada uma não tem credencial, o próprio programa confere, e pode ser colado na conversa.
+**Só é prova concluída** com `iniciar`, `acompanhar` depois do vencimento, `encerrar` e `confirmar` verdes. **Prova concluída não é backup ativado:** o definitivo é a Parte 2, com autorização própria.
 
 **Parte 2 — criar de verdade (outra autorização, só com a prova aprovada)**
 4. `unset GITHUB_TOKEN && gh auth login --web --scopes repo`: o token automático do Codespaces não alcança segredos.
