@@ -3,6 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { ConectaError, runConecta } from "./core.js";
 import { maintenanceFor } from "./maintenance.js";
+import { PRECOS, abrirOrcamento } from "./aiBudget.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -13,7 +14,8 @@ const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 const REASONING = ["anthropic/claude-haiku-5.5", "openai/gpt-6-luna"];
-const MODELS = (Deno.env.get("CONECTA_MODELS") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+// Só modelos com preço conhecido (aiBudget.js): um nome caro no segredo não passa a ser cobrado sem ninguém ver.
+const MODELS = (Deno.env.get("CONECTA_MODELS") ?? "").split(",").map((s) => s.trim()).filter((m) => m && Object.hasOwn(PRECOS, m));
 const models = MODELS.length ? MODELS : ["anthropic/claude-haiku-5.5", "openai/gpt-6-luna"];
 const params = (m: string) => (REASONING.includes(m) ? { max_tokens: 1500, reasoning: { effort: "low", exclude: true } } : { max_tokens: 700, temperature: 0.3 });
 
@@ -64,22 +66,28 @@ Deno.serve(async (req) => {
         const sys = parts
           ? [{ type: "text", text: parts.stable, cache_control: { type: "ephemeral" } }, { type: "text", text: parts.dynamic }]
           : system;
+        // teto da IA: sem reserva, não chama o modelo (a pessoa recebe "indisponível agora" e o caminho do Suporte)
+        const conta = await abrirOrcamento(admin, { op: "conecta", user: user.id });
+        if (!conta.ok) throw new Error(`orcamento_${conta.reason}`);
         const ctrl = new AbortController();
         const t = setTimeout(() => ctrl.abort(), 25_000);
         try {
+          const corpo = { model: models[0], models, messages: [{ role: "system", content: sys }, ...messages], ...params(models[0]), user: user.id };
+          conta.pedir(corpo);
           const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
             method: "POST", signal: ctrl.signal,
             headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "HTTP-Referer": "https://ile-conecta.vercel.app", "X-Title": "Ile Conecta" },
-            body: JSON.stringify({ model: models[0], models, messages: [{ role: "system", content: sys }, ...messages], ...params(models[0]), user: user.id }),
+            body: JSON.stringify(corpo),
           });
-          if (!res.ok) throw new Error(`openrouter_${res.status}`);
+          if (!res.ok) { conta.recusado(); throw new Error(`openrouter_${res.status}`); }
           const out = await res.json();
+          conta.respondeu(out);
           return String(out?.choices?.[0]?.message?.content ?? "");
         } catch (e) {
           // a falha vai para a Saúde da plataforma (só o código do provedor, nunca o texto da pessoa); a assistente responde "indisponível"
           try { await admin.rpc("log_system_event", { p_kind: "ia_falha", p_source: "conecta", p_detail: e instanceof Error ? e.message : "falha desconhecida" }); } catch { /* sem registro */ }
           throw e;
-        } finally { clearTimeout(t); }
+        } finally { clearTimeout(t); await conta.fechar(); }
       },
     }, body);
     return json(200, result);

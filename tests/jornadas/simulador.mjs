@@ -83,7 +83,12 @@ export function criarSimulador({ funcoes }) {
       if (r[0] === 404) console.error("STRIPE 404", metodo, c);
       return r;
     }
-    if (caminho.startsWith("/ia/")) { st.ia.pedidos.push(raw); const t = st.ia.fila.length ? st.ia.fila.shift() : st.ia.padrao; return [200, { model: "simulado/modelo", choices: [{ message: { content: t }, finish_reason: "stop" }], usage: { prompt_tokens: 100, completion_tokens: 20 } }]; }
+    if (caminho.startsWith("/ia/")) { // item da fila: texto, ou { status, corpo, texto, usage, espera } para imitar falha, custo não informado e demora
+      st.ia.pedidos.push(raw); const x = st.ia.fila.length ? st.ia.fila.shift() : st.ia.padrao, o = typeof x === "string" ? { texto: x } : x;
+      if (o.espera) await new Promise((z) => setTimeout(z, o.espera)); if (o.status && o.status !== 200) return [o.status, o.corpo ?? { error: { code: o.status } }]; if (o.corpo) return [200, o.corpo];
+      const usage = { prompt_tokens: 100, completion_tokens: 20, cost: 0.0008, ...(o.usage ?? {}) }; if (o.usage === null) return [200, { model: "anthropic/claude-haiku-5.5", choices: [{ message: { content: o.texto } }] }];
+      return [200, { model: "anthropic/claude-haiku-5.5", choices: [{ message: { content: o.texto }, finish_reason: "stop" }], usage }];
+    }
     if (caminho.startsWith("/email/")) { st.emails.push(JSON.parse(raw)); return [200, { id: id("email") }]; }
     if (caminho.startsWith("/video/")) return [200, { id: id("sala"), name: "sala", url: "https://sala.daily.co/sala", token: "tok", data: [] }];
     return [404, {}];

@@ -172,10 +172,10 @@ r = await as(E.O, (c) => q(c, "select public.my_plan_change_undo() r"));
 ok("E: desfaz antes da fatura da renovação", !r.err && (await sv("select pending_plan from house_billing_plan where house_id=$1", [E.H])).rows[0].pending_plan === null, r.err);
 await as(E.O, (c) => q(c, "select public.my_plan_change_schedule('intermediario')"));
 // a rotina emite a renovação do ciclo seguinte já com o plano novo (aviso de 7 dias antes do dia de cobrança)
-await sv("update house_billing_plan set billing_day=$2, pending_plan_on=current_date+3 where house_id=$1", [E.H, billingDayFor(3)]);
-const pon = iso((await sv("select pending_plan_on d from house_billing_plan where house_id=$1", [E.H])).rows[0].d);
-await sv("update house_billing_plan set pending_plan_on = $2::date where house_id=$1", [E.H, iso(new Date(Date.UTC(t0.getUTCFullYear(), t0.getUTCMonth(), billingDayFor(3)) + (billingDayFor(3) <= t0.getUTCDate() ? 31 * 864e5 : 0)))]);
-await sv("select public.platform_billing_tick()");
+// próxima renovação possível: o dia de cobrança só vai até 28, então no fim do mês ela cai no dia 1º; o motor roda na véspera, quando a fatura já nasceu
+const renova = Array.from({ length: 4 }, (_, k) => { const d = new Date(t0); d.setUTCDate(d.getUTCDate() + k + 1); return d; }).find((d) => d.getUTCDate() <= 28);
+await sv("update house_billing_plan set billing_day=$2, pending_plan_on=$3::date where house_id=$1", [E.H, renova.getUTCDate(), iso(renova)]);
+await sv("select public.platform_billing_tick(($1::date - 1)::timestamptz + interval '15 hours')", [iso(renova)]);
 const inv = (await sv("select item_key, amount_cents from platform_charges where house_id=$1 and idempotency_key like 'plan:%' and status='aberta' order by period_start desc limit 1", [E.H])).rows[0];
 const seatInv = (await sv("select amount_cents from platform_charges where house_id=$1 and kind='extra_seat' and status='aberta' order by period_start desc limit 1", [E.H])).rows[0];
 ok("E: a fatura da renovação sai com o plano novo", inv && inv.item_key === "plan:intermediario" && Number(inv.amount_cents) === cents("intermediario"), JSON.stringify(inv));

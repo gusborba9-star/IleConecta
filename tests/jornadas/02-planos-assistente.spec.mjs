@@ -1,6 +1,6 @@
 // Planos, créditos e assistente: comprar respostas, assinar, usar a franquia, vender pela conversa, passar para a casa e voltar, mensalidade de membro, equipe, divulgação e cancelamento com devolução.
 import { test, expect, devices } from "@playwright/test";
-import { cadastrar, aceitar, vigiar, isolar, semRecusas, pagar, ativarRecebimento, dispensarPalavra, confirmarContratacao, sql, um, estado, ctl } from "./apoio.mjs";
+import { cadastrar, aceitar, vigiar, isolar, semRecusas, pagar, ativarRecebimento, dispensarPalavra, confirmarContratacao, sql, um, estado, ctl, antiga } from "./apoio.mjs";
 const t = Date.now().toString(36), CASA = `beta${t}@x.test`, CLI = `ana${t}@x.test`, EQ = `eq${t}@x.test`;
 let casa, cli, eq, pg = {}, erros = {}, dono, hid, uid;
 const ultimo = (p) => p.getByRole("dialog").getByRole("button").last().click();
@@ -50,6 +50,16 @@ test("a assistente passa a conversa; a casa assume no mesmo chat, responde e dev
   await dizer(casa, "Ana, sinto muito. Estou aqui com você."); await cli.reload(); await expect(cli.getByText("Ana, sinto muito. Estou aqui com você.").last()).toBeVisible();
   const antes = (await ctl("ia")).pedidos.length; await casaOffline(); await dizer(cli, "Obrigada pelo acolhimento."); expect((await ctl("ia")).pedidos.length, "com a casa atendendo, a assistente não responde por cima").toBe(antes);
   await casa.goto(`/mensagens/${uid}`); await casa.getByRole("button", { name: /Devolver/ }).click(); await semRecusas();
+});
+test("teto da IA atingido: a IA não é chamada, a mensagem chega à casa, o dono é avisado, vê o gasto e aumenta o limite", async ({ browser }) => {
+  test.skip(antiga("assistant-chat") || !(await um("select to_regclass('public.ai_spend') t")).t, "chega com a 0251 e as funções novas");
+  const gasto = await um("select count(*)::int n, sum(cost_micro)::int c, count(*) filter (where cost_micro is null)::int abertas from ai_spend"); expect(gasto.n).toBeGreaterThan(0); expect(gasto.abertas).toBe(0); expect(gasto.c).toBeGreaterThan(0);
+  await sql("insert into ai_spend(op,reserved_micro,cost_micro,closed_at) values ('assistente',1,14995000,now() - interval '25 hours')"); await sql("update ai_spend set created_at = date_trunc('month', now() at time zone 'utc') at time zone 'utc' where cost_micro=14995000"); await casaOffline();
+  const ad = `dono${t}@x.test`, c = await browser.newContext({ ...devices["Pixel 7"], locale: "pt-BR", timezoneId: "America/Sao_Paulo", baseURL: "http://127.0.0.1:4175" }); c.setDefaultTimeout(12_000); await isolar(c); const adm = await c.newPage(); await cadastrar(adm, { nome: "Dono Plataforma", email: ad }); await aceitar(adm); await dispensarPalavra(adm); const da = (await um("select id from auth.users where email=$1", [ad])).id; await sql("insert into admins(user_id,is_owner) values ($1,true)", [da]);
+  const antes = (await ctl("ia")).pedidos.length; await cli.goto(`/mensagens/${dono}`); await dizer(cli, "Vocês atendem no sábado?"); await expect(cli.getByText("A assistente está em pausa agora.", { exact: false })).toBeVisible(); expect((await ctl("ia")).pedidos.length).toBe(antes);
+  expect((await um("select count(*)::int n from messages where text='Vocês atendem no sábado?'")).n).toBe(1); expect((await um("select count(*)::int n from notifications where user_id=$1 and text like '%enviou uma mensagem%'", [dono])).n).toBeGreaterThan(0); expect((await um("select count(*)::int n from notifications where user_id=$1 and text like '%teto do mês foi atingido%'", [da])).n).toBe(1);
+  await adm.goto("/admin?s=assistente&c=orcamento-ia"); await expect(adm.getByRole("progressbar", { name: "Uso do teto do mês" })).toHaveAttribute("aria-valuenow", "100"); await expect(adm.getByText("Pedidos recusados no mês")).toBeVisible(); await adm.getByRole("textbox", { name: "Teto do mês (US$)" }).fill("20"); await adm.getByRole("textbox", { name: "Motivo da mudança dos limites" }).fill("movimento real"); await adm.getByRole("button", { name: "Salvar limites da IA" }).click(); await expect(adm.getByText("Limites da IA atualizados.")).toBeVisible();
+  await ctl("ia", { fila: ["Atendemos sim, no sábado de manhã."] }); await dizer(cli, "E no sábado de manhã?"); await expect(cli.getByText("Atendemos sim, no sábado de manhã.").last()).toBeVisible(); await sql("delete from ai_spend where cost_micro=14995000"); await sql("delete from admins where user_id=$1", [da]); await c.close(); await semRecusas();
 });
 test("membro: convite por link, aceite, mensalidade gerada pela rotina e paga pela plataforma (4%)", async () => {
   await casa.goto("/painel/membros"); await casa.getByRole("button", { name: "Valor e dia padrão" }).click(); const d = casa.getByRole("dialog"); await d.getByRole("textbox").first().fill("5000"); await d.getByRole("button").last().click();

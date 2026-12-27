@@ -28,6 +28,7 @@ import {
 } from "./logic.js";
 import { evalModel, runAll } from "./evalCore.js";
 import { maintenanceFor } from "./maintenance.js";
+import { abrirOrcamento } from "./aiBudget.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -44,6 +45,7 @@ const MESSAGES: Record<string, string> = {
   atendimento_humano: "A casa está atendendo esta conversa e responde por aqui.",
   cota_mensal: "A assistente desta casa atingiu o limite de atendimentos do mês. Fale diretamente com a casa.",
   casa_indisponivel: "A assistente desta casa está indisponível no momento. Fale diretamente com a casa.",
+  assistente_em_pausa: "A assistente está em pausa agora. Sua mensagem já está com a casa, que responde por aqui.",
   muitas_mensagens: "Você enviou muitas mensagens seguidas. Aguarde alguns minutos e tente de novo.",
 };
 
@@ -73,23 +75,29 @@ Deno.serve(async (req) => {
   }
   // Modo teste (só administração): roda os cenários do teste automático com o modelo, sem gravar nada nem gastar cota.
   if ((body as { eval?: boolean }).eval === true) {
-    const { data: isAdm } = await createClient(url, service, { auth: { persistSession: false } })
+    const adm = createClient(url, service, { auth: { persistSession: false } });
+    const { data: isAdm } = await adm
       .from("admins").select("user_id").eq("user_id", user.id).maybeSingle();
     if (!isAdm) return json(403, { error: "somente_administracao" });
     const model = evalModel((body as { model?: unknown }).model);
     const only = Array.isArray((body as { only?: unknown }).only) ? ((body as { only: unknown[] }).only).filter((x) => typeof x === "string") as string[] : null;
     const result = await runAll(async (system, messages) => {
+      const conta = await abrirOrcamento(adm, { op: "teste", user: user.id });
+      if (!conta.ok) throw new Error("orçamento da IA: limite de testes atingido");
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 25_000);
       try {
+        const corpo = { model, messages: [{ role: "system", content: system }, ...messages], ...modelParams(model) };
+        conta.pedir(corpo);
         const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
           signal: ctrl.signal,
           headers: { Authorization: `Bearer ${openrouterKey}`, "Content-Type": "application/json", "HTTP-Referer": "https://ile-conecta.vercel.app", "X-Title": "Ile Conecta (teste)" },
-          body: JSON.stringify({ model, messages: [{ role: "system", content: system }, ...messages], ...modelParams(model) }),
+          body: JSON.stringify(corpo),
         });
-        if (!res.ok) throw new Error(`openrouter_${res.status}`);
+        if (!res.ok) { conta.recusado(); throw new Error(`openrouter_${res.status}`); }
         const out = await res.json();
+        conta.respondeu(out);
         const choice = out?.choices?.[0];
         const content = String(choice?.message?.content ?? "");
         // Mostra no teste quando o modelo estoura o limite de tamanho, em vez de avaliar um texto cortado.
@@ -97,6 +105,7 @@ Deno.serve(async (req) => {
         return content;
       } finally {
         clearTimeout(t);
+        await conta.fechar();
       }
     }, only);
     return json(200, { ...result, model } as unknown as Record<string, unknown>);
@@ -146,6 +155,7 @@ Deno.serve(async (req) => {
   // em andamento entram na conta, então pedidos simultâneos não furam o limite por pessoa, a franquia do mês nem o saldo de créditos.
   // Se a reserva falhar (migration 0154 ainda não aplicada), segue só com a conferência simples de antes.
   let reservationId: string | null = null;
+  let conta: Awaited<ReturnType<typeof abrirOrcamento>> | null = null;
   let inflightHouse = 0;
   let inflightUser = 0;
   {
@@ -184,6 +194,11 @@ Deno.serve(async (req) => {
     message: MESSAGES[blocked],
   });
 
+  // Orçamento da IA (0251): reserva o custo antes de qualquer chamada. Pessoa ou ritmo acima do limite: recusa agora. Teto do mês, do dia ou da casa:
+  // a mensagem é gravada e entregue à casa, sem IA (abaixo).
+  conta = await abrirOrcamento(admin, { op: "assistente", house: house.id, user: user.id });
+  if (!conta.ok && (conta.reason === "pessoa" || conta.reason === "ritmo")) return json(429, { error: "muitas_mensagens", message: MESSAGES.muitas_mensagens });
+
   // 4) Conversa (cria se não existir) — o usuário precisa ser membro.
   let conversationId = typeof body.conversation_id === "string" ? body.conversation_id : null;
   if (conversationId) {
@@ -213,15 +228,16 @@ Deno.serve(async (req) => {
     if (allowErr) { console.error("estado do atendimento indisponível:", allowErr.message); return true; }
     return allowed !== false;
   };
-  const deliverToHuman = async () => {
+  const deliverToHuman = async (message = MESSAGES.atendimento_humano) => {
     const href = `/mensagens/${user.id}`;
     const { data: who } = await admin.from("profiles").select("display_name").eq("id", user.id).maybeSingle();
     const name = (who?.display_name as string | undefined)?.trim() || "Alguém";
     await admin.from("notifications").delete().eq("user_id", house.owner_id).eq("href", href).eq("read", false).like("text", "%enviou uma mensagem%");
     await admin.from("notifications").insert({ user_id: house.owner_id, text: `${name} enviou uma mensagem.`, href });
-    return json(200, { conversation_id: conversationId, reply: null, handled_by_human: true, message: MESSAGES.atendimento_humano });
+    return json(200, { conversation_id: conversationId, reply: null, handled_by_human: true, message });
   };
   if (!(await assistantMayReply())) return await deliverToHuman();
+  if (!conta.ok) return await deliverToHuman(MESSAGES.assistente_em_pausa);
 
   const [{ data: history }, { data: services }, { data: events }, { data: catalog }] = await Promise.all([
     admin.from("messages").select("sender_id, from_assistant, text, created_at")
@@ -296,6 +312,14 @@ Deno.serve(async (req) => {
     let withCache = true;
     type ModelOut = { model?: string; choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } } };
     const ask = async (extra?: { draft: string; note: string }): Promise<ModelOut> => {
+      const corpo = {
+        model: models[0],
+        models,
+        messages: [systemMessage(parts, withCache), ...chat, ...(extra ? [{ role: "assistant", content: extra.draft }, { role: "user", content: extra.note }] : [])],
+        ...modelParams(models[0]),
+        user: user.id,
+      };
+      conta!.pedir(corpo);
       const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         signal: controller.signal,
@@ -305,20 +329,17 @@ Deno.serve(async (req) => {
           "HTTP-Referer": "https://ile-conecta.vercel.app",
           "X-Title": "Ile Conecta",
         },
-        body: JSON.stringify({
-          model: models[0],
-          models,
-          messages: [systemMessage(parts, withCache), ...chat, ...(extra ? [{ role: "assistant", content: extra.draft }, { role: "user", content: extra.note }] : [])],
-          ...modelParams(models[0]),
-          user: user.id,
-        }),
+        body: JSON.stringify(corpo),
       });
       if (!res.ok) {
+        conta!.recusado();
         // Provedor que não aceita a mensagem de sistema em partes/marcador de cache: repete uma vez em texto simples (sem cache), nunca deixa a casa sem resposta.
         if (withCache && (res.status === 400 || res.status === 422)) { withCache = false; console.error("assistant_cache_fallback", res.status); return await ask(extra); }
         throw new Error(`openrouter_${res.status}`);
       }
-      return await res.json();
+      const pronto = await res.json();
+      conta!.respondeu(pronto);
+      return pronto;
     };
     let out = await ask();
     reply = cleanReply(out?.choices?.[0]?.message?.content);
@@ -429,6 +450,7 @@ Deno.serve(async (req) => {
     credits_left: left,
   });
   } finally {
+    await conta?.fechar();
     if (reservationId) {
       const { error: relErr } = await admin.rpc("assistant_release", { p_id: reservationId });
       if (relErr) console.error("assistant_release", relErr.message); // a reserva expira sozinha em 120 s

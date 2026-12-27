@@ -49,7 +49,9 @@ export default function Discover() {
   const setChip = (id: string) => setParam({ cidade: id === "cidade" ? "1" : null, intencao: id && id !== "cidade" ? id : null });
   const viewerCity = usePlace().city;
 
-  useEffect(() => setQ(searchParams.get("q") ?? ""), [searchParams]);
+  // Só o texto do endereço mexe na busca: tocar num filtro não pode apagar o que a pessoa digitou.
+  const urlQ = searchParams.get("q") ?? "";
+  useEffect(() => setQ(urlQ), [urlQ]);
 
   // Rituais publicados entram na busca por intenção ("trabalho de amor" acha a casa que o oferece).
   const [real, setReal] = useState<CatalogRitual[]>([]);
@@ -71,7 +73,8 @@ export default function Discover() {
   const uf = searchParams.get("uf") ?? "", mode = searchParams.get("modo") ?? "";
   const states = useMemo(() => statesOf([...offer.values()]), [offer]);
 
-  const intent = useMemo(() => INTENTS.find((i) => i.id === chip) ?? intentOf(q), [chip, q]);
+  const chipIntent = INTENTS.find((i) => i.id === chip);
+  const textIntent = useMemo(() => intentOf(q), [q]);
   const filtered = useMemo(() => {
     return houses.filter((h) => {
       if (onlyVerified && !h.verified) return false;
@@ -80,14 +83,18 @@ export default function Discover() {
       if (mode && !(offer.get(h.id)?.modes ?? []).includes(mode)) return false;
       const sells = offer.get(h.id)?.services ?? [];
       if (chip === "cidade" && !sameCity(h.city, viewerCity)) return false;
-      if (intent) {
+      // o filtro tocado e o texto digitado valem juntos
+      const wanted = [chipIntent, textIntent].filter((i) => !!i);
+      if (wanted.length) {
         const own = rituals.filter((r) => r.houseId === h.id).flatMap((r) => [r.title, r.description]);
         const pub = real.filter((r) => r.ownerId === h.id).flatMap((r) => [r.title, r.description]);
-        if (!matchesIntent(intent, [h.name, h.category, h.bio, ...h.tags, ...own, ...pub, ...sells])) return false;
-      } else if (q && !matchesDemoSearch(q, [h.name, h.city, h.state, h.category, h.bio, ...h.tags, ...sells, ...real.filter((r) => r.ownerId === h.id).map((r) => r.title)])) return false;
+        const texts = [h.name, h.category, h.bio, ...h.tags, ...own, ...pub, ...sells];
+        if (!wanted.every((i) => matchesIntent(i, texts))) return false;
+      }
+      if (!textIntent && q && !matchesDemoSearch(q, [h.name, h.city, h.state, h.category, h.bio, ...h.tags, ...sells, ...real.filter((r) => r.ownerId === h.id).map((r) => r.title)])) return false;
       return true;
     });
-  }, [houses, chip, q, intent, rituals, real, viewerCity, onlyVerified, onlyRated, offer, uf, mode]);
+  }, [houses, chip, chipIntent, textIntent, q, rituals, real, viewerCity, onlyVerified, onlyRated, offer, uf, mode]);
 
   // Verificada e nota só aparecem quando separam casas (ou já estão ligadas); a contagem considera o resto dos filtros.
   const flagCount = (on: boolean, pred: (h: HouseUser) => boolean) => {

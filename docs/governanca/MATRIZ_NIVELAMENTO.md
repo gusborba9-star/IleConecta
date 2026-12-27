@@ -1,13 +1,13 @@
 # Matriz única: GitHub × Vercel × Supabase × Stripe — 26/12/2026
 
 **Esta é a única matriz vigente.** Substitui a de 25/12 e as tabelas datadas de `NIVELAMENTO_CONTINUO.md` (que continua valendo como método). Lido em 26/12/2026, só leitura. Itens não relidos trazem a data da prova.
-Correções sobre a versão anterior: a `main` **não** estava protegida em 25/12 (a regra existia desativada; ativa desde 25/12 às 23h00); as migrations pendentes são **19** (0244 a 0250 entraram em 26/12); os deployments são **107**, não 212 a 215 (a Vercel elimina os antigos).
+Correções sobre a versão anterior: a `main` **não** estava protegida em 25/12 (a regra existia desativada; ativa desde 25/12 às 23h00); as migrations pendentes são **20** (0244 a 0251 entraram em 26/12); os deployments são **107**, não 212 a 215 (a Vercel elimina os antigos).
 
 ## 1. Estado de referência
 | Plataforma | Estado | Evidência |
 |---|---|---|
-| GitHub | `main` = `36ca0c1c1dde14f6ebe8d0d6f101c4a387883492` (#444 a #451 integradas em 26/12); regra ativa: PR obrigatória, sem exclusão, sem reescrita, sem exceções | API |
-| Vercel | produção `dpl_WGzNX2SWvcpvooNcgj3gJQxo66jN` READY no mesmo SHA, nos dois domínios | API, `version.json` |
+| GitHub | `main` = `7c1189414d263d9e9a893867dad63e385fd2228b` (#444 a #452 integradas em 26/12); regra ativa: PR obrigatória, sem exclusão, sem reescrita, sem exceções | API |
+| Vercel | produção `dpl_DaR6aCSZob3ifFi9haesaH563fF8` READY no mesmo SHA, nos dois domínios | API, `version.json` |
 | Supabase | 77 migrations, última a 0230; `promocao_estado.sql` com todas as linhas `ok` | consulta no hospedado |
 | Stripe | só TESTE: 3 webhooks; LIVE sem webhook | API |
 
@@ -28,7 +28,7 @@ Correções sobre a versão anterior: a `main` **não** estava protegida em 25/1
 | 9 | Variáveis | 2, públicas, em produção, preview e development | só produção | previews recebem o endereço real | baixo (as builds novas já o apagam) | `isolamento.mjs`, passo 1 | — | script pronto | aplicar | só production |
 | **Supabase** | | | | | | | | | | |
 | 10 | Esquema até a 0230 | 3.069 objetos iguais (25/12); funções, políticas e gatilhos sem mudança desde então | igual | — | — | — | — | — | — | `comparar.mjs` |
-| 11 | P4, P5, P6: 0231, 0232, 0238, 0239, 0240, 0234, 0235, 0243, 0244, 0245, 0246, 0247, 0248, 0249, 0250 | ausentes | aplicadas | livro das casas sem trava; estorno externo sem conciliação; segundo fator inexistente; rotinas estouram o tempo | **alto** | #440, janela A | item 15 | ensaio feito | janela A | `promocao_estado.sql` ok em P6 |
+| 11 | P4, P5, P6: 0231, 0232, 0238, 0239, 0240, 0234, 0235, 0243, 0244, 0245, 0246, 0247, 0248, 0249, 0250, 0251 | ausentes | aplicadas | livro das casas sem trava; estorno externo sem conciliação; segundo fator inexistente; rotinas estouram o tempo | **alto** | #440, janela A | item 15 | ensaio feito | janela A | `promocao_estado.sql` ok em P6 |
 | 12 | P8: 0241, 0242 e `payments` | ausentes; v37 | publicados | reembolso parcial feito no painel do Stripe vira total | **alto** | janela C | 11, 13, `edge_base_url` | ensaio feito | janela C | `p8_poscheck.sql` ok |
 | 13 | Edge Functions | 1 de 10 igual ao repositório (`send-email`) | 10 de 10 | 9 atrasadas | médio | janela B (P7), uma por vez | 11 | testes feitos | janela B | fonte = repositório |
 | 14 | Rotinas | 38 ativas, 0 falhas do agendador em 7 dias; na leitura de 26/12 à noite, 186 chamadas em 6 h sem estouro; em leituras anteriores, 1 a 4 estouravam **sem aviso** | 0 estouros; aviso ao dono | falha invisível | médio | 0234 (prazo de 30 s) e 0241 (alerta no app) | 11, 12 | feito | janelas A e C | 7 dias sem anomalia |
