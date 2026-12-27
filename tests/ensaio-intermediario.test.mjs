@@ -1,9 +1,9 @@
 // O intermediário do ensaio financeiro é o único que conhece a chave de teste: recusa por padrão.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chaveValida, criarIntermediario, mascarar } from "./ensaio/intermediario.mjs";
-const S = `sk_test_${"a1B2".repeat(12)}`, OK = { "/v1/balance": { livemode: false }, "/v1/webhook_endpoints": { data: [], has_more: false }, "/v2/core/event_destinations": { data: [], next_page_url: null }, "/v2/core/accounts": { id: "acct_1ensaio", livemode: false } };
-function novo(extra = {}) { const saidas = [], abortos = []; const i = criarIntermediario({ segredo: S, abortar: (m) => abortos.push(m), fetchImpl: async (u, o) => { const c = new URL(u); saidas.push({ u, ...o }); const r = { ...OK, ...extra }[c.pathname] ?? { id: "x_1", livemode: false }; return { status: 200, json: async () => r }; } }); return { i, saidas, abortos }; }
+import { chaveValida, conferirIdentidade, criarIntermediario, mascarar } from "./ensaio/intermediario.mjs";
+const S = `sk_test_${"a1B2".repeat(12)}`, OK = { "/v1/account": { id: "acct_1sandboxV1", settings: { dashboard: { display_name: "V1 isolada" } } }, "/v1/balance": { livemode: false }, "/v1/webhook_endpoints": { data: [], has_more: false }, "/v2/core/event_destinations": { data: [], next_page_url: null }, "/v2/core/accounts": { id: "acct_1ensaio", livemode: false } };
+function novo(extra = {}, mais = {}) { const saidas = [], abortos = []; const i = criarIntermediario({ ...mais, segredo: S, abortar: (m) => abortos.push(m), fetchImpl: async (u, o) => { const c = new URL(u); saidas.push({ u, ...o }); const r = { ...OK, ...extra }[c.pathname] ?? { id: "x_1", livemode: false }; return { status: 200, json: async () => r }; } }); return { i, saidas, abortos }; }
 const conta = { "stripe-account": "acct_1ensaio" };
 async function pronto(extra) { const x = novo(extra); assert.equal((await x.i.conferirIsolamento()).ok, true); assert.equal((await x.i.atender("/v2/core/accounts", "POST", "{}", {}, "funcao"))[0], 200); x.saidas.length = 0; return x; }
 
@@ -21,3 +21,14 @@ test("escrita só na conta desta execução, só no previsto, e uma conta por ex
   assert.equal((await i.atender("/v1/disputes/dp_1", "POST", "", conta, "roteiro"))[0], 200);
 });
 test("resposta perdida: o Stripe recebeu, quem pediu não fica sabendo, uma vez só", async () => { const { i, saidas } = await pronto(); i.perder("/v1/refunds$"); assert.equal((await i.atender("/v1/refunds", "POST", "", conta, "funcao"))[0], 0); assert.equal(saidas.length, 1); assert.equal((await i.atender("/v1/refunds", "POST", "", conta, "funcao"))[0], 200); });
+test("só a sandbox V1 isolada passa: outro nome, a conta do app publicado, a Área restrita ou conta ilegível reprovam e nada é escrito", async () => {
+  const c = (id, nome) => ({ id, settings: { dashboard: { display_name: nome } } });
+  assert.equal(conferirIdentidade(c("acct_1sandboxV1", " v1  Isolada ")).ok, true);
+  for (const x of [c("acct_1sandboxV1", "Ilê Conecta"), c("acct_1UVKl2BJ38OHLLDv", "V1 isolada"), c("acct_1UVKlSBgdF2GsAze", "V1 isolada"), c("acct_1sandboxV1", ""), {}, null]) {
+    assert.equal(conferirIdentidade(x).ok, false, JSON.stringify(x)); const { i } = novo({ "/v1/account": x ?? {} }), r = await i.conferirIsolamento(); assert.equal(r.ok, false); assert.match(r.motivo, /sandbox "V1 isolada"/); assert.equal((await i.atender("/v2/core/accounts", "POST", "{}", {}, "funcao"))[0], 403);
+  }
+});
+test("conferência: só leitura de verdade; a primeira escrita encerra tudo sem chegar à rede", async () => {
+  const { i, abortos, saidas } = novo({}, { soLeitura: true }); assert.equal((await i.conferirIsolamento()).ok, true); assert.ok(i.contagem.leituras >= 4); assert.equal(i.contagem.escritas, 0); saidas.length = 0;
+  assert.equal((await i.atender("/v2/core/accounts", "POST", "{}", {}, "funcao"))[0], 503); assert.equal(abortos.length, 1); assert.equal(saidas.length, 0); assert.equal(i.contagem.escritas, 0); assert.equal((await i.atender("/v1/balance", "GET", "", {}, "funcao"))[0], 503);
+});
