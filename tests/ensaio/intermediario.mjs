@@ -13,21 +13,34 @@ const ESCRITAS = [
 export const chaveValida = (s) => /^sk_test_[A-Za-z0-9_]{20,}$/.test(String(s ?? ""));
 export const mascarar = (texto, segredo) => String(texto).split(segredo).join("***").replace(/\b(sk|rk)_(test|live)_[A-Za-z0-9_]+/g, "$1_$2_***");
 
-export function criarIntermediario({ segredo, fetchImpl = fetch, abortar = (m) => { throw new Error(m); } }) {
+/** A sandbox do ensaio, pelo nome que ela tem no Stripe. As outras duas contas do projeto (a do app publicado e a "Área restrita") são recusadas mesmo que alguém troque o nome. */
+export const SANDBOX = "V1 isolada", OUTRAS_CONTAS = ["BJ38OHLLDv", "BgdF2GsAze"];
+const simples = (t) => String(t ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+export function conferirIdentidade(d) {
+  const nome = d?.settings?.dashboard?.display_name ?? d?.business_profile?.name ?? "", final = String(d?.id ?? "").slice(-4);
+  const ok = /^acct_\w{8,}$/.test(String(d?.id ?? "")) && simples(nome) === simples(SANDBOX) && !OUTRAS_CONTAS.some((x) => d.id.endsWith(x));
+  return { ok, nome: String(nome).slice(0, 60), final, motivo: ok ? "" : `a chave é da conta "${String(nome).slice(0, 60) || "sem nome"}" (final ${final || "?"}), e não da sandbox "${SANDBOX}"` };
+}
+
+export function criarIntermediario({ segredo, soLeitura = false, fetchImpl = fetch, abortar = (m) => { throw new Error(m); } }) {
   if (!chaveValida(segredo)) throw new Error("Recusado: o ensaio só aceita chave de TESTE completa (sk_test_…).");
-  const contas = new Set(), criados = new Set(); let perderProxima = null, isolada = false, morto = null;
+  const contas = new Set(), criados = new Set(); let perderProxima = null, isolada = false, morto = null, identidade = null, leituras = 0, escritas = 0;
   const parar = (m) => { morto = m; abortar(m); return [503, { error: { message: m } }]; };
   /** A única saída para a rede. */
   async function sair(metodo, caminho, { corpo, tipo, conta, idem, versao } = {}) {
+    if (metodo !== "GET" && soLeitura) return parar("ABORTADO: escrita pedida numa conferência só de leitura.");
+    if (metodo === "GET") leituras++; else escritas++;
     const r = await fetchImpl(BASE + caminho, { method: metodo, redirect: "error", headers: { Authorization: `Bearer ${segredo}`, "Stripe-Version": versao ?? STRIPE_API_VERSION, ...(tipo && corpo ? { "Content-Type": tipo } : {}), ...(conta ? { "Stripe-Account": conta } : {}), ...(idem ? { "Idempotency-Key": idem } : {}) }, body: corpo || undefined });
     const d = await r.json().catch(() => ({}));
     if (d?.livemode === true || d?.data?.some?.((x) => x?.livemode === true)) return parar("ABORTADO: o Stripe respondeu fora do modo TESTE.");
     return [r.status, d];
   }
-  /** Nenhum destino de avisos ligado (senão o ensaio cairia em função publicada) e modo TESTE comprovado. */
+  /** É a sandbox certa, nenhum destino de avisos ligado (senão o ensaio cairia em função publicada) e modo TESTE comprovado. */
   async function conferirIsolamento() {
     isolada = false; const [s, b] = await sair("GET", "/v1/balance"); if (s !== 200 || b.livemode !== false) return { ok: false, motivo: `modo TESTE não comprovado (${s} ${b?.error?.code ?? ""})` };
-    try { const at = await destinosAtivos(async (c) => { const [st, d] = await sair("GET", c); if (st !== 200) throw new Error(`leitura recusada: ${c.split("?")[0]} ${st}`); return d; }); isolada = at.length === 0; return { ok: isolada, motivo: isolada ? "" : `${at.length} destino(s) de avisos ligado(s)` }; } catch (e) { return { ok: false, motivo: mascarar(e.message, segredo) }; }
+    const [si, conta] = await sair("GET", "/v1/account"); identidade = si === 200 ? conferirIdentidade(conta) : { ok: false, nome: "", final: "", motivo: `a conta não pôde ser lida (${si})` };
+    if (!identidade.ok) return { ok: false, motivo: identidade.motivo, identidade };
+    try { const at = await destinosAtivos(async (c) => { const [st, d] = await sair("GET", c); if (st !== 200) throw new Error(`leitura recusada: ${c.split("?")[0]} ${st}`); return d; }); isolada = at.length === 0; return { ok: isolada, motivo: isolada ? "" : `${at.length} destino(s) de avisos ligado(s)`, identidade }; } catch (e) { return { ok: false, motivo: mascarar(e.message, segredo) }; }
   }
   async function atender(caminho, metodo, corpo, h, quem) {
     if (morto) return [503, { error: { message: morto } }];
@@ -51,5 +64,5 @@ export function criarIntermediario({ segredo, fetchImpl = fetch, abortar = (m) =
     if (quem === "funcao" && perderProxima && metodo === "POST" && perderProxima.test(rota) && s < 300) { perderProxima = null; return [0, null]; }
     return [s, d];
   }
-  return { atender, conferirIsolamento, contas, get objetos() { return [...criados]; }, perder: (re) => { perderProxima = re ? new RegExp(re) : null; } };
+  return { atender, conferirIsolamento, contas, get objetos() { return [...criados]; }, get contagem() { return { leituras, escritas }; }, perder: (re) => { perderProxima = re ? new RegExp(re) : null; } };
 }

@@ -35,8 +35,9 @@ const entregar = async (tipo, alvo) => { const e = await achar(tipo, alvo), r = 
 const CARTAO = "tok_bypassPending"; // cartão de teste cujo valor entra no saldo disponível na hora (o estorno sai dele)
 
 async function roteiro() {
-  const iso = await ctl("isolamento"); ok("0.1 modo TESTE e nenhum destino de avisos ligado", iso.ok, iso.motivo); ({ real } = await ctl("objetos")); console.log(real ? "Stripe: TESTE verdadeiro." : "Stripe: SIMULADOR (isto não homologa nada).");
-  if (process.argv.includes("--conferir")) { const c = await ctl("stripe", { caminho: "/v1/accounts?limit=1" }); ok("0.2 o Connect responde nesta conta", c.status === 200, c.corpo?.error?.message ?? c.status); return; }
+  const iso = await ctl("isolamento"); ok("0.1 é a sandbox certa, em modo TESTE, e nenhum destino de avisos está ligado", iso.ok, iso.motivo); if (iso.identidade) console.log(`Conta: "${iso.identidade.nome}", final ${iso.identidade.final}.`); ({ real } = await ctl("objetos")); console.log(real ? "Stripe: TESTE verdadeiro." : "Stripe: SIMULADOR (isto não homologa nada).");
+  if (process.argv.includes("--conferir")) { const c = await ctl("stripe", { caminho: "/v1/accounts?limit=1" }); ok("0.2 o Connect responde nesta conta", c.status === 200, c.corpo?.error?.message ?? c.status);
+    const o = await ctl("objetos"); ok("0.3 só leitura: nenhuma escrita saiu e nenhum objeto foi criado", o.objetos.length === 0 && (o.contagem?.escritas ?? 0) === 0, o); if (o.contagem) console.log(`Pedidos ao Stripe: ${o.contagem.leituras} de leitura, ${o.contagem.escritas} de escrita. Contas conectadas visíveis: ${(c.corpo?.data ?? []).length ? "sim" : "nenhuma"}.`); return; }
   // ---------- 1. recebimento
   const casa = await pessoa("Casa Ensaio", "casa"), ana = await pessoa("Ana Cliente", "cliente"), bia = await pessoa("Bia Cliente", "cliente"), dona = await pessoa("Dona Plataforma", "cliente");
   await sql("update admins set is_owner=false"); await sql("insert into admins(user_id,is_owner) values ($1,true)", [dona.id]);
@@ -114,7 +115,7 @@ async function roteiro() {
   const falhas = await sql("select kind, source, detail from system_events where kind='funcao_erro'"); ok("9.4 nenhuma falha registrada além da queda provocada", falhas.length <= 1 && falhas.every((f) => f.source === "payments"), falhas); const isoFim = await ctl("isolamento"); ok("9.5 a conta continua isolada no fim", isoFim.ok, isoFim.motivo);
 }
 let codigo = 0;
-const CONFERIR = process.argv.includes("--conferir"), META = CONFERIR ? 2 : ESPERADAS;
+const CONFERIR = process.argv.includes("--conferir"), META = CONFERIR ? 3 : ESPERADAS;
 try { await roteiro(); if (total !== META) { console.log(`FAIL conferências feitas: ${total}, esperadas: ${META}`); codigo = 1; } } catch (e) { codigo = 1; if (!(e instanceof Parada)) console.log(`FAIL erro: ${e.message}`); }
 const o = await ctl("objetos").catch(() => null); if (o?.real) console.log(`\nObjetos que ficam na conta de TESTE (${o.objetos.length}): conta ${acct ?? "nenhuma"}; ${o.objetos.filter((x) => x !== acct).join(", ")}`);
 console.log(`\n${codigo ? "REPROVADO" : CONFERIR ? "Conferência feita, só leitura; nada foi criado" : real ? "ENSAIO APROVADO no Stripe de TESTE verdadeiro" : "Roteiro aprovado no SIMULADOR (não homologa)"}: ${total} conferências.`); process.exit(codigo);

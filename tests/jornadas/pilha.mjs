@@ -21,7 +21,7 @@ const jwt = (c) => { const b = (o) => Buffer.from(JSON.stringify(o)).toString("b
 export const ANON = jwt({ role: "anon", iss: "bancada", iat: 1700000000, exp: 4000000000 }), SERVICO = jwt({ role: "service_role", iss: "bancada", iat: 1700000000, exp: 4000000000 });
 // Ensaio financeiro (tests/ensaio): com ENSAIO_STRIPE=real, as chamadas de `payments` vão ao Stripe de TESTE pelo intermediário. A chave sai do ambiente antes de qualquer filho nascer.
 const SEGREDO = process.env.STRIPE_TEST_SECRET ?? ""; delete process.env.STRIPE_TEST_SECRET;
-const REAL = process.env.ENSAIO_STRIPE === "real" ? criarIntermediario({ segredo: SEGREDO, abortar: (m) => { console.error(m); setTimeout(() => sair(3), 50); } }) : null;
+const REAL = process.env.ENSAIO_STRIPE === "real" ? criarIntermediario({ segredo: SEGREDO, soLeitura: process.env.ENSAIO_SO_LEITURA === "1", abortar: (m) => { console.error(m); setTimeout(() => sair(3), 50); } }) : null;
 if (REAL) for (const k of ["log", "error"]) { const o = console[k].bind(console); console[k] = (...a) => o(...a.map((x) => mascarar(x?.stack ?? (typeof x === "string" ? x : JSON.stringify(x)), SEGREDO))); }
 const filhos = []; const sair = (c) => { for (const f of filhos) f.kill("SIGTERM"); process.exit(c); };
 process.on("SIGTERM", () => sair(0)); process.on("SIGINT", () => sair(0));
@@ -130,7 +130,7 @@ const servidor = createServer(async (req, res) => {
       if (a === "avisar") return json(200, await sim.aviso("payments", b.evento));
       if (a === "isolamento") return json(200, REAL ? await REAL.conferirIsolamento() : { ok: true, motivo: "" });
       if (a === "perder") { if (REAL) REAL.perder(b.rota); else perder = new RegExp(b.rota); return json(200, {}); }
-      if (a === "objetos") return json(200, { real: Boolean(REAL), objetos: REAL?.objetos ?? [] });
+      if (a === "objetos") return json(200, { real: Boolean(REAL), objetos: REAL?.objetos ?? [], contagem: REAL?.contagem ?? null });
       if (a === "cartao") { sim.st.recusarCartao = b.recusar === true; return json(200, {}); }
       if (a === "conta") { sim.st.contas.set(b.conta, "ativa"); return json(200, {}); }
       if (a === "ia") { if (b.fila) sim.st.ia.fila.push(...b.fila); if (b.padrao) sim.st.ia.padrao = b.padrao; return json(200, sim.st.ia); }
