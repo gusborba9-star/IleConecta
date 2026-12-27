@@ -65,3 +65,20 @@ test("Viajando em Manaus: 'Na minha cidade' passa a usar a cidade do momento", a
   await expect(page.getByText("Casa Manaus")).toBeVisible();
   await expect(page.getByText("Casa Salvador", { exact: true })).toHaveCount(0);
 });
+
+test("Descobrir: tocar num filtro não apaga o texto digitado, e os dois valem juntos", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await page.goto("/descobrir");
+  const busca = page.getByLabel("Buscar casas", { exact: true });
+  await busca.fill("Manaus");
+  await expect(page.getByText("Casa Salvador", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Amor", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Amor", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(busca).toHaveValue("Manaus");
+  await expect(page.getByText("Casa Manaus")).toBeVisible();
+  await expect(page.getByText("Casa Salvador", { exact: true })).toHaveCount(0); // tem "amor", mas não é Manaus
+  await page.getByRole("button", { name: "Amor", exact: true }).click();
+  await expect(busca).toHaveValue("Manaus");
+  await expect(page.getByText("Casa Salvador", { exact: true })).toHaveCount(0);
+});
