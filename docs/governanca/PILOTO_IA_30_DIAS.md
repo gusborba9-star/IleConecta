@@ -2,7 +2,7 @@
 
 **Decisão do proprietário (27/12):** US$ 15 **não** é o limite definitivo. O teto e os pacotes saem do consumo medido. A chave do OpenRouter e as configurações dela só mudam com autorização dele.
 
-## 1. Teto temporário recomendado (aguarda aprovação)
+## 1. Teto temporário do piloto (**aprovado pelo proprietário em 27/12/2026**; a chave é ajustada por ele, o painel depois das janelas A e B)
 | Trava | Valor | Por quê |
 |---|---|---|
 | **Chave no OpenRouter** (externa, reinício mensal) | **US$ 30** | trava final: vale mesmo se o nosso código falhar. No máximo R$ 179 por mês, com dólar a 5,65 e a taxa de 5,5% |

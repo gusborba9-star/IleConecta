@@ -21,13 +21,13 @@ Limpeza automática: só na pasta escondido/, 1 dia depois de escondido
 Conteúdo: 4 arquivos de texto fictício, menos de 1 KB no total
 SEM VOLTA: neste bucket o Object Lock não pode mais ser desligado; e, por até 24 horas, ninguém apaga os arquivos travados (nem você, nem a Backblaze). Depois disso o bucket inteiro pode ser apagado.`;
 const motivo = (e) => `${classificar(e)}: ${String(e?.status ?? e?.$metadata?.httpStatusCode ?? "?")} ${String(e?.code ?? e?.name ?? "").slice(0, 40)}`;
-const tenta = (p) => Promise.resolve().then(p).then(() => ({ aceitou: true, d: "aceito" }), (e) => ({ aceitou: false, falhaDeRede: ["limite", "ocupado", "indisponivel", "ausente"].includes(classificar(e)), d: `recusado, ${motivo(e)}` }));
-const quando = (x) => new Date(x).toISOString().replace(".000", "");
-const linhas = () => { const r = []; return { r, anota: (n, ok, d = "") => r.push({ n, ok: ok === null ? null : !!ok, d }) }; };
+export const tenta = (p) => Promise.resolve().then(p).then(() => ({ aceitou: true, d: "aceito" }), (e) => ({ aceitou: false, falhaDeRede: ["limite", "ocupado", "indisponivel", "ausente"].includes(classificar(e)), d: `recusado, ${motivo(e)}` }));
+export const quando = (x) => new Date(x).toISOString().replace(".000", "");
+export const linhas = () => { const r = []; return { r, anota: (n, ok, d = "") => r.push({ n, ok: ok === null ? null : !!ok, d }) }; };
 /** Chave de teste, curta e só deste bucket. Guarda tudo o que é segredo em `sigilo`, para conferir a saída. */
 async function chave(mestra, abrir, id, papel, segundos, sigilo) { const c = await mestra.criarChave({ keyName: `prova-${papel}`, capabilities: CHAVES[papel], bucketIds: [id], validDurationInSeconds: segundos }); sigilo.add(c.applicationKey).add(c.applicationKeyId); return { id: c.applicationKeyId, segredo: c.applicationKey, s: await abrir(c.applicationKeyId, c.applicationKey), s3: criarCliente({ endpoint: mestra.s3, accessKeyId: c.applicationKeyId, secretAccessKey: c.applicationKey, region: regiaoDe(mestra.s3) }) }; }
-const ler = async (s3, alvo) => { const y = await s3.send(new S.GetObjectCommand(alvo)), ps = []; for await (const c of y.Body) ps.push(c); return Buffer.concat(ps); };
-const trava = async (s3, alvo) => (await s3.send(new S.GetObjectRetentionCommand(alvo))).Retention;
+export const ler = async (s3, alvo) => { const y = await s3.send(new S.GetObjectCommand(alvo)), ps = []; for await (const c of y.Body) ps.push(c); return Buffer.concat(ps); };
+export const trava = async (s3, alvo) => (await s3.send(new S.GetObjectRetentionCommand(alvo))).Retention;
 const revogar = async (mestra, ks, anota) => { const x = await Promise.all(ks.map((k) => tenta(() => mestra.apagarChave(k.id)))); anota("chaves de teste revogadas no fim da etapa", x.every((y) => y.aceitou), `${x.filter((y) => y.aceitou).length} de ${ks.length}`); };
 
 export async function iniciar(mestra, abrir, sigilo = new Set(), agora = new Date()) {
@@ -60,7 +60,7 @@ export async function iniciar(mestra, abrir, sigilo = new Set(), agora = new Dat
 }
 async function comBucket(mestra, abrir, sigilo, f) { const b = await mestra.balde(BUCKET); if (!b) throw new Error("o bucket de prova não existe (ainda não foi criado, ou já foi apagado)"); const { r, anota } = linhas(), k = await chave(mestra, abrir, b.bucketId, "copia", 3600, sigilo); try { await f({ r, anota, k, b }); } finally { await revogar(mestra, [k], anota); } return { r }; }
 /** Maior trava ainda valendo, ou null. */
-async function aindaTravado(s3, vs, agora) { let m = null; for (const v of vs.filter((x) => !x.marcador)) { const t = await trava(s3, { Bucket: BUCKET, Key: v.chave, VersionId: v.versao }).catch((e) => { if (classificar(e) === "ausente" || /NoSuchObjectLock/.test(`${e?.name}${e?.Code}`)) return null; throw e; }); const ate = t ? new Date(t.RetainUntilDate) : null; if (ate && ate > agora && (!m || ate > m)) m = ate; } return m; }
+export async function aindaTravado(s3, vs, agora) { let m = null; for (const v of vs.filter((x) => !x.marcador)) { const t = await trava(s3, { Bucket: BUCKET, Key: v.chave, VersionId: v.versao }).catch((e) => { if (classificar(e) === "ausente" || /NoSuchObjectLock/.test(`${e?.name}${e?.Code}`)) return null; throw e; }); const ate = t ? new Date(t.RetainUntilDate) : null; if (ate && ate > agora && (!m || ate > m)) m = ate; } return m; }
 export const depois = (mestra, abrir, sigilo = new Set(), agora = new Date()) => comBucket(mestra, abrir, sigilo, async ({ anota, k }) => {
   const vs = await listarVersoes(k.s3, BUCKET, ""), ate = await aindaTravado(k.s3, vs, agora); if (ate) { anota(`ainda travado até ${quando(ate)}: nada foi alterado. Rodar de novo depois disso`, null); return; }
   const v = originais(vs).get(A); if (!v) { anota("arquivo original encontrado depois do vencimento", false); return; } const alvo = { Bucket: BUCKET, Key: A, VersionId: v.versao }, t = await trava(k.s3, alvo);

@@ -8,8 +8,8 @@ Junta os objetivos 3, 4 e 5 numa sequência só, do estado de hoje até o financ
 ## Mapa
 | Passo | O que é | Precisa de | Quem | Tempo | Volta atrás? |
 |---|---|---|---|---|---|
-| 3.1 | prova descartável do B2 | conta B2 | você, no Codespaces | 20 min, +24 h, +48 h | sim: o bucket é apagado |
-| 3.2 🔒 | buckets, chaves e segredos definitivos | 3.1 (etapas `iniciar` e `depois`); texto M1 aprovado | você, no Codespaces | 40 min | o bucket sim; **a trava não** |
+| 3.1 | prova descartável do B2 | conta B2, bucket e chave restrita | você no painel do B2; o resto Claude dispara no GitHub | 15 min, +24 h | sim: o bucket é apagado |
+| 3.2 🔒 | buckets, chaves e segredos definitivos | 3.1 concluída; texto M1 aprovado | você, no Codespaces | 40 min | o bucket sim; **a trava não** |
 | 3.3 🔒 | primeira cópia real | 3.2 | você aprova, Claude confere | 30 min | nada muda no banco |
 | 3.4 🔒 | restauração comprovada | 3.3 | você aprova, Claude confere | 60 min | ambiente some no fim |
 | 4.1 🔒 | janela A: 17 migrations | **3.4 aprovada** e cópia nova | Claude | 1 a 2 h | sim, uma a uma |
@@ -22,7 +22,7 @@ Junta os objetivos 3, 4 e 5 numa sequência só, do estado de hoje até o financ
 ## Objetivo 3 — backup e recuperação
 Detalhe: `BACKUP_B2.md`, `ROTEIRO_P2_P3_CELULAR.md`, `RECONSTRUCAO_DO_AMBIENTE.md`.
 
-**3.1 Prova descartável (já autorizada).** Verificar: etapas `iniciar`, `depois` e `encerrar` verdes. Parar se: pedir cartão; qualquer FAIL. Esperado: trava, leitura, bloqueio e recuperação provados no B2 real.
+**3.1 Prova descartável (já autorizada).** Workflow `prova-b2.yml`, sem terminal e sem chave mestra. Verificar: etapas `iniciar`, `acompanhar`, `encerrar` e `confirmar` verdes. Parar se: pedir cartão; qualquer FAIL. Esperado: trava, leitura, bloqueio e recuperação provados no B2 real.
 
 **3.2 Definitivo.** Antes: chave de cifra mestra guardada no gerenciador **e** em papel. Verificar: *Conferir segredos do P2* verde nos dois ambientes. Risco: chave mestra perdida torna as cópias ilegíveis; trava de 30 dias não se desfaz. Parar se: um segredo não conferir.
 

@@ -1,0 +1,52 @@
+name: Prova do Backblaze B2 (bucket descartavel)
+# Somente manual e so a partir da main. Usa UMA chave restrita ao bucket descartavel, guardada no ambiente "prova-b2"; recusa a chave mestra e qualquer chave que alcance outro bucket.
+# Conteudo ficticio, poucos KB, trava de 24 horas. NAO e o backup definitivo: nao le nem grava nada do Supabase, da Vercel ou do Stripe.
+#   preparar = cria o ambiente e roda a prova inteira no simulador, sem segredo; conferir = so leitura; iniciar; acompanhar (24 h depois); encerrar; confirmar (depois de apagar bucket e chave no painel)
+on:
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: "Etapa da prova"
+        type: choice
+        options: [preparar, conferir, iniciar, acompanhar, encerrar, confirmar]
+        default: preparar
+permissions: {}
+concurrency:
+  group: prova-b2
+  cancel-in-progress: false
+jobs:
+  simulador:
+    name: A mesma prova no simulador (sem segredo)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix scripts/backup --omit=dev --ignore-scripts
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-16 && sh scripts/local/subir_postgres.sh
+      - run: node supabase/verify/verify_b2_prova_automatica.mjs
+  prova:
+    name: Backblaze B2 real
+    needs: simulador
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: prova-b2
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with: { node-version: 22 }
+      - run: npm ci --prefix scripts/backup --omit=dev --ignore-scripts
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-16 && sh scripts/local/subir_postgres.sh
+      - name: Etapa
+        env:
+          ACAO: ${{ inputs.acao }}
+          B2_PROVA_KEY_ID: ${{ secrets.B2_PROVA_KEY_ID }}
+          B2_PROVA_APPLICATION_KEY: ${{ secrets.B2_PROVA_APPLICATION_KEY }}
+        run: |
+          if [ "$ACAO" = preparar ]; then echo "Ambiente prova-b2 pronto para receber os dois segredos. Nada foi feito no B2."; exit 0; fi
+          node scripts/backup/nuvem/prova_b2_acoes.mjs "$ACAO"
