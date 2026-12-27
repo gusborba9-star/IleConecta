@@ -53,19 +53,25 @@ function Conversations({ link }: { link: StaffLink }) {
       if (hit) setOpen(hit);
     });
   }, [wantedConv]);
+  const openRef = useRef<string | null>(null);
+  openRef.current = open?.id ?? null;
   const loadThread = useCallback(async (c: StaffConversation) => {
-    setMsgs(await fetchStaffMessages(c.id));
-    setHandoff(await fetchHandoff(c.id));
+    const [list, h] = await Promise.all([fetchStaffMessages(c.id), fetchHandoff(c.id)]);
+    if (openRef.current !== c.id) return; // a pessoa já abriu outra conversa
+    setMsgs(list);
+    setHandoff(h);
   }, []);
   useEffect(() => {
     if (!open) return;
+    setMsgs([]);
+    setText("");
     void loadThread(open);
     const t = window.setInterval(() => document.visibilityState === "visible" && void loadThread(open), 8000);
     return () => window.clearInterval(t);
   }, [open, loadThread]);
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [msgs.length]);
+  }, [msgs.at(-1)?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = async () => {
     if (!open || !text.trim() || busy) return;

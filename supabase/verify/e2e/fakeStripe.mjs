@@ -98,6 +98,7 @@ export function startFakeStripe() {
       if (m[2]) return send(200, list(st.feeRefunds.filter((f) => f.fee === m[1])));
       return send(200, { id: m[1], object: "application_fee", livemode: byPi(m[1].slice(4))?.livemode ?? false, amount: FEE, amount_refunded: feeBack(m[1].slice(4)) });
     }
+    if (key === "GET /v1/checkout/sessions" && call.query.includes("status=complete")) return send(200, list([...st.sessions.values()].filter((x) => x.payment_status === "paid" && (x.account ?? call.account) === call.account).map((x) => ({ ...x, livemode: x.livemode ?? false }))));
     if (key === "GET /v1/disputes") return send(200, list([...st.disputes.values()].filter((d) => (d.account ?? call.account) === call.account)));
     if ((m = key.match(/^GET \/v1\/disputes\/(.+)$/))) { const d = st.disputes.get(m[1]); return d ? send(200, d) : send(404, { error: { message: "No such dispute (fake)" } }); }
     if ((m = key.match(/^GET \/v1\/payment_intents\/(.+)$/))) {

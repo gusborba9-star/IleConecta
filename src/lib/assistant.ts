@@ -168,9 +168,9 @@ export async function fetchConversationLines(conversationId: string, myId: strin
     .from("messages")
     .select("id, sender_id, text, created_at")
     .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: true })
+    .order("created_at", { ascending: false })
     .limit(100);
-  return (data ?? []).map((m) => ({
+  return (data ?? []).sort((a, b) => Date.parse(a.created_at as string) - Date.parse(b.created_at as string)).map((m) => ({
     id: m.id as string,
     mine: m.sender_id === myId,
     text: m.text as string,

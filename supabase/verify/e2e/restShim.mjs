@@ -43,6 +43,7 @@ export async function startShim({ conn, serviceKey }) {
       if (op in OPS) { params.push(val); w.push(`${q(k)} ${OPS[op]} $${params.length}`); }
       else if (op === "is") w.push(`${q(k)} is ${val === "null" ? "null" : val}`);
       else if (op === "in") { const items = splitTop(val.replace(/^\(|\)$/g, "")).map((s) => s.replace(/^"|"$/g, "")); const ph = items.map((i) => { params.push(i); return `$${params.length}`; }); w.push(`${q(k)} in (${ph.join(",")})`); }
+      else if (op === "not" && val === "is.null") w.push(`${q(k)} is not null`);
       else throw Object.assign(new Error(`operador não suportado: ${op}`), { code: "PGRST100" });
     }
     return w.length ? ` where ${w.join(" and ")}` : "";
