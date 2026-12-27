@@ -249,7 +249,7 @@ export async function reconcileDispute({ store, adapter, disputeId, account, eve
  * de repetição (até 5 tentativas; depois vira divergência visível). O resultado só é "completo" quando o ciclo chegou ao fim e nada ficou para repetir.
  */
 export async function reconcileRecent({ registry, store, nowMs = Date.now(), budgetMs = 20000, maxAccounts = 200, pageSize = 50, maxAttempts = 5, log = console }) {
-  const out = { accounts: 0, refunds_charges: 0, disputes: 0, incomplete: false, finished: false, retry: 0, errors: [], status: "ok" };
+  const out = { accounts: 0, recovered: 0, refunds_charges: 0, disputes: 0, incomplete: false, finished: false, retry: 0, errors: [], status: "ok" };
   const adapter = registry.byId?.("stripe");
   if (!adapter || typeof adapter.listSince !== "function") return out;
   if (!isMode(adapter.mode)) { out.errors.push("modo da chave desconhecido: conciliação não executada"); out.incomplete = true; out.skipped = 1; return out; }
@@ -266,7 +266,13 @@ export async function reconcileRecent({ registry, store, nowMs = Date.now(), bud
     let complete = true;
     const rs = await adapter.listSince({ kind: "refunds", sinceSec, account });
     const ds = await adapter.listSince({ kind: "disputes", sinceSec, account });
-    if (rs.complete !== true || ds.complete !== true) complete = false;
+    // sessão pode ser paga até um dia depois de criada: a janela dela começa um dia antes
+    const ss = await adapter.listSince({ kind: "checkout/sessions", sinceSec: sinceSec - 86400, account, status: "complete" });
+    if (rs.complete !== true || ds.complete !== true || ss.complete !== true) complete = false;
+    for (const session of ss.items) {
+      try { if (await recoverPaidSession({ registry, store, adapter, session, account, log })) out.recovered++; }
+      catch (e) { complete = false; out.errors.push(`sessão ${session?.id}: ${msg(e)}`); }
+    }
     const charges = new Set(rs.items.map((r) => (typeof r.charge === "string" ? r.charge : r.charge?.id)).filter(Boolean));
     for (const ch of charges) {
       try { const r = await reconcileCharge({ store, adapter, chargeId: ch, account, log }); out.refunds_charges++; if (r?.outcome === "parcial" || r?.outcome === "aguarda_balance_transaction" || r?.outcome === "modo_incompativel") complete = false; }
@@ -437,7 +443,8 @@ export async function openCheckout({ registry, store, pay, providerId, houseAcco
 
 /** Rede de segurança: confere no provedor se foi pago. */
 export async function syncPayment({ registry, store, pay, log = console }) {
-  if (pay.status !== "pendente" || !pay.provider_ref || !pay.stripe_account_id) return { status: pay.status };
+  // "falhou" também é conferido: a reserva pode ter vencido DEPOIS de a pessoa pagar e antes de o aviso chegar.
+  if ((pay.status !== "pendente" && pay.status !== "falhou") || !pay.provider_ref || !pay.stripe_account_id) return { status: pay.status };
   const adapter = registry.forPayment(pay);
   const s = await adapter.getCheckout({ ref: pay.provider_ref, account: pay.stripe_account_id });
   assertObjectMode(adapter, s, "sessão paga (rede de segurança)");
@@ -535,13 +542,46 @@ export async function settlePending({ registry, store, scope = null, log = conso
   return { refunded, failed };
 }
 
+/** Rotina de 10 em 10 minutos: cobranças da última hora e meia sem confirmação. Quem pagou, com o aviso perdido e sem voltar ao app, é confirmado aqui. */
+export async function recheckRecent({ registry, store, log = console }) {
+  if (typeof store.paymentsToRecheck !== "function") return { recovered: 0 };
+  let recovered = 0, list = [];
+  try { list = await store.paymentsToRecheck(); } catch (e) { log.error("recheck_list_failed", msg(e)); } // não derruba os reembolsos desta rodada
+  for (const pay of list) {
+    const before = pay.status;
+    try {
+      const s = await syncPayment({ registry, store, pay, log });
+      if (s.status !== before) { recovered++; log.error("payment_recovered", pay.id, before); }
+    } catch (e) { log.error("recheck_failed", pay.id, msg(e)); }
+  }
+  return { recovered };
+}
+
+/**
+ * Conciliação diária: sessão PAGA no Stripe cujo pagamento não está confirmado aqui. Rede final para aviso que nunca chegou.
+ * Sem pagamento correspondente, ou com outra sessão registrada, nada é confirmado sozinho: vira divergência visível.
+ */
+async function recoverPaidSession({ registry, store, adapter, session, account, log }) {
+  if (session?.payment_status !== "paid" || !modeProof(adapter.mode, session)) return false;
+  const ref = String(session.id), pay = await findPayment(store, adapter.id, { ref, paymentId: session.metadata?.payment_id ?? null });
+  if (!pay) { await dvRecord(store, adapter, ref, "sessao_paga_sem_pagamento", Number(session.amount_total ?? 0)); return false; }
+  try { assertSameTransaction(pay, { provider: adapter.id, ref, account }); } catch (e) {
+    await dvRecord(store, adapter, ref, "sessao_paga_divergente", Number(session.amount_total ?? 0), null, { payment_id: pay.id, motivo: msg(e) }); return false;
+  }
+  const before = pay.status, s = await syncPayment({ registry, store, pay, log });
+  if (s.status === before) return false;
+  log.error("payment_recovered", pay.id, before);
+  return true;
+}
+
 /** Rotina agendada: reembolsos pendentes de qualquer pessoa + tarifas e vínculos que ficaram sem registro. */
 export async function sweep({ registry, store, log = console, action = null }) {
   if (action === "reconcile") return reconcileRecent({ registry, store, log });
+  const p = await recheckRecent({ registry, store, log }); // antes dos reembolsos: um pagamento atrasado pode virar devolução nesta mesma rodada
   const r = await settlePending({ registry, store, scope: null, log });
   const f = await reconcileFees({ registry, store, log });
   const k = await linkMissingReferences({ registry, store, log });
-  return { ...r, ...f, ...k };
+  return { ...p, ...r, ...f, ...k };
 }
 
 export { ProviderError, DivergenceError, CheckoutStateError };

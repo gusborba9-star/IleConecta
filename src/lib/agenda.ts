@@ -100,7 +100,7 @@ export async function fetchBusyItems(ownerId: string): Promise<BusyItem[]> {
   }
   for (const e of events.data ?? []) out.push({ startsAt: String(e.starts_at), endsAt: new Date(new Date(String(e.starts_at)).getTime() + Number(e.duration_min) * 60000).toISOString(), label: `Ritual: ${e.title}` });
   for (const b of blocks.data ?? []) out.push({ startsAt: String(b.starts_at), endsAt: String(b.ends_at), label: b.note ? `Bloqueio: ${b.note}` : "Bloqueio" });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }); // depois das 21h, o dia em UTC já é amanhã
   out.push(...calendarOccurrences(cal.items.map((c) => ({ title: c.title, onDate: c.date, onTime: c.time, yearly: c.yearly })), today, 60));
   return out;
 }

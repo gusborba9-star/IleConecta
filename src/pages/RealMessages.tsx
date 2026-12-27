@@ -1,6 +1,6 @@
 import { useConfirm } from "@/components/base/Confirm";
 import MemberRequestCard from "@/components/members/MemberRequestCard";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Bot, CalendarClock, Check, CheckCheck, Paperclip, Send, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
@@ -22,7 +22,7 @@ import ChatPremiumStrip from "@/components/premium/ChatPremiumStrip";
 import { useOwnerPlan } from "@/lib/housePlan";
 import { isPlaceholderText, prepareFile, sendAttachment, uploadFile } from "@/lib/chatFiles";
 import {
-  deleteMessage, fetchIBlocked, fetchMessages, fetchPeer, markConversationRead, listConversations, openConversation, sendDirect, subscribeMessages,
+  deleteMessage, fetchIBlocked, fetchMessages, fetchPeer, MESSAGES_PAGE, markConversationRead, listConversations, openConversation, sendDirect, subscribeMessages,
   type ChatMessage, type ConversationRow, type Peer,
 } from "@/lib/messaging";
 import { cn, timeAgo } from "@/lib/utils";
@@ -41,6 +41,11 @@ export default function RealMessages() {
   const [peer, setPeer] = useState<Peer | null>(null);
   const [handoff, setHandoff] = useState<Handoff | null>(null);
   const [msgs, setMsgs] = useState<ChatMessage[]>([]);
+  const [limit, setLimit] = useState(MESSAGES_PAGE);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  // Conversa que está na tela agora: resposta atrasada de outra conversa é descartada.
+  const openRef = useRef(otherId);
+  openRef.current = otherId;
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -56,14 +61,15 @@ export default function RealMessages() {
   // Abre a conversa escolhida (cria se for nova) e carrega o interlocutor.
   useEffect(() => {
     let alive = true;
+    // Trocar de conversa fecha a anterior na hora: sem isto, o que se digitasse antes de a nova abrir ia para a pessoa anterior.
     setMsgs([]);
     setNotice(null);
     setHandoff(null);
-    if (!otherId || !me) {
-      setConvId(null);
-      setPeer(null);
-      return;
-    }
+    setConvId(null);
+    setPeer(null);
+    setText("");
+    setLimit(MESSAGES_PAGE);
+    if (!otherId || !me) return;
     void (async () => {
       const [cid, p] = await Promise.all([openConversation(otherId), fetchPeer(otherId)]);
       if (!alive) return;
@@ -115,16 +121,21 @@ export default function RealMessages() {
     };
   }, [otherId, peerIsHouse]);
 
+  const limitRef = useRef(limit);
+  limitRef.current = limit;
+  const anchorRef = useRef<number | null>(null); // distância até o fim da lista, para não perder o ponto de leitura ao carregar as anteriores
   const refreshThread = useCallback(async () => {
+    const mine = () => openRef.current === otherId;
     if (convId) {
-      const list = await fetchMessages(convId);
+      const list = await fetchMessages(convId, limit);
+      if (!mine() || limitRef.current > limit) return; // outra conversa, ou uma leitura mais curta que a tela já mostra
       setMsgs(list);
       if (me && document.visibilityState === "visible" && list.some((m) => m.senderId !== me && !m.read)) void markConversationRead(convId);
     }
-    if (otherId) setPeer(await fetchPeer(otherId));
-    if (convId) setHandoff(await fetchHandoff(convId));
+    if (otherId) { const p = await fetchPeer(otherId); if (!mine()) return; setPeer(p); }
+    if (convId) { const h = await fetchHandoff(convId); if (!mine()) return; setHandoff(h); }
     await refreshList();
-  }, [convId, otherId, me, refreshList]);
+  }, [convId, otherId, me, limit, refreshList]);
 
   const refreshRef = useRef(refreshThread);
   refreshRef.current = refreshThread;
@@ -143,7 +154,24 @@ export default function RealMessages() {
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [msgs.length]);
+  }, [msgs.at(-1)?.id]); // eslint-disable-line react-hooks/exhaustive-deps -- só desce quando chega mensagem nova, não ao carregar as anteriores
+
+  const loadOlder = async () => {
+    if (!convId || loadingOlder) return;
+    setLoadingOlder(true);
+    const list = await fetchMessages(convId, limit + MESSAGES_PAGE);
+    setLoadingOlder(false);
+    if (openRef.current !== otherId) return;
+    const el = listRef.current;
+    anchorRef.current = el ? el.scrollHeight - el.scrollTop : null;
+    setLimit(limit + MESSAGES_PAGE);
+    setMsgs(list);
+  };
+  useLayoutEffect(() => { // depois de desenhar e antes de aparecer: a pessoa continua lendo no mesmo ponto
+    const el = listRef.current;
+    if (el && anchorRef.current !== null) el.scrollTop = el.scrollHeight - anchorRef.current;
+    anchorRef.current = null;
+  }, [msgs]);
 
   // "Pedir horário à casa": a conversa abre com a mensagem pronta citando o serviço (a pessoa ajusta e envia).
   const askTitle = query.get("t");
@@ -193,7 +221,9 @@ export default function RealMessages() {
         setNotice("Não é possível enviar mensagens nesta conversa.");
       } else if (res === "error") {
         toast.error("Não foi possível enviar esta mensagem. Tente novamente.");
-        setText(msg);
+        if (openRef.current === otherId) setText(msg);
+      } else if (typeof res === "object") {
+        if (openRef.current === otherId) { setNotice(res.limit); setText(msg); }
       } else if (houseOffline && !notice) setNotice("A casa está offline e verá a sua mensagem quando voltar.");
     }
     await refreshRef.current();
@@ -231,6 +261,7 @@ export default function RealMessages() {
     const res = await sendAttachment(convId, me, up, text);
     if (res === "ok") setText("");
     else if (res === "blocked") setNotice("Não é possível enviar mensagens nesta conversa.");
+    else if (typeof res === "object") setNotice(res.limit);
     else toast.error("Não foi possível enviar o arquivo. Tente novamente.");
     await refreshRef.current();
     setBusy(false);
@@ -295,6 +326,9 @@ export default function RealMessages() {
             {otherId && (iAmHouse !== peer.isHouse) && <MemberRequestCard otherId={otherId} />}
             {convId && <HandoffBar conversationId={convId} handoff={handoff} viewer={iAmHouse && peer && !peer.isHouse ? "house" : "client"} always={!!(iAmHouse && myAssistant && peer && !peer.isHouse)} onChange={() => void refreshRef.current()} />}
             <div ref={listRef} className="flex-1 overflow-y-auto overscroll-contain px-2.5 py-3 sm:px-4 bg-muted/30" aria-live="polite">
+              {msgs.length >= limit && (
+                <div className="mb-3 text-center"><Button size="sm" variant="outline" disabled={loadingOlder} onClick={() => void loadOlder()}>{loadingOlder ? "Carregando…" : "Ver mensagens anteriores"}</Button></div>
+              )}
               {offlineHouse && assistantName && !handoff?.active && (
                 <div className="text-center text-xs text-muted-foreground flex items-center justify-center gap-1"><Bot className="h-3 w-3" /> A casa está offline agora. A assistente responde sobre serviços, rituais, vagas e valores.</div>
               )}

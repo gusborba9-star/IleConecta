@@ -375,9 +375,25 @@ test("diária: conta com cobrança antiga, sem pagamento recente, e disputa cria
   const w = world({ dispute: DP({ balance_transactions: [{ id: "txn_d0001", net: -11500, reporting_category: "dispute" }] }) });
   w.accounts = ["acct_1"]; // a única conta elegível não tem pagamento recente: a seleção não filtra por data
   const asked = []; w.store.reconcileAccounts = async (a) => { asked.push(Object.keys(a).sort().join()); return w.accounts.filter((x) => !a.after || x > a.after).slice(0, a.limit); };
-  const base = w.adapter.listSince; let since = null; w.adapter.listSince = async (a) => { since = a.sinceSec; return base(a); };
+  const base = w.adapter.listSince; let since = null; w.adapter.listSince = async (a) => { if (a.kind === "disputes") since = a.sinceSec; return base(a); };
   const o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent });
   assert.equal(o.disputes, 1); assert.equal(w.movements.size, 1); assert.equal(o.finished, true);
   assert.ok(asked.every((k) => k === "after,limit"), "a seleção de contas não recebe janela de data");
   assert.ok(since > Date.now() / 1000 - 5 * 86400, "a janela de tempo vale para a busca no Stripe");
+});
+
+test("diária: sessão paga no Stripe sem confirmação aqui é confirmada; sem pagamento ou de outra sessão vira divergência; outro modo não muda nada", async () => {
+  const roda = async (sessao, pay) => { const w = world(); w.accounts = ["acct_1"]; const conf = [], base = w.adapter.listSince; let pedido = null;
+    w.adapter.listSince = async (a) => { if (a.kind !== "checkout/sessions") return base(a); pedido = a; return { items: [sessao], complete: true }; };
+    w.store.paymentById = async () => pay; w.store.paymentByRef = async () => pay; w.store.paymentByProviderRef = async () => pay; w.store.confirm = async (p) => { conf.push(p.id); return "confirmado"; };
+    w.store.recordFee = async () => {}; w.store.recordReferences = async () => "registrada"; w.adapter.fetchFees = async () => null; w.adapter.fetchReferences = async () => null;
+    const o = await reconcileRecent({ registry: w.registry, store: w.store, log: silent }); return { o, conf, w, pedido }; };
+  const S = { id: "cs_1", livemode: false, payment_status: "paid", amount_total: 10000, metadata: { payment_id: "p1" } }, P = { id: "p1", provider: "stripe", provider_ref: "cs_1", stripe_account_id: "acct_1", status: "falhou" };
+  let r = await roda(S, P); assert.deepEqual(r.conf, ["p1"]); assert.equal(r.o.recovered, 1); assert.equal(r.pedido.status, "complete"); assert.ok(r.pedido.sinceSec < Date.now() / 1000 - 3.9 * 86400, "a janela das sessões começa um dia antes");
+  r = await roda(S, { ...P, status: "confirmado" }); assert.deepEqual(r.conf, []); assert.equal(r.o.recovered, 0);
+  r = await roda({ ...S, payment_status: "unpaid" }, P); assert.deepEqual(r.conf, []);
+  r = await roda({ ...S, livemode: true }, P); assert.deepEqual(r.conf, []);
+  const dv = (w) => JSON.stringify(w.div);
+  r = await roda(S, null); assert.deepEqual(r.conf, []); assert.match(dv(r.w), /sessao_paga_sem_pagamento/);
+  r = await roda(S, { ...P, provider_ref: "cs_outra" }); assert.deepEqual(r.conf, []); assert.match(dv(r.w), /sessao_paga_divergente/);
 });

@@ -90,8 +90,12 @@ jobs:
           sh tests/jornadas/binarios.sh
       - run: sh scripts/local/subir_postgres.sh
       - run: npx playwright test -c playwright.jornadas.config.mjs
+      - name: Quem não é dono não lê nem altera (funções e tabelas, com os dados que as jornadas deixaram)
+        run: node tests/acesso/varredura.mjs
       - name: Ensaio financeiro no simulador (venda, reembolso, disputa, saldo da conta)
         run: bash tests/ensaio/rodar.sh
+      - name: Dinheiro em sequências aleatórias (três sementes fixas)
+        run: for s in 4 6 11; do bash tests/ensaio/rodar.sh --aleatorio "$s" 300 || exit 1; done
       - name: Guardar relatório de falhas
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

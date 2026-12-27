@@ -123,8 +123,8 @@ export function createStripeAdapter({ secret, webhookSecret, apiVersion = STRIPE
       return { livemode: fee.livemode, items: r.items, complete: r.complete };
     },
     /** Janela independente de aviso: reembolsos ou contestações criados desde `sinceSec` na conta da casa (paginada, teto de páginas). */
-    async listSince({ kind, sinceSec, account, maxPages = 10 }) {
-      return pageAll(`/v1/${kind}?created[gte]=${Math.floor(sinceSec)}`, { account, maxPages });
+    async listSince({ kind, sinceSec, account, maxPages = 10, status = null }) {
+      return pageAll(`/v1/${kind}?created[gte]=${Math.floor(sinceSec)}${status ? `&status=${encodeURIComponent(status)}` : ""}`, { account, maxPages });
     },
     async getDispute({ id, account }) {
       return call(`/v1/disputes/${encodeURIComponent(id)}`, { account });

@@ -21,8 +21,9 @@ m(ordem, num, etapa, aplicada) as (values
   (15, '0250', 'P6', coalesce((select l.lanname = 'plpgsql' from pg_proc p join pg_namespace s on s.oid = p.pronamespace join pg_language l on l.oid = p.prolang where s.nspname = 'public' and p.proname = 'house_visible_to_me'), false)),
   (16, '0251', 'P6', exists(select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.proname = 'ai_budget_open')),
   (17, '0252', 'P6', exists (select 1 from f where nome = 'ledger_open_late_payment')),
-  (18, '0241', 'P8', to_regclass('public.cron_edge_runs') is not null),
-  (19, '0242', 'P8', to_regclass('public.payment_disputes') is not null)),
+  (18, '0253', 'P6', exists (select 1 from f where nome = 'schedule_reminders')),
+  (19, '0241', 'P8', to_regclass('public.cron_edge_runs') is not null),
+  (20, '0242', 'P8', to_regclass('public.payment_disputes') is not null)),
 k as (select count(*) filter (where aplicada) q, coalesce(max(ordem) filter (where aplicada), 0) u from m),
 e as (select coalesce(string_agg(etapa, ', ' order by o) filter (where todas), 'nenhuma (0230)') feitas, coalesce(string_agg(etapa, ', ' order by o) filter (where alguma and not todas), '') meio
       from (select etapa, min(ordem) o, bool_and(aplicada) todas, bool_or(aplicada) alguma from m group by etapa) x),

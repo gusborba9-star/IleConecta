@@ -33,6 +33,12 @@ export function createStore(admin) {
     async paymentById(id) {
       return must(await admin.from("payments").select(PAYMENT_COLS).eq("id", id).maybeSingle(), "payment_by_id");
     },
+    /** Cobranças abertas há pouco que seguem sem confirmação: a rotina confere no provedor se foram pagas (aviso perdido e cliente que não voltou). */
+    async paymentsToRecheck({ nowMs = Date.now(), minMinutes = 20, maxMinutes = 100, limit = 50 } = {}) {
+      const at = (m) => new Date(nowMs - m * 60000).toISOString();
+      return must(await admin.from("payments").select(PAYMENT_COLS).in("status", ["pendente", "falhou"]).not("provider_ref", "is", null).not("stripe_account_id", "is", null)
+        .gte("created_at", at(maxMinutes)).lte("created_at", at(minMinutes)).order("created_at", { ascending: true }).limit(limit), "payments_to_recheck") ?? [];
+    },
     async paymentByChargeRef(provider, chargeRef) {
       return must(await admin.from("payments").select(PAYMENT_COLS).eq("provider", provider).eq("provider_charge_ref", chargeRef).maybeSingle(), "payment_by_charge");
     },

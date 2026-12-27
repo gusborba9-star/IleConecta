@@ -68,7 +68,7 @@ export async function fetchMyRefunds(userId: string): Promise<RefundRequest[]> {
 export async function fetchMyPaidSources(): Promise<Set<string>> {
   const out = new Set<string>();
   if (!supabase) return out;
-  const { data } = await supabase.from("payments").select("reservation_id, order_id").eq("status", "confirmado").limit(500);
+  const { data } = await supabase.from("payments").select("reservation_id, order_id").eq("status", "confirmado").order("created_at", { ascending: false }).limit(500);
   for (const p of data ?? []) {
     if (p.reservation_id) out.add(String(p.reservation_id));
     if (p.order_id) out.add(String(p.order_id));

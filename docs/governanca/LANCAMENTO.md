@@ -9,7 +9,7 @@ Estados: **código** pronto · **CI** testado, com fornecedores simulados · **e
 | 1. Produto | 25 de 25 critérios do Blueprint: código e CI; site no ar | pôr no ar as partes que esperam o banco e as funções | objetivo 4 |
 | 2. Segurança | isolamento entre casas, RLS, exclusão de conta e auditoria: código e CI | segundo fator do dono; senha vazada recusada (Pro); varredura de segredos | janelas; dono |
 | 3. Backup | código e CI, com B2 emulado; arquitetura proposta | prova descartável → buckets → cópia real → **restauração comprovada** | conta B2 |
-| 4. Nivelamento | 21 migrations e 9 funções prontas; estados entre janelas ensaiados | janelas A, B e C; ajustes no GitHub e na Vercel | objetivo 3 |
+| 4. Nivelamento | 22 migrations e 9 funções prontas; estados entre janelas ensaiados | janelas A, B e C; ajustes no GitHub e na Vercel | objetivo 3 |
 | 5. Financeiro | os dois defeitos (reembolso pendente e cartão automático): corrigidos em código e CI; cobrança automática: externo, 20/20 | publicar nas janelas B e C; venda, reembolso e disputa no Stripe TEST real | objetivo 4 |
 | 6. Lançamento | desempenho remedido e no ar; custos projetados (`CUSTOS_E_MARGEM.md`); orçamento da IA em código e CI | Pro, Stripe LIVE, textos jurídicos, teto de IA | dono; advogado |
 
@@ -20,12 +20,12 @@ Estados: **código** pronto · **CI** testado, com fornecedores simulados · **e
 ## 1. As cinco categorias
 **Produto implementado.** Todos os módulos do Blueprint previstos para a abertura: contas, casas, descoberta, comunidade, serviços, rituais, agenda, proposta no chat, pagamentos, reembolsos, comissões, planos, créditos, equipe, membros, assistente, Conecta, destaque, suporte, moderação, recuperação de acesso, exclusão de conta, vídeo e administração.
 
-**Produto validado.** 62 jornadas no navegador, com login, API, banco e funções reais; Stripe, IA, e-mail e vídeo simulados (seção 2). Repetidas com o banco como está hoje em produção (0230), onde o segundo fator ainda não existe. Com Stripe TEST real: cobrança automática, 20/20.
+**Produto validado.** 76 jornadas no navegador, com login, API, banco e funções reais; Stripe, IA, e-mail e vídeo simulados (seção 2). Repetidas com o banco como está hoje em produção (0230), onde o segundo fator ainda não existe. Com Stripe TEST real: cobrança automática, 20/20.
 
 **Código pronto, ainda não publicado.**
 | O quê | Onde entra |
 |---|---|
-| 0231 e 0232; 0238 a 0240; 0234, 0235, 0243, 0244 a 0252 | janela A |
+| 0231 e 0232; 0238 a 0240; 0234, 0235, 0243, 0244 a 0253 | janela A |
 | `purge-files`, `account-recovery`, `support-admin`, `video`, `platform-billing` (inclui guardar o cartão mesmo se a casa fechar a página do provedor), `push-notify`, `conecta`, `assistant-chat` | janela B |
 | 0241, 0242 e `payments` (inclui o fechamento do reembolso por cancelamento) | janela C |
 | 0236 e 0237 | cerca de 30 dias depois da abertura |

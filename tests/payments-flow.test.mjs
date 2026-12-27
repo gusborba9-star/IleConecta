@@ -539,7 +539,19 @@ test("sync: não pago continua pendente", async () => {
 test("rotina: reembolsos pendentes + tarifas faltantes", async () => {
   const c = setup([{ ...confirmedPay, reservation_id: "r9" }]);
   c.store.sources = [{ kind: "reserva", id: "r9" }];
-  assert.deepEqual(await core.sweep({ registry: c.registry, store: c.store, log: quiet }), { refunded: 1, failed: 0, fees_done: 0, fees_failed: 0, refs_done: 1, refs_failed: 0 });
+  assert.deepEqual(await core.sweep({ registry: c.registry, store: c.store, log: quiet }), { recovered: 0, refunded: 1, failed: 0, fees_done: 0, fees_failed: 0, refs_done: 1, refs_failed: 0 });
+});
+
+test("rotina: quem pagou com o aviso perdido é confirmado; quem não pagou fica como está; erro em um não para os outros", async () => {
+  for (const status of ["pendente", "falhou"]) {
+    const c = setup(); const p = c.store.payments.get("p1"); p.status = status; c.store.paymentsToRecheck = async () => [{ ...p, id: "px", provider_ref: "cs_erro", stripe_account_id: null }, p];
+    assert.equal((await core.recheckRecent({ registry: c.registry, store: c.store, log: quiet })).recovered, 1); assert.equal(c.store.log.confirm, 1);
+  }
+  const c = setup(undefined, { paid: false }); c.store.paymentsToRecheck = async () => [c.store.payments.get("p1")];
+  assert.equal((await core.recheckRecent({ registry: c.registry, store: c.store, log: quiet })).recovered, 0); assert.equal(c.store.log.confirm, 0);
+  const q = setup(); const bom = q.store.payments.get("p1"), real = q.registry.forPayment; q.registry = { ...q.registry, byId: q.registry.byId, forPayment: (p) => { if (p.id === "ruim") throw new Error("rede"); return real.call(q.registry, p); } };
+  q.store.paymentsToRecheck = async () => { throw new Error("banco"); }; assert.equal((await core.sweep({ registry: q.registry, store: q.store, log: quiet })).recovered, 0, "a rotina segue com os reembolsos");
+  q.store.paymentsToRecheck = async () => [{ ...bom, id: "ruim" }, bom]; assert.equal((await core.recheckRecent({ registry: q.registry, store: q.store, log: quiet })).recovered, 1);
 });
 
 // ---------- propriedade da trava (lease com dono) ----------

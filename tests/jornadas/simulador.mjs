@@ -31,16 +31,17 @@ export function criarSimulador({ funcoes }) {
     let r; for (let i = 0; i < repetir; i++) r = await aviso(s.account ? "payments" : "platform-billing", ev);
     return r;
   }
-  const publica = (s) => ({ id: s.id, object: "checkout.session", livemode: false, mode: s.mode, status: s.status, payment_status: s.payment_status, payment_intent: s.payment_intent, amount_total: s.amount_total, currency: "brl", url: s.url, metadata: s.metadata, client_reference_id: s.ref, customer: s.customer ?? null });
+  const publica = (s) => ({ id: s.id, object: "checkout.session", created: s.created, livemode: false, mode: s.mode, status: s.status, payment_status: s.payment_status, payment_intent: s.payment_intent, amount_total: s.amount_total, currency: "brl", url: s.url, metadata: s.metadata, client_reference_id: s.ref, customer: s.customer ?? null });
   function stripe(metodo, caminho, query, raw, conta) {
     const p = pares(raw), k = `${metodo} ${caminho}`; let m;
     const meta = (pre) => Object.fromEntries(Object.entries(p).filter(([c]) => c.startsWith(`${pre}[`)).map(([c, v]) => [c.slice(pre.length + 1, -1), v]));
     if (k === "POST /v1/checkout/sessions") {
-      const cs = id("cs_test"); const s = { id: cs, mode: p.mode ?? "payment", status: "open", payment_status: "unpaid", payment_intent: null, amount_total: valor(p), account: conta, fee: Number(p["payment_intent_data[application_fee_amount]"] ?? 0) || null, metadata: meta("metadata"),
+      const cs = id("cs_test"); const s = { id: cs, created: agora(), mode: p.mode ?? "payment", status: "open", payment_status: "unpaid", payment_intent: null, amount_total: valor(p), account: conta, fee: Number(p["payment_intent_data[application_fee_amount]"] ?? 0) || null, metadata: meta("metadata"),
         meta_pi: Object.fromEntries(Object.entries(p).filter(([c]) => c.startsWith("payment_intent_data[metadata]")).map(([c, v]) => [c.match(/\]\[(.+)\]$/)[1], v])), ref: p.client_reference_id ?? null, ok: String(p.success_url ?? "").replace("{CHECKOUT_SESSION_ID}", cs), nao: p.cancel_url, titulo: p["line_items[0][price_data][product_data][name]"] ?? "Cartão", customer: p.customer, params: p, url: `https://checkout.stripe.com/c/pay/${cs}` };
       st.sessoes.set(cs, s); return [200, publica(s)];
     }
-    if (k === "GET /v1/checkout/sessions") return [200, lista([porPi(query.get("payment_intent"))].filter(Boolean).map(publica))];
+    if (k === "GET /v1/checkout/sessions" && query.get("payment_intent")) return [200, lista([porPi(query.get("payment_intent"))].filter(Boolean).map(publica))];
+    if (k === "GET /v1/checkout/sessions") return [200, lista([...st.sessoes.values()].filter((x) => (x.account ?? null) === conta && x.created >= Number(query.get("created[gte]") ?? 0) && (!query.get("status") || x.status === query.get("status"))).map(publica))];
     if ((m = k.match(/^GET \/v1\/checkout\/sessions\/(.+)$/))) {
       const s = st.sessoes.get(m[1]); if (!s || (s.account ?? null) !== conta) return [404, { error: { message: `No such checkout.session: ${m[1]}` } }];
       const o = publica(s); if (query.get("expand[0]")?.startsWith("payment_intent") && s.payment_intent) o.payment_intent = { id: s.payment_intent, latest_charge: cobranca(s) };
@@ -56,7 +57,7 @@ export function criarSimulador({ funcoes }) {
       const resta = s.amount_total - vivos(s.payment_intent), amount = p.amount ? Number(p.amount) : resta;
       if (amount <= 0 || amount > resta) return [400, { error: { code: "charge_already_refunded", message: "Charge has already been refunded." } }];
       const r = { id: id("re"), object: "refund", status: "succeeded", amount, currency: "brl", charge: `ch_${s.payment_intent}`, payment_intent: s.payment_intent, created: agora(), metadata: meta("metadata"), balance_transaction: id("txn") };
-      st.estornos.push(r); if (p.refund_application_fee === "true" && s.fee) st.comissoes.push({ id: id("fr"), object: "fee_refund", pi: s.payment_intent, fee: `fee_${s.payment_intent}`, amount: Math.round((s.fee * amount) / s.amount_total), created: agora(), balance_transaction: id("txn") });
+      st.estornos.push(r); if (p.refund_application_fee === "true" && s.fee) st.comissoes.push({ id: id("fr"), object: "fee_refund", pi: s.payment_intent, fee: `fee_${s.payment_intent}`, amount: Math.min(Math.round((s.fee * amount) / s.amount_total), s.fee - st.comissoes.filter((f) => f.pi === s.payment_intent).reduce((a, f) => a + f.amount, 0)) /* nunca devolve mais comissão do que cobrou */, created: agora(), balance_transaction: id("txn") });
       evento("charge.refunded", cobranca(s), s.account); evento("refund.created", r, s.account); return [200, r];
     }
     // ----- usados só pelo ensaio financeiro (tests/ensaio): pagar sem navegador, avisos, contestação e saldo da conta

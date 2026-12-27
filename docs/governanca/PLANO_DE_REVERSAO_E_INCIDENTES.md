@@ -131,7 +131,7 @@ Detalhe, pré-checks e confirmações de cada etapa: `PLANO_PROMOCAO_UNICO_0231_
 | Etapa | Como reverter | Observação |
 |---|---|---|
 | P0/P1 merges | *Instant Rollback* da Vercel para o deploy anterior | o código das funções só muda quando publicado (P7/P8) |
-| P4–P6 migrations | `rollback/NNNN_rollback.sql` na ordem inversa (0252, 0251, 0250, 0249, 0248, 0247, 0246, 0245, 0244, 0243, 0235, 0234; 0240, 0239, 0238; 0232, 0231) | arquivam o histórico em `*_arquivo_NNNN`; reaplicar restaura; schema volta ao de 0230 |
+| P4–P6 migrations | `rollback/NNNN_rollback.sql` na ordem inversa (0253, 0252, 0251, 0250, 0249, 0248, 0247, 0246, 0245, 0244, 0243, 0235, 0234; 0240, 0239, 0238; 0232, 0231) | arquivam o histórico em `*_arquivo_NNNN`; reaplicar restaura; schema volta ao de 0230 |
 | P7 funções | republicar a fonte salva em P2 (ordem inversa) | uma por vez |
 | P8 janela | ordem inversa: republicar `payments` anterior → `0242_rollback` → `0241_rollback` | **nunca reverter a 0241 com a 0242 aplicada** (a rotina relativa quebraria; o `0241_rollback.sql` recusa — provado em `verify_rollback_0238_0242`) |
 | P9 H2 | desativar `payments-reconcile`; reverter 0242 se houver lançamento errado | o livro é imutável: erro se corrige com lançamento compensatório, nunca com edição |

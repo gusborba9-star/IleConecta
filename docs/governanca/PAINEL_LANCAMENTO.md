@@ -1,16 +1,16 @@
-# Painel de lançamento — estado vigente em 26/12/2026
+# Painel de lançamento — estado vigente em 27/12/2026
 
 Estados: **testado** = provado localmente ou no CI · **pilha real** = provado no Supabase real local (CI) · **simulado** = o fornecedor externo é de mentira · **pendente** = depende de autorização, credencial ou serviço externo · **no ar** = em produção. Divergências, uma a uma: `MATRIZ_NIVELAMENTO.md`. P2 e P3 pelo celular: `ROTEIRO_P2_P3_CELULAR.md`. Roteiro e detalhe: `FECHAMENTO_TECNICO_2026-12-24.md`. Histórico: `historico/PAINEL_LANCAMENTO_ATE_2026-12-23.md`.
 
 | Camada | Estado | Evidência |
 |---|---|---|
-| Produto, ponta a ponta | **testado**: 62 jornadas e 82 telas no navegador, com login, API, banco e 10 funções reais; também com o banco como está hoje (0230) · fornecedores externos **simulados** | `tests/jornadas/`; `LANCAMENTO.md` |
-| Site | **no ar** no SHA `7c11894` (`main`, #447 a #452 integradas); domínio principal e `www` | Vercel, `version.json` |
+| Produto, ponta a ponta | **testado**: 76 jornadas e as telas no navegador, com login, API, banco e 10 funções reais; também com o banco como está hoje (0230) · fornecedores externos **simulados** | `tests/jornadas/`; `LANCAMENTO.md` |
+| Site | **no ar** sempre no SHA da `main` (cada integração publica sozinha; confira em `version.json`); domínio principal e `www` | Vercel, `version.json` |
 | Banco hospedado | **no ar** na 0230; **idêntico ao repositório até a 0230** (3.069 objetos iguais, 1 diferença textual aceita) | `comparar.mjs banco` com a impressão digital lida em 25/12 |
-| Migrations 0231, 0232, 0234–0252 (**21**) | testado e ensaiado do estado do hospedado até o P8 · **pendente** de promoção | `verify_promocao`, `verify_*`, job `pilha` |
+| Migrations 0231, 0232, 0234–0253 (**22**) | testado e ensaiado do estado do hospedado até o P8 · **pendente** de promoção | `verify_promocao`, `verify_*`, job `pilha` |
 | Migration 0233 | **proibida** (substituída pela 0241) | lista branca do `PACOTE_OPERACIONAL_P2.md`; testes |
 | Funções de borda | 9 das 10 à frente do hospedado (só `send-email` igual) · testado · **pendente** de publicação | comparação fonte a fonte em 25/12 |
-| Financeiro Connect (`payments` + 0242) | testado ponta a ponta com a função real · Stripe **simulado** · H2 **pendente** | `run_e2e.mjs` 128/128 (novo caso: o aviso do Stripe nunca chega) |
+| Financeiro Connect (`payments` + 0242) | testado ponta a ponta com a função real · Stripe **simulado** · H2 **pendente** | `run_e2e.mjs`; ensaio de 68 conferências; sequências aleatórias com o saldo batendo no centavo |
 | Cobrança da plataforma (`platform-billing`) | **V1 aprovado: 20/20** com Stripe TEST real, em sandbox isolada (25/12) · publicação **pendente** | execução 51878564317; 2 furos de tarifa corrigidos na 0243 (não aplicada) |
 | Segundo fator (MFA) | **pilha real** (cadastro, código, aal2, exigência) · em produção **pendente** (0 fatores cadastrados) | job `pilha` |
 | Rotinas | no ar: 38 ativas, sem falha do agendador em 7 dias, **mas de 1 a 4 em cerca de 187 chamadas estouram o tempo a cada 6 h** sem ninguém ver · a correção (0234/0241) está **pendente** | leitura de `cron.job_run_details` e `net._http_response` |

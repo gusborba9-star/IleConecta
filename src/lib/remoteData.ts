@@ -61,7 +61,7 @@ export async function fetchRemoteHouses(): Promise<HouseUser[]> {
     .from("houses")
     .select("id, owner_id, name, category, tags, cover_url, verified, offerings, created_at, profiles!houses_owner_id_fkey(avatar_url, bio, city, state, country, created_at)")
     .order("created_at", { ascending: false })
-    .limit(200);
+    .limit(500); // sem isso, passada a casa de número 200, as mais antigas somem do Descobrir
   if (error || !data) {
     console.error("Ilê Conecta: não foi possível carregar as casas.", error?.message);
     return [];

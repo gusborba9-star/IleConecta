@@ -97,23 +97,34 @@ function toAction(v: unknown): ChatMessage["action"] {
   return a && (a.target === "ritual" || a.target === "service" || a.target === "proposal") && typeof a.id === "string" ? { target: a.target, id: a.id } : null;
 }
 
-export async function fetchMessages(conversationId: string): Promise<ChatMessage[]> {
+/** Quantas mensagens a conversa carrega por vez. */
+export const MESSAGES_PAGE = 200;
+
+/** As `limit` mensagens MAIS NOVAS da conversa, da mais antiga para a mais nova. (Pedir em ordem crescente com limite travava a conversa nas 200 primeiras.) */
+export async function fetchMessages(conversationId: string, limit = MESSAGES_PAGE): Promise<ChatMessage[]> {
   if (!supabase) return [];
-  const query = (cols: string) => supabase!.from("messages").select(cols).eq("conversation_id", conversationId).order("created_at", { ascending: true }).limit(200);
+  const query = (cols: string) => supabase!.from("messages").select(cols).eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(limit);
   // Se a coluna "action" ainda não existe no banco, cai para a leitura sem ela.
   let res = await query(`${MSG_COLS}, action, staff_name`);
   if (res.error) res = await query(`${MSG_COLS}, action`);
   if (res.error) res = await query(MSG_COLS);
   const rows = (res.data ?? []) as unknown as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+  rows.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   return rows.map((m) => ({ id: String(m.id), senderId: String(m.sender_id), text: String(m.text), fromAssistant: Boolean(m.from_assistant), createdAt: String(m.created_at), read: Boolean(m.read), deliveredAt: m.delivered_at ?? null, deletedAt: m.deleted_at ?? null, attachmentPath: m.attachment_path ?? null, attachmentType: m.attachment_type ?? null, attachmentName: m.attachment_name ?? null, attachmentSize: m.attachment_size ?? null, action: toAction(m.action), staffName: m.staff_name ?? null }));
 }
 
+export type SendResult = "ok" | "blocked" | "error" | { limit: string };
+/** Erro do banco → resultado do envio. O freio contra inundação (0253) traz a própria explicação. */
+export function sendFailure(message: string | undefined): SendResult {
+  const limit = /muitas_mensagens: (.+)/.exec(message ?? "")?.[1];
+  return limit ? { limit } : message?.includes("blocked") ? "blocked" : "error";
+}
+
 /** Mensagem direta (sem assistente). "blocked" quando o destinatário bloqueou quem envia. */
-export async function sendDirect(conversationId: string, senderId: string, text: string): Promise<"ok" | "blocked" | "error"> {
+export async function sendDirect(conversationId: string, senderId: string, text: string): Promise<SendResult> {
   if (!supabase) return "error";
   const { error } = await supabase.from("messages").insert({ conversation_id: conversationId, sender_id: senderId, text: text.slice(0, 2000), from_assistant: false });
-  if (!error) return "ok";
-  return error.message?.includes("blocked") ? "blocked" : "error";
+  return error ? sendFailure(error.message) : "ok";
 }
 
 /** Avisa quando chegar mensagem nova (ou mudança de leitura/exclusão) em qualquer conversa minha. Devolve a função de cancelar. */

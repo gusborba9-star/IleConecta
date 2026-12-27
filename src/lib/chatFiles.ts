@@ -1,3 +1,4 @@
+import { sendFailure, type SendResult } from "@/lib/messaging";
 import { supabase } from "@/lib/supabase";
 import { reportClientError } from "@/lib/clientErrors";
 
@@ -71,15 +72,14 @@ export async function uploadFile(bucket: "chat-files" | "report-evidence" | "rit
 }
 
 /** Anexa o arquivo já enviado a uma mensagem. */
-export async function sendAttachment(conversationId: string, senderId: string, f: UploadedFile, caption: string): Promise<"ok" | "blocked" | "error"> {
+export async function sendAttachment(conversationId: string, senderId: string, f: UploadedFile, caption: string): Promise<SendResult> {
   if (!supabase) return "error";
   const text = caption.trim() || (f.type === "application/pdf" ? "📄 Documento" : f.type.startsWith("video/") ? "🎥 Vídeo" : "📷 Foto");
   const { error } = await supabase.from("messages").insert({
     conversation_id: conversationId, sender_id: senderId, text: text.slice(0, 2000), from_assistant: false,
     attachment_path: f.path, attachment_type: f.type, attachment_name: f.name, attachment_size: f.size,
   });
-  if (!error) return "ok";
-  return error.message?.includes("blocked") ? "blocked" : "error";
+  return error ? sendFailure(error.message) : "ok";
 }
 
 const cache = new Map<string, { url: string; exp: number }>();

@@ -4,28 +4,18 @@
 // Uso: node scripts/stripe/ensaio_financeiro.mjs            (roda igual no simulador e no Stripe de teste; quem decide é a bancada)
 //      --conferir = só leitura: modo, isolamento e Connect. Não cria nada.
 // Para no primeiro FAIL. Nunca imprime chave: este programa não a conhece.
-import { LEGAL_VERSION } from "../../src/lib/legalCore.js";
-const API = "http://127.0.0.1:54331", T = Date.now().toString(36), INICIO = Math.floor(Date.now() / 1000) - 5;
-export const ESPERADAS = 62;
+import { ctl, http, pessoa, rpc, sql, um } from "../../tests/ensaio/cliente.mjs";
+const INICIO = Math.floor(Date.now() / 1000) - 5;
+export const ESPERADAS = 68;
 let total = 0, acct, real = false; const entregues = new Set(), pids = [];
 class Parada extends Error {}
 const ok = (n, c, d = "") => { total++; console.log(`${c ? "PASS" : "FAIL"} ${n}${c || d === "" ? "" : ` — ${typeof d === "string" ? d : JSON.stringify(d)}`.slice(0, 600)}`); if (!c) throw new Parada(n); };
 const igual = (n, a, b) => ok(n, JSON.stringify(a) === JSON.stringify(b), `veio ${JSON.stringify(a)}, esperado ${JSON.stringify(b)}`);
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
-const ctl = async (a, corpo = {}) => { const r = await fetch(`${API}/ctl/${a}`, { method: "POST", body: JSON.stringify(corpo) }), j = await r.json(); if (!r.ok) throw new Error(`ctl ${a}: ${JSON.stringify(j)}`.slice(0, 500)); return j; };
-const sql = (q, p = []) => ctl("sql", { sql: q, p }), um = async (q, p) => (await sql(q, p))[0];
-const http = async (c, tk, corpo) => { const r = await fetch(`${API}${c}`, { method: "POST", headers: { "content-type": "application/json", ...(tk ? { authorization: `Bearer ${tk}` } : {}) }, body: JSON.stringify(corpo) }); return { s: r.status, j: await r.json().catch(() => null) }; };
-const rpc = async (p, nome, args) => { const r = await http(`/rest/v1/rpc/${nome}`, p.tk, args); if (r.s >= 300) throw new Error(`${nome}: ${JSON.stringify(r.j)}`); return r.j; };
 const fn = (p, corpo) => http("/functions/v1/payments", p.tk, corpo);
 const stripe = async (metodo, caminho, form) => { const r = await ctl("stripe", { metodo, caminho, form, conta: acct }); return { s: r.status, j: r.corpo }; };
 const ler = async (caminho) => { const r = await stripe("GET", caminho); if (r.s !== 200) throw new Error(`leitura ${caminho.split("?")[0]}: ${r.s} ${r.j?.error?.message ?? ""}`); return r.j; };
 async function lerTudo(caminho) { const out = []; let depois = ""; for (let i = 0; i < 20; i++) { const p = await ler(`${caminho}${caminho.includes("?") ? "&" : "?"}limit=100${depois}`); out.push(...p.data); if (!p.has_more) return out; depois = `&starting_after=${p.data.at(-1).id}`; } throw new Error("lista longa demais"); }
-async function pessoa(nome, tipo) {
-  const email = `${nome.split(" ")[0].toLowerCase()}.${T}@example.com`, r = await http("/auth/v1/signup", null, { email, password: "Senha-Forte-2026!", data: { account_type: tipo, display_name: `${nome} ${T}`, city: "Natal", state: "RN", category: tipo === "casa" ? "Candomblé" : "" } });
-  if (!r.j?.access_token) throw new Error(`cadastro de ${nome}: ${r.s}`); const id = r.j.user.id;
-  for (const k of tipo === "casa" ? ["termos_casa"] : ["termos_cliente", "dados_sensiveis"]) await sql("insert into legal_consents(user_id, doc_key, doc_version) values ($1,$2,$3)", [id, k, LEGAL_VERSION]);
-  return { id, email, tk: r.j.access_token, nome };
-}
 const pag = (col, id) => um(`select id, status::text, provider_ref ref, provider_charge_ref ch, gross_cents::int bruto, fee_cents::int comissao, processor_fee_cents::int tarifa from payments where ${col}=$1 order by created_at desc limit 1`, [id]);
 const livro = async (pid) => Object.fromEntries((await sql("select entry_type k, sum(amount_cents)::int v from ledger_entries where payment_id=$1 and entry_type<>'taxa_provedor' group by 1 order by 1", [pid])).map((x) => [x.k, x.v]));
 const situacao = async (tab, id) => (await um(`select status::text s from ${tab} where id=$1`, [id])).s;
@@ -111,6 +101,11 @@ async function roteiro() {
   // ---------- 8. conciliação diária sem aviso
   v = simples; p = await pag("order_id", v.o); await devolver(1000, true); r = await ctl("rotina", { job: "payments-reconcile" }); igual("8.1 estorno sem aviso nenhum: a conciliação diária acha e lança", [r.status, await livro(v.pid)], [200, { bruto: 9000, casa: 8640, plataforma: 360 }]);
   const visto = JSON.parse(r.corpo); ok("8.2 a rodada percorreu tudo, sem erro nem sobra", !(visto.reconcile ?? visto).incomplete && !((visto.reconcile ?? visto).errors ?? []).length, visto); await entregar("charge.refunded", p.ch); igual("8.3 o aviso que chega depois não repete", await livro(v.pid), { bruto: 9000, casa: 8640, plataforma: 360 });
+  // pagou, o aviso se perdeu E a pessoa não voltou ao app: ninguém consulta o Stripe por ela
+  ev = await ritual(5); a = await reservar(bia, ev); r = await pagar(a.cs, 15000, CARTAO, bia); await sql("update reservations set expires_at=now()-interval '1 minute' where id=$1", [a.id]); await sql("select expire_stale_holds()"); igual("8.4 pagou, mas a vaga venceu sem o aviso", [r.s, await situacao("reservations", a.id), (await pag("reservation_id", a.id)).status], [200, "expirada", "falhou"]);
+  await sql("update payments set created_at=now()-interval '30 minutes' where id=$1", [a.pid]); r = await ctl("rotina", { job: "refund-sweep" }); igual("8.5 a rotina de 10 minutos confere no Stripe e confirma a vaga", [r.status, await situacao("reservations", a.id), await livro(a.pid)], [200, "confirmada", { bruto: 15000, casa: 12750, plataforma: 2250 }]); await ctl("rotina", { job: "refund-sweep" }); igual("8.6 rodar de novo não repete", await livro(a.pid), { bruto: 15000, casa: 12750, plataforma: 2250 });
+  v = await vender(bia, "Aviso perdido há horas", 7000); await sql("update payments set created_at=now()-interval '5 hours' where id=$1", [v.pid]); await ctl("rotina", { job: "refund-sweep" }); igual("8.7 fora da janela curta, espera a conciliação diária", (await pag("order_id", v.o)).status, "pendente");
+  await sql("update payment_reconcile_state set cycle_started_at=now()-interval '21 hours', last_complete_at=now()-interval '21 hours'"); r = await ctl("rotina", { job: "payments-reconcile" }); igual("8.8 a conciliação diária encontra a sessão paga e confirma o pedido", [r.status, await situacao("service_orders", v.o), await livro(v.pid)], [200, "confirmado", { bruto: 7000, casa: 6720, plataforma: 280 }]); await entregar("checkout.session.completed", v.cs); igual("8.9 o aviso atrasado não duplica", await livro(v.pid), { bruto: 7000, casa: 6720, plataforma: 280 });
   // ---------- 9. conferência final: cada cobrança e o saldo da conta
   await ctl("rotina", { job: "refund-sweep" }); const dif = []; for (const id of pids) { const x = await pag("id", id); if (!x.ch) { dif.push([id, "sem cobrança vinculada", x.status]); continue; } const c = await ler(`/v1/charges/${x.ch}?expand[]=application_fee&expand[]=balance_transaction`), z = await livro(id), esp = { bruto: c.amount - c.amount_refunded, plataforma: c.application_fee.amount - c.application_fee.amount_refunded, tarifa: c.balance_transaction.fee_details.filter((y) => y.type === "stripe_fee").reduce((s, y) => s + y.amount, 0) }, tem = { bruto: z.bruto ?? 0, plataforma: z.plataforma ?? 0, tarifa: (await um("select coalesce(sum(amount_cents),0)::int n from ledger_entries where payment_id=$1 and entry_type='taxa_provedor'", [id])).n }; if (JSON.stringify(esp) !== JSON.stringify(tem)) dif.push([x.ch, { stripe: esp, livro: tem }]); }
   igual("9.1 cobrança por cobrança: bruto, comissão e tarifa iguais aos do Stripe", dif, []);
