@@ -9,6 +9,7 @@ import { DOLAR_PADRAO, FUNCAO, PERIODOS, RESULTADO, dimensionar, lerDolar, perio
 const n = (x: number) => Number(x || 0).toLocaleString("pt-BR");
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const pc = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+const minuscula = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 const fino = (micro: number) => `US$ ${(micro / 1e6).toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })}`;
 
 /** Medição da IA: quanto custou, por casa, funcionalidade e modelo, e o que isso sugere para o teto e os pacotes de créditos. Só o dono vê. */
@@ -70,14 +71,14 @@ export default function AiUsageCard() {
         <Bloco titulo="Por casa">
           {rel.by_house.map((c) => (
             <li key={c.id} className="rounded-xl border border-border p-3 text-sm">
-              <div className="flex flex-wrap justify-between gap-x-3"><strong className="min-w-0 break-words">{c.house}</strong><span>{usd(c.micro)}</span></div>
+              <div className="flex flex-wrap justify-between gap-x-3"><strong className="min-w-0 break-words">{c.house}</strong><span className="shrink-0">{usd(c.micro)}</span></div>
               <p className="text-xs text-muted-foreground">{config.pricing.plans[c.plan as "base"]?.name ?? "Sem plano"} · {n(c.answers)} respostas{c.limit ? ` (franquia do mês: ${n(c.limit)})` : ""} · {n(c.sales)} com botão de pagamento · {n(c.handoffs)} passadas para a casa{c.credits ? ` · ${n(c.credits)} pagas com créditos` : ""}{c.lost ? ` · ${n(c.lost)} perdidas, ${usd(c.lost_micro)}` : ""}. Dia de maior gasto: {usd(c.peak_micro)}.</p>
             </li>
           ))}
-          {semCasa > 0 && <li className="flex justify-between gap-3 rounded-xl border border-border p-3 text-sm"><span>Fora das casas (Conecta e testes)</span><span>{usd(semCasa)}</span></li>}
+          {semCasa > 0 && <li className="flex justify-between gap-3 rounded-xl border border-border p-3 text-sm"><span>Fora das casas (Conecta e testes)</span><span className="shrink-0">{usd(semCasa)}</span></li>}
         </Bloco>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Bloco titulo="Por funcionalidade">{rel.by_feature.map((f) => <Linha key={f.op + f.outcome} a={`${FUNCAO[f.op] ?? f.op}: ${(RESULTADO[f.outcome] ?? f.outcome).toLowerCase()}`} b={`${usd(f.micro)} · ${n(f.uses)}`} />)}</Bloco>
+          <Bloco titulo="Por funcionalidade">{rel.by_feature.map((f) => <Linha key={f.op + f.outcome} a={`${FUNCAO[f.op] ?? f.op}: ${minuscula(RESULTADO[f.outcome] ?? f.outcome)}`} b={`${usd(f.micro)} · ${n(f.uses)}`} />)}</Bloco>
           <Bloco titulo="Por modelo">{rel.by_model.map((m) => <Linha key={m.model} a={m.model} b={`${usd(m.micro)} · ${n(m.uses)}`} />)}</Bloco>
         </div>
         {rel.denied.length > 0 && <Bloco titulo="Recusados pelos limites">{rel.denied.map((x) => <Linha key={x.reason} a={MOTIVO[x.reason] ?? x.reason} b={n(x.n)} />)}</Bloco>}
@@ -87,7 +88,7 @@ export default function AiUsageCard() {
           <p className="text-sm">No ritmo medido em {d.dias} {d.dias === 1 ? "dia" : "dias"}, 30 dias custam <strong>{usd(d.ritmo)}</strong>. Com folga de 50%, o teto seria <strong>US$ {d.tetoSugerido}</strong>. Se todas estas casas usassem a franquia inteira: {usd(d.cheia)}.</p>
           <ul className="space-y-1 text-sm">{d.porPlano.map((x) => <li key={x.plan}>{x.nome} ({x.casas} {x.casas === 1 ? "casa" : "casas"}): {usd(x.medio)} por casa ao mês{x.pct !== null ? `, ${pc(x.pct)} da mensalidade` : ""}. Franquia inteira: {usd(x.cheio)}{x.pctCheio !== null ? `, ${pc(x.pctCheio)}` : ""}.</li>)}</ul>
           <ul className="space-y-1 text-sm">{d.pacotes.map((x) => <li key={x.n}>Pacote de {x.n} respostas, vendido a {brl(x.preco)}: custa até {brl(x.custo)} ({pc(x.pct)}).</li>)}</ul>
-          <label className="block text-xs text-muted-foreground">Dólar usado nas contas (R$), com os 5,5% da compra de créditos<Input className="mt-1 max-w-32" inputMode="decimal" value={dolar} onChange={(e) => setDolar(e.target.value)} /></label>
+          <label className="block text-xs text-muted-foreground">Dólar usado nas contas (R$), com os 5,5% da compra de créditos<Input className="mt-1 block max-w-32" inputMode="decimal" value={dolar} onChange={(e) => setDolar(e.target.value)} /></label>
           {lerDolar(dolar) === null && <p role="alert" className="text-xs text-destructive">Informe um valor entre 1 e 50. Enquanto isso, vale {String(DOLAR_PADRAO).replace(".", ",")}.</p>}
         </section>}
       </>}
