@@ -41,7 +41,7 @@ Correções sobre a versão anterior: a `main` **não** estava protegida em 25/1
 | 20 | Cobrança automática (V1) | **20/20** com Stripe TEST real | idem | — | — | — | — | — | — | execução 51878564317 |
 | 21 | Livros × Stripe TEST | valores e reembolsos batem; faltam R$ 0,71 e R$ 1,20 de tarifa, explicados | sem furo novo | corrigido na 0243, não aplicada | médio | janelas A e B | 11, 13 | feito | — | confronto sem furo novo |
 | 22 | Webhooks de TESTE | sem `refund.*` nem `charge.dispute.*` | com eles | estorno externo e disputa não chegam | médio | ampliar no P9 | 12 | lista pronta | ampliar | H2 aprovada |
-| 23 | Estorno, disputa e comissão (H2) | provado com Stripe **simulado** (127/127) | provado em TEST | falta o real | **alto para abrir** | P9 | 12, 22 | roteiro pronto | executar | toda linha com o esperado |
+| 23 | Estorno, disputa e comissão (H2) | **68/68 com Stripe TEST real**, código da `main` (execução 52185154490, `main` em `5b6e2ea`) | provado no ambiente publicado | falta com a função publicada e o aviso entregue pelo Stripe | médio | P9 | 12, 22 | roteiro pronto | executar | toda linha com o esperado |
 | 24 | LIVE e planos | sem webhook LIVE; Supabase Free e Vercel Hobby | contas LIVE, Pro com PITR, plano comercial | não pode cobrar | **alto para abrir** | decisões de custo | 23 | — | contratar | cobrança real mínima conciliada |
 
 ### 2.1 Correções prontas para as divergências (nenhuma aplicada)
@@ -87,7 +87,7 @@ Releitura de 26/12: os mesmos 3 webhooks de teste, nenhum LIVE, nenhuma disputa 
 | Item | Estado | Por que não agora | Critério |
 |---|---|---|---|
 | V1 | **executado e aprovado: 20/20** em 25/12/2026 (execução 51878564317, `main` em `30b3d37`), sandbox isolada sem webhook | — | repetir só se o código de cobrança de `platform-billing` mudar antes do P7 |
-| H2 | **não executado** | exige P8 (0241, 0242, `payments`) e webhooks ampliados | cenários de `HOMOLOGACAO_API_REAL_LOCAL.md` + `h2_conferencia.sql` + confronto sem divergência nova |
+| H2 | ensaio antecipado **aprovado, 68/68** (27/12); no ambiente publicado, **não executado** | exige P8 (0241, 0242, `payments`) e webhooks ampliados | cenários de `HOMOLOGACAO_API_REAL_LOCAL.md` + `h2_conferencia.sql` + confronto sem divergência nova |
 Resíduo: 2 clientes de teste sem cartão na sandbox (19/12 e 25/12, marca `idempotencia_0235`), criados ao testar o conector. O validador se recusa a rodar nessa conta, inclusive para limpar: apagar no painel ou deixar, são inofensivos.
 
 ## 4. Caminho crítico
