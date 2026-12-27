@@ -40,7 +40,7 @@ Hashes (16 primeiros hex do sha256; conferidos por `tests/plano-promocao-hashes.
 | 0248 | `0b0a1356b68e8bb9` | `87b0b55001be8ec4` |
 | 0249 | `4bce85cdcba5b48c` | `52fdae3318412e73` |
 | 0250 | `3031031c1e841067` | `a0ff762403349277` |
-| 0251 | `1dee0e24b38bafc3` | `4ee95167ccd84e11` |
+| 0251 | `e3a9d5199f7b0e3c` | `ea4c8eccbe96b4df` |
 **0239 e 0242 corrigidas em 24/12/2026, antes de qualquer aplicação hospedada:** os identificadores reais do Stripe são `re_…`/`pyr_…` (reembolso de cartão / de Pix e outros meios) e `fr_…` (devolução de comissão). A versão anterior só aceitava `re_…` e `fre_…` (prefixo que não existe) e recusaria todo estorno parcial com comissão e todo estorno de Pix. Evidência: objetos reais do Stripe TEST. Use só os hashes acima.
 (O hash de 0235 que constava em `PACOTE_PROMOCAO_0234.md` estava defasado; corrigido.)
 
@@ -55,8 +55,8 @@ Hospedada = versão no Supabase hoje; repositório = pasta `supabase/functions/<
 | `purge-files` | v15 | #419+#420 `f8731d3`; `cf92cf7e…` | `runPurge` extraído; segredo em tempo constante | nenhuma | sim | baixo | melhora | sim (independente) |
 | `support-admin` | v18 | #419 `6212f50`; `9b7f49f0…` | segredo em tempo constante | nenhuma | sim | baixo | melhora | sim (independente) |
 | `push-notify` | v20 | #419 `6212f50`; `98e7c324…` | idem | nenhuma | sim | baixo | melhora | sim (independente) |
-| `assistant-chat` | v64 | #411 `bc7eaba`; `dc2973dc…` | prefixo estável para cache do provedor; saudação sem "da casa Casa…"; **26/12: orçamento da IA, reserva antes de cada chamada** | 0251 para valer o teto; sem ela, limites antigos | sim | baixo | neutra | **sim, P7: sem ela a IA segue sem teto no nosso lado** |
-| `conecta` | v39 | #398 `c6ab71a`; `e3174042…` | base de conhecimento "Visitas e interesse"; **26/12: a versão hospedada orienta errado sobre a troca de plano ("é feita com a equipe") e cita nomes antigos de plano** | nenhuma | sim | baixo | neutra | **sim, P7** |
+| `assistant-chat` | v64 | #411 `bc7eaba`; `9b916837…` | prefixo estável para cache do provedor; saudação sem "da casa Casa…"; **26/12: orçamento da IA, reserva antes de cada chamada** | 0251 para valer o teto; sem ela, limites antigos | sim | baixo | neutra | **sim, P7: sem ela a IA segue sem teto no nosso lado** |
+| `conecta` | v39 | #398 `c6ab71a`; `0734ac98…` | base de conhecimento "Visitas e interesse"; **26/12: a versão hospedada orienta errado sobre a troca de plano ("é feita com a equipe") e cita nomes antigos de plano** | nenhuma | sim | baixo | neutra | **sim, P7** |
 
 **Versão exata do cliente (24/12/2026):** todas as funções importavam `supabase-js@2` flutuante (cada publicação poderia trazer outra versão); agora `2.118.0` exata (`payments` e `platform-billing` seguem em `2.45.4`).
 **Publicação isolada que causaria incompatibilidade:** fora a `payments` (exige a 0242), nenhuma quebra contra o schema 0230. Duas ficam **abaixo do desenho** sem a 0235 (`account-recovery`, `platform-billing`); por isso entram **depois** das migrations. Nenhuma migration exige função nova (a 0234 usa as mesmas chamadas). Sentido inverso: a 0235 sobre as funções atuais é compatível (pré-flight da #420).
@@ -122,7 +122,7 @@ Aplicar/publicar; planos pagos (backup gerenciado, fim da pausa); pagamentos rea
 - **0248 (26/12/2026):** entra no P6, por último; exige a 0245 e a 0247 (recusa sem elas). Completa "Baixar meus dados" (LGPD, art. 18). Só leitura. Prova: `verify_0248` 13/13.
 - **0249 (26/12/2026):** entra no P6; exige a 0247. Exclusão de conta sem restos e guarda do CPF/CNPJ até o fim do quinto ano seguinte ao do último movimento, suspensa enquanto houver fatura, reembolso, contestação ou chamado aberto. Prova: `verify_0249` 23/23, com varredura de todas as tabelas.
 - **0250 (26/12/2026):** entra no P6. A regra de visibilidade da casa, aplicada a cada linha lida, fica cerca de 9 vezes mais rápida, com as mesmas respostas. Uma função só, sem mudar política, permissão ou dado. Prova: `verify_0250` 9/9.
-- **0251 (26/12/2026):** entra no P6, por último. Orçamento da IA: 5 tabelas e 9 funções novas, só para o servidor e o dono; nenhuma tabela existente muda. Sem efeito até `assistant-chat` e `conecta` serem publicadas (janela B); publicadas antes dela, seguem com os limites antigos. Reversão apaga só o histórico de consumo da IA. Prova: `verify_0251` 36/36.
+- **0251 (26/12/2026):** entra no P6, por último. Orçamento da IA: 5 tabelas e 9 funções novas, só para o servidor e o dono; nenhuma tabela existente muda. Sem efeito até `assistant-chat` e `conecta` serem publicadas (janela B); publicadas antes dela, seguem com os limites antigos. Reversão apaga só o histórico de consumo da IA. Prova: `verify_0251` 37/37.
 - **0244 (26/12/2026):** independente das outras; entra no P6. O visitante sem conta deixa de receber sinais vazios do tempo real (sem pessoa nem conteúdo, mas revelavam o ritmo de uso e gastavam a cota). Prova: `verify_0244` 10/10 e a fase `tempo-real` contra o servidor real.
 - **Dependências entre migrations (testadas):** 0238, 0239, 0240 e 0231–0237 são independentes entre si; **0241 exige 0234; 0242 exige 0234, 0238 e a 0241** (a rotina da 0242 usa endereço relativo, resolvido só pela `cron_call_edge` da 0241). A 0242 **recusa aplicar sem a 0241** (mensagem clara, nada fica pela metade — `verify_0242`). Na reversão, o `0241_rollback.sql` **recusa** enquanto a rotina da 0242 estiver ativa (reverter 0242 primeiro — `verify_rollback_0238_0242`).
 - **Banco novo com função antiga é seguro:** 0238–0240 só acrescentam. A 0241 com função antiga só marca as execuções daquela função como `sem_conclusao` (visível, sem dano).

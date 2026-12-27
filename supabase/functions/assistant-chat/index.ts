@@ -87,12 +87,13 @@ Deno.serve(async (req) => {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 25_000);
       try {
-        conta.pedir();
+        const corpo = { model, messages: [{ role: "system", content: system }, ...messages], ...modelParams(model) };
+        conta.pedir(corpo);
         const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
           signal: ctrl.signal,
           headers: { Authorization: `Bearer ${openrouterKey}`, "Content-Type": "application/json", "HTTP-Referer": "https://ile-conecta.vercel.app", "X-Title": "Ile Conecta (teste)" },
-          body: JSON.stringify({ model, messages: [{ role: "system", content: system }, ...messages], ...modelParams(model) }),
+          body: JSON.stringify(corpo),
         });
         if (!res.ok) { conta.recusado(); throw new Error(`openrouter_${res.status}`); }
         const out = await res.json();
@@ -311,7 +312,14 @@ Deno.serve(async (req) => {
     let withCache = true;
     type ModelOut = { model?: string; choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number } } };
     const ask = async (extra?: { draft: string; note: string }): Promise<ModelOut> => {
-      conta!.pedir();
+      const corpo = {
+        model: models[0],
+        models,
+        messages: [systemMessage(parts, withCache), ...chat, ...(extra ? [{ role: "assistant", content: extra.draft }, { role: "user", content: extra.note }] : [])],
+        ...modelParams(models[0]),
+        user: user.id,
+      };
+      conta!.pedir(corpo);
       const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         signal: controller.signal,
@@ -321,13 +329,7 @@ Deno.serve(async (req) => {
           "HTTP-Referer": "https://ile-conecta.vercel.app",
           "X-Title": "Ile Conecta",
         },
-        body: JSON.stringify({
-          model: models[0],
-          models,
-          messages: [systemMessage(parts, withCache), ...chat, ...(extra ? [{ role: "assistant", content: extra.draft }, { role: "user", content: extra.note }] : [])],
-          ...modelParams(models[0]),
-          user: user.id,
-        }),
+        body: JSON.stringify(corpo),
       });
       if (!res.ok) {
         conta!.recusado();

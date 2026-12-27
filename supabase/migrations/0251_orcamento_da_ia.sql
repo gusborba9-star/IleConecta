@@ -2,7 +2,7 @@
 -- Antes: a franquia contava só a resposta entregue. Resposta descartada (a casa respondeu antes), refeita, tempo esgotado, a Conecta e o teste do painel custavam e não apareciam.
 --  1) ai_spend: uma linha por operação, com o custo reservado ANTES da chamada e o custo real depois. Linha que nunca fecha (função que caiu) conta pelo valor reservado: nunca some.
 --  2) ai_budget_open: decisão atômica (uma trava global curta) contra teto do mês, do dia, da operação, da casa, da pessoa e ritmo por minuto.
---  3) avisos ao dono em 50%, 80% e 100% do mês e na primeira vez do dia em que o teto diário ou de uma casa é atingido.
+--  3) avisos ao dono em 50%, 75%, 90% e 100% do mês e na primeira vez do dia em que o teto diário ou de uma casa é atingido.
 -- Valores em milionésimos de dólar (inteiros). O mês e o dia são UTC, como a franquia e como o limite da chave no OpenRouter.
 -- A pessoa é apagada da linha depois de 2 dias (só serve ao limite diário) e na hora em que a conta é excluída. Reversão: supabase/rollback/0251_rollback.sql.
 create table if not exists public.ai_spend (
@@ -16,7 +16,8 @@ create table if not exists public.ai_spend (
   prompt_tokens int not null default 0 check (prompt_tokens >= 0),
   completion_tokens int not null default 0 check (completion_tokens >= 0),
   reserved_micro bigint not null check (reserved_micro > 0),
-  cost_micro bigint check (cost_micro >= 0),   -- nulo = ainda aberta, ou custo desconhecido: vale o reservado
+  cost_micro bigint check (cost_micro >= 0),   -- nulo = ainda aberta (ou a função caiu): vale o reservado
+  estimated boolean not null default false,   -- o provedor não informou o custo: tokens x preço, ou o máximo daquele pedido
   closed_at timestamptz
 );
 create index if not exists ai_spend_created_idx on public.ai_spend (created_at) include (op, cost_micro, reserved_micro);
@@ -31,7 +32,7 @@ revoke all on public.ai_spend, public.ai_budget_denied, public.ai_budget_notices
 grant select, insert, update, delete on public.ai_spend, public.ai_budget_denied, public.ai_budget_notices, public.ai_budget_settings to service_role;
 
 create or replace function public.ai_budget_default() returns jsonb language sql immutable set search_path = public as $$
-  select '{"month_usd":15,"day_usd":3,"conecta_pct":20,"teste_pct":10,"house_month_usd":7.5,"house_day_usd":1,"person_day":80,"per_minute":60}'::jsonb
+  select '{"month_usd":15,"day_usd":1.5,"conecta_pct":20,"teste_pct":5,"house_month_usd":6,"house_day_usd":1,"person_day":60,"per_minute":60}'::jsonb
 $$;
 create or replace function public.ai_budget_ok(v jsonb) returns boolean language plpgsql immutable set search_path = public as $$
 declare k text; lim record;
@@ -56,10 +57,10 @@ begin
   insert into public.notifications (user_id, text, href) select a.user_id, left(p_text, 300), '/admin?s=assistente&c=orcamento-ia' from public.admins a where a.is_owner;
 end $$;
 
-create or replace function public.ai_budget_open(p_op text, p_house uuid, p_user uuid, p_reserve_micro bigint default 10000) returns jsonb
+create or replace function public.ai_budget_open(p_op text, p_house uuid, p_user uuid, p_reserve_micro bigint default 12000) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare c jsonb := public.ai_budget_config(); v_now timestamptz := now(); v_mes timestamptz := date_trunc('month', v_now at time zone 'utc') at time zone 'utc'; v_dia timestamptz := date_trunc('day', v_now at time zone 'utc') at time zone 'utc';
-  m_total bigint; m_dia bigint; m_op bigint; n_min int; h_mes bigint := 0; h_dia bigint := 0; n_pessoa int := 0; r bigint := least(greatest(coalesce(p_reserve_micro, 10000), 1000), 200000); teto bigint := ((c ->> 'month_usd')::numeric * 1000000)::bigint; motivo text; v_id uuid; v_depois bigint; mes text := to_char(v_now at time zone 'utc', 'YYYY-MM'); dia text := to_char(v_now at time zone 'utc', 'YYYY-MM-DD'); p int;
+  m_total bigint; m_dia bigint; m_op bigint; n_min int; h_mes bigint := 0; h_dia bigint := 0; n_pessoa int := 0; r bigint := least(greatest(coalesce(p_reserve_micro, 12000), 1000), 200000); teto bigint := ((c ->> 'month_usd')::numeric * 1000000)::bigint; motivo text; v_id uuid; v_depois bigint; mes text := to_char(v_now at time zone 'utc', 'YYYY-MM'); dia text := to_char(v_now at time zone 'utc', 'YYYY-MM-DD'); p int;
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'Não autorizado.' using errcode = '42501'; end if;
   if p_op not in ('assistente', 'conecta', 'teste') then raise exception 'Operação inválida.'; end if;
@@ -94,19 +95,19 @@ begin
   end if;
   insert into public.ai_spend (op, house_id, user_id, reserved_micro) values (p_op, p_house, p_user, r) returning id into v_id;
   v_depois := m_total + r;
-  foreach p in array array[80, 50] loop
+  foreach p in array array[90, 75, 50] loop
     if v_depois >= teto * p / 100 then perform public.ai_budget_notice(p || ':' || mes || ':' || teto, 'Orçamento da IA: ' || p || '% do teto do mês já foi usado (US$ ' || replace(round(v_depois / 1000000.0, 2)::text, '.', ',') || ' de US$ ' || replace(round(teto / 1000000.0, 2)::text, '.', ',') || ').'); exit; end if;
   end loop;
   return jsonb_build_object('ok', true, 'id', v_id);
 end $$;
 
--- Fecha com o custo que o provedor cobrou. Sem custo conhecido (tempo esgotado), a linha continua valendo o reservado. Fechar de novo não muda nada.
-create or replace function public.ai_budget_close(p_id uuid, p_model text, p_calls int, p_prompt int, p_completion int, p_cost_micro bigint) returns boolean
+-- Fecha com o custo que o provedor cobrou (ou a melhor estimativa, marcada). Fechar de novo não muda nada.
+create or replace function public.ai_budget_close(p_id uuid, p_model text, p_calls int, p_prompt int, p_completion int, p_cost_micro bigint, p_estimated boolean default false) returns boolean
 language plpgsql security definer set search_path = public as $$
 begin
   if coalesce(auth.role(), '') <> 'service_role' then raise exception 'Não autorizado.' using errcode = '42501'; end if;
   update public.ai_spend set model = left(p_model, 80), calls = least(greatest(coalesce(p_calls, 1), 0), 50), prompt_tokens = greatest(coalesce(p_prompt, 0), 0), completion_tokens = greatest(coalesce(p_completion, 0), 0),
-    cost_micro = case when p_cost_micro is null then null else greatest(p_cost_micro, 0) end, closed_at = now() where id = p_id and closed_at is null;
+    cost_micro = case when p_cost_micro is null then null else greatest(p_cost_micro, 0) end, estimated = coalesce(p_estimated, false), closed_at = now() where id = p_id and closed_at is null;
   return found;
 end $$;
 
@@ -115,7 +116,7 @@ declare v_mes timestamptz := date_trunc('month', now() at time zone 'utc') at ti
 begin
   if not public.admin_can('dono') then raise exception 'not_admin' using errcode = '42501'; end if;
   return (with s as (select x.*, coalesce(x.cost_micro, x.reserved_micro) v from public.ai_spend x where x.created_at >= v_mes)
-    select jsonb_build_object('config', public.ai_budget_config(), 'month_micro', coalesce(sum(v), 0), 'day_micro', coalesce(sum(v) filter (where created_at >= v_dia), 0), 'unknown', count(*) filter (where cost_micro is null and created_at < now() - interval '2 minutes'), 'answers', count(*) filter (where calls > 0),
+    select jsonb_build_object('config', public.ai_budget_config(), 'month_micro', coalesce(sum(v), 0), 'day_micro', coalesce(sum(v) filter (where created_at >= v_dia), 0), 'unknown', count(*) filter (where estimated or (cost_micro is null and created_at < now() - interval '2 minutes')), 'answers', count(*) filter (where calls > 0),
       'by_op', coalesce((select jsonb_agg(jsonb_build_object('op', o.op, 'n', o.n, 'micro', o.m) order by o.m desc) from (select op, count(*) filter (where calls > 0) n, sum(v) m from s group by op) o), '[]'),
       'by_house', coalesce((select jsonb_agg(jsonb_build_object('house', o.name, 'n', o.n, 'micro', o.m) order by o.m desc) from (select h.name, count(*) filter (where s.calls > 0) n, sum(v) m from s join public.houses h on h.id = s.house_id group by h.id, h.name order by 3 desc limit 8) o), '[]'),
       'denied', coalesce((select jsonb_agg(jsonb_build_object('reason', d.reason, 'n', d.n) order by d.n desc) from (select reason, sum(n) n from public.ai_budget_denied where day >= (v_mes at time zone 'utc')::date group by reason) d), '[]')) from s);
@@ -135,6 +136,6 @@ begin update public.ai_spend set user_id = null where user_id = new.id; return n
 drop trigger if exists trg_ai_spend_forget_person on public.profiles;
 create trigger trg_ai_spend_forget_person after update of deleted_at on public.profiles for each row when (new.deleted_at is not null and old.deleted_at is null) execute function public.ai_spend_forget_person();
 
-revoke all on function public.ai_budget_default(), public.ai_budget_ok(jsonb), public.ai_budget_config(), public.ai_budget_notice(text, text), public.ai_budget_open(text, uuid, uuid, bigint), public.ai_budget_close(uuid, text, int, int, int, bigint), public.admin_ai_budget(), public.admin_set_ai_budget(jsonb, text), public.ai_spend_forget_person() from public, anon, authenticated;
-grant execute on function public.ai_budget_config(), public.ai_budget_open(text, uuid, uuid, bigint), public.ai_budget_close(uuid, text, int, int, int, bigint) to service_role;
+revoke all on function public.ai_budget_default(), public.ai_budget_ok(jsonb), public.ai_budget_config(), public.ai_budget_notice(text, text), public.ai_budget_open(text, uuid, uuid, bigint), public.ai_budget_close(uuid, text, int, int, int, bigint, boolean), public.admin_ai_budget(), public.admin_set_ai_budget(jsonb, text), public.ai_spend_forget_person() from public, anon, authenticated;
+grant execute on function public.ai_budget_config(), public.ai_budget_open(text, uuid, uuid, bigint), public.ai_budget_close(uuid, text, int, int, int, bigint, boolean) to service_role;
 grant execute on function public.admin_ai_budget(), public.admin_set_ai_budget(jsonb, text) to authenticated;

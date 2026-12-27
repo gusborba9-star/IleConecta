@@ -18,23 +18,23 @@ Preços públicos lidos em 26/12/2026; dólar a R$ 5,65 (fechamento da semana). 
 | Cartão | 3,99% + R$ 0,39 | na venda da casa, **a casa** (o Stripe cobra direto dela); na mensalidade do plano, a plataforma |
 | Pix | 1,19% | idem |
 | Connect | sem taxa para a plataforma, porque o Stripe cobra as casas direto | — |
-| Resposta da IA, uso real (6.737 tokens lidos e 161 escritos em média, 40 respostas de teste) | R$ 0,0043 | plataforma |
-| Resposta da IA, pior caso (casa cheia, resposta máxima) | R$ 0,0184 | plataforma |
+| Resposta da assistente (US$ 0,00078 a 0,00132, conforme o tamanho da casa) | R$ 0,005 a 0,008 | plataforma |
+| Pergunta à Conecta (27.700 tokens: a base de conhecimento inteira) | R$ 0,017 | plataforma |
 
 ## O que sobra de cada plano (pago no cartão)
 | Plano | Preço | Cartão | IA: uso médio até o fim da franquia | IA: pior caso | Sobra | Sobra no pior caso |
 |---|---:|---:|---:|---:|---:|---:|
-| Essencial (100) | 89,90 | 3,98 | 0,43 | 1,84 | **85,50** | 84,09 |
-| Profissional (500) | 179,90 | 7,57 | 2,13 | 9,18 | **170,20** | 163,15 |
-| Premium (1.700) | 299,90 | 12,36 | 7,24 | 31,22 | **280,30** | 256,33 |
+| Essencial (100) | 89,90 | 3,98 | 0,50 | 1,34 | **85,42** | 84,58 |
+| Profissional (500) | 179,90 | 7,57 | 3,53 | 6,72 | **168,80** | 165,61 |
+| Premium (1.700) | 299,90 | 12,36 | 14,38 | 22,83 | **273,16** | 264,71 |
 
-Pacotes de respostas: o de 500 custa no pior caso R$ 9,18 e é vendido a R$ 89,90.
+Pior caso: casa com tudo no máximo (19 mil tokens por resposta). Pacotes de respostas: o de 500 custa até R$ 6,72 e é vendido a R$ 89,90.
 **Comissão:** 4% de um serviço de R$ 100 = R$ 4,00; 15% de um ritual de R$ 100 = R$ 15,00. A tarifa do Stripe não sai daí.
 
 ## Leitura
 - **Três casas no Essencial cobrem o piso técnico**; com contador e imposto, seis. O PITR somaria outras sete.
 - A IA não é risco de margem dentro da franquia. O risco é uso fora do previsto: controlado pelo orçamento (0251, `LIMITES_CONSUMO_IA.md`) e pelo limite da chave no OpenRouter.
-- **O teto de US$ 15 serve até cerca de 50 casas usando a franquia inteira.** Com 200, a previsão é de US$ 57: o aviso de 50% é a hora de rever.
+- **O teto de US$ 15 cobre 30 casas usando a franquia inteira, ou cerca de 100 em uso médio.** Regra para subir: US$ 0,60 por casa pagante, nunca menos de US$ 15 (`AUDITORIA_CUSTO_IA.md`).
 - Quando rever: 100 casas pagantes, banco acima de 8 GB, arquivos acima de 100 GB, ou IA acima de 5% da receita.
 
 ## Projeção completa por mês
@@ -43,15 +43,15 @@ Cenários com 60% Essencial, 30% Profissional e 10% Premium, todas usando a fran
 |---|---:|---:|---:|
 | Receita dos planos | 1.379 | 6.895 | 27.580 |
 | Tarifa do cartão | 59 | 295 | 1.178 |
-| IA | 16 | 81 | 324 |
+| IA (franquia inteira) | 30 | 149 | 596 |
 | Supabase e Vercel | 254 | 254 | 424 (máquina maior, reserva de US$ 30) |
 | E-mail | 0 | 113 | 198 |
 | Cópia externa | 0 | 6 | 11 |
 | Monitoramento | 0 | 0 | 147 (serviço externo de erros, opcional) |
 | Contador (estimado) | 200 | 300 | 500 |
 | Imposto, faixa menor (Anexo III) | 83 | 414 | 2.309 |
-| **Sobra** | **767** | **5.432** | **22.489** |
-| Sobra com a faixa maior (Anexo V: 214, 1.069 e 4.589) | 636 | 4.777 | 20.209 |
+| **Sobra** | **753** | **5.364** | **22.217** |
+| Sobra com a faixa maior (Anexo V: 214, 1.069 e 4.589) | 622 | 4.709 | 19.937 |
 
 Comissões, créditos, destaque e impulsionamento ficam fora da receita: são ganho a mais.
 

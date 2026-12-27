@@ -45,7 +45,7 @@ export default function AiBudgetCard() {
       <div className="space-y-1">
         <p className="text-sm"><strong>{usd(d.month_micro)}</strong> de {usd(d.config.month_usd * 1e6)} neste mês ({p}%). Hoje: {usd(d.day_micro)}.</p>
         <div role="progressbar" aria-label="Uso do teto do mês" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p} className="h-2 overflow-hidden rounded-full bg-muted"><div className={`h-full ${p >= 80 ? "bg-destructive" : "bg-primary"}`} style={{ width: `${p}%` }} /></div>
-        <p className="text-xs text-muted-foreground">{d.answers} {d.answers === 1 ? "uso" : "usos"} no mês{prev !== null ? `; no ritmo atual, o mês fecha em ${usd(prev)}` : ""}.{d.unknown > 0 ? ` ${d.unknown} sem custo informado pelo provedor: contam pelo valor reservado.` : ""}</p>
+        <p className="text-xs text-muted-foreground">{d.answers} {d.answers === 1 ? "uso" : "usos"} no mês{prev !== null ? `; no ritmo atual, o mês fecha em ${usd(prev)}` : ""}.{d.unknown > 0 ? ` ${d.unknown} com custo estimado por nós, porque o provedor não informou.` : ""}</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Lista titulo="Por operação" vazio="Nenhum uso neste mês." linhas={d.by_op.map((x) => [OPERACAO[x.op] ?? x.op, `${usd(x.micro)} · ${x.n}`])} />
@@ -55,7 +55,7 @@ export default function AiBudgetCard() {
       <div className="grid gap-3 sm:grid-cols-2">
         {LIMITES.map((l) => <label key={l.k} className="block text-xs text-muted-foreground">{l.label}<Input className="mt-1" inputMode="decimal" value={rasc[l.k] ?? ""} onChange={(e) => setRasc({ ...rasc, [l.k]: e.target.value })} /></label>)}
       </div>
-      <p className="text-xs text-muted-foreground">Avisos ao dono em 50%, 80% e 100% do mês. Os testes do painel param aos 80% do teto e a Conecta aos 90%, para sobrar para os clientes das casas.</p>
+      <p className="text-xs text-muted-foreground">Avisos ao dono em 50%, 75%, 90% e 100% do mês. Os testes do painel param aos 80% do teto e a Conecta aos 90%, para sobrar para os clientes das casas.</p>
       <Input aria-label="Motivo da mudança dos limites" placeholder="Motivo (fica registrado na auditoria)" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={300} />
       <Button onClick={() => void salvar()} disabled={busy}>{busy ? "Salvando…" : "Salvar limites da IA"}</Button>
     </Card>
