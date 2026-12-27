@@ -90,6 +90,8 @@ jobs:
           sh tests/jornadas/binarios.sh
       - run: sh scripts/local/subir_postgres.sh
       - run: npx playwright test -c playwright.jornadas.config.mjs
+      - name: Ensaio financeiro no simulador (venda, reembolso, disputa, saldo da conta)
+        run: bash tests/ensaio/rodar.sh
       - name: Guardar relatório de falhas
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
