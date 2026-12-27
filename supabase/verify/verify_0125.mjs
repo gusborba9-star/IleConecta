@@ -133,8 +133,10 @@ r = await sv("select public.platform_seat_release_apply_due(($1::date + 0)::time
 ok("E: no dia marcado as vagas caem para 0 e a redução é limpa", r.rows[0].n === 1 && await cnt("select seats::int n from house_extra_seats where house_id=$1", [E.H]) === 0 && (await status(E.O)).release_on === null, r.err);
 ok("E: avisa a casa", await cnt("select count(*)::int n from notifications where user_id=$1 and text like 'As vagas extras de equipe foram reduzidas%'", [E.O]) === 1);
 // fatura do ciclo seguinte usa o valor reduzido
-const F = await mk("f", "maximo", { billing: billingDayFor(2) });
-await sv("insert into house_extra_seats(house_id, seats, release_to, release_on) values ($1, 3, 1, $2::date + 2)", [F.H, iso(today)]);
+// a redução vale no dia da renovação, e o dia de cobrança só vai até 28: usa o primeiro dia de cobrança possível a partir de amanhã (de 1 a 4 dias à frente)
+const renova = Array.from({ length: 4 }, (_, i) => { const d = new Date(today); d.setUTCDate(d.getUTCDate() + i + 1); return d; }).find((d) => d.getUTCDate() <= 28);
+const F = await mk("f", "maximo", { billing: renova.getUTCDate() });
+await sv("insert into house_extra_seats(house_id, seats, release_to, release_on) values ($1, 3, 1, $2::date)", [F.H, iso(renova)]);
 await sv("select public.platform_billing_tick(now())");
 const fx = (await sv("select amount_cents from platform_charges where house_id=$1 and idempotency_key like 'extra_seat:%'", [F.H])).rows;
 ok("F: fatura mensal do ciclo da redução já vem com 1 vaga", fx.length === 1 && Number(fx[0].amount_cents) === pMax, JSON.stringify(fx));
