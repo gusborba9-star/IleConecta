@@ -39,7 +39,7 @@ Tela *Uso da IA por casa* (0254), só para o dono. Sem conversa e sem nome de cl
 | Modelo | principal e reserva: tokens, cache e custo |
 | Período | 7 dias, 30 dias, mês ou datas; planilha com uma linha por casa, funcionalidade e modelo |
 
-As partes somam exatamente o total (`verify_0254`, 38/38).
+As partes somam exatamente o total (`verify_0254`, 39/39).
 
 ## 4. Acompanhamento
 | Quando | O que olhar | Agir se |
