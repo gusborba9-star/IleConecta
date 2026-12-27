@@ -118,5 +118,5 @@ async function roteiro() {
 let codigo = 0;
 const CONFERIR = process.argv.includes("--conferir"), META = CONFERIR ? 3 : ESPERADAS;
 try { await roteiro(); if (total !== META) { console.log(`FAIL conferências feitas: ${total}, esperadas: ${META}`); codigo = 1; } } catch (e) { codigo = 1; if (!(e instanceof Parada)) console.log(`FAIL erro: ${e.message}`); }
-const o = await ctl("objetos").catch(() => null); if (o?.real) console.log(`\nObjetos que ficam na conta de TESTE (${o.objetos.length}): conta ${acct ?? "nenhuma"}; ${o.objetos.filter((x) => x !== acct).join(", ")}`);
+const o = await ctl("objetos").catch(() => null); if (o?.real) console.log(`\nObjetos que ficam na conta de TESTE (${o.objetos.length}): conta ${acct ? `acct_…${acct.slice(-4)}` : "nenhuma"}; ${o.objetos.filter((x) => x !== acct).join(", ").replace(/\bacct_\w{8,}/g, (x) => `acct_…${x.slice(-4)}`)}`);
 console.log(`\n${codigo ? "REPROVADO" : CONFERIR ? "Conferência feita, só leitura; nada foi criado" : real ? "ENSAIO APROVADO no Stripe de TESTE verdadeiro" : "Roteiro aprovado no SIMULADOR (não homologa)"}: ${total} conferências.`); process.exit(codigo);

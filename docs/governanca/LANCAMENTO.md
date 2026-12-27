@@ -10,7 +10,7 @@ Estados: **código** pronto · **CI** testado, com fornecedores simulados · **e
 | 2. Segurança | isolamento entre casas, RLS, exclusão de conta e auditoria: código e CI | segundo fator do dono; senha vazada recusada (Pro); varredura de segredos | janelas; dono |
 | 3. Backup | código e CI, com B2 emulado; arquitetura proposta | prova descartável → buckets → cópia real → **restauração comprovada** | conta B2 |
 | 4. Nivelamento | 23 migrations e 9 funções prontas; estados entre janelas ensaiados | janelas A, B e C; ajustes no GitHub e na Vercel | objetivo 3 |
-| 5. Financeiro | os dois defeitos (reembolso pendente e cartão automático): corrigidos em código e CI; cobrança automática: externo, 20/20 | publicar nas janelas B e C; venda, reembolso e disputa no Stripe TEST real | objetivo 4 |
+| 5. Financeiro | os dois defeitos (reembolso pendente e cartão automático): corrigidos em código e CI; cobrança automática: externo, 20/20; venda, comissão, reembolso e disputa: externo, 68/68 | publicar nas janelas B e C; H2 no ambiente publicado; cobrança real mínima | objetivo 4 |
 | 6. Lançamento | desempenho remedido e no ar; custos projetados (`CUSTOS_E_MARGEM.md`); orçamento da IA em código e CI | Pro, Stripe LIVE, textos jurídicos, teto de IA | dono; advogado |
 
 **Caminho crítico:** conta B2 → restauração comprovada → janela A → B → C → Stripe TEST → Pro e LIVE → abertura.
@@ -20,7 +20,7 @@ Estados: **código** pronto · **CI** testado, com fornecedores simulados · **e
 ## 1. As cinco categorias
 **Produto implementado.** Todos os módulos do Blueprint previstos para a abertura: contas, casas, descoberta, comunidade, serviços, rituais, agenda, proposta no chat, pagamentos, reembolsos, comissões, planos, créditos, equipe, membros, assistente, Conecta, destaque, suporte, moderação, recuperação de acesso, exclusão de conta, vídeo e administração.
 
-**Produto validado.** 76 jornadas no navegador, com login, API, banco e funções reais; Stripe, IA, e-mail e vídeo simulados (seção 2). Repetidas com o banco como está hoje em produção (0230), onde o segundo fator ainda não existe. Com Stripe TEST real: cobrança automática, 20/20.
+**Produto validado.** 76 jornadas no navegador, com login, API, banco e funções reais; Stripe, IA, e-mail e vídeo simulados (seção 2). Repetidas com o banco como está hoje em produção (0230), onde o segundo fator ainda não existe. Com Stripe TEST real: cobrança automática, 20/20; venda, comissão, reembolso, disputa e conciliação, 68/68.
 
 **Código pronto, ainda não publicado.**
 | O quê | Onde entra |

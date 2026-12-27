@@ -10,7 +10,7 @@ Estados: **testado** = provado localmente ou no CI · **pilha real** = provado n
 | Migrations 0231, 0232, 0234–0254 (**23**) | testado e ensaiado do estado do hospedado até o P8 · **pendente** de promoção | `verify_promocao`, `verify_*`, job `pilha` |
 | Migration 0233 | **proibida** (substituída pela 0241) | lista branca do `PACOTE_OPERACIONAL_P2.md`; testes |
 | Funções de borda | 9 das 10 à frente do hospedado (só `send-email` igual) · testado · **pendente** de publicação | comparação fonte a fonte em 25/12 |
-| Financeiro Connect (`payments` + 0242) | testado ponta a ponta com a função real · Stripe **simulado** · H2 **pendente** | `run_e2e.mjs`; ensaio de 68 conferências (no Stripe TEST real espera o Connect na sandbox); sequências aleatórias com o saldo batendo no centavo |
+| Financeiro Connect (`payments` + 0242) | testado ponta a ponta com a função real · **ensaio aprovado: 68/68** com Stripe TEST real, em sandbox isolada (27/12, execução 52185154490, `main` em `5b6e2ea`) · publicação e H2 **pendentes** | `run_e2e.mjs`; `ensaio_financeiro.mjs`; sequências aleatórias com o saldo batendo no centavo |
 | Cobrança da plataforma (`platform-billing`) | **V1 aprovado: 20/20** com Stripe TEST real, em sandbox isolada (25/12) · publicação **pendente** | execução 51878564317; 2 furos de tarifa corrigidos na 0243 (não aplicada) |
 | Segundo fator (MFA) | **pilha real** (cadastro, código, aal2, exigência) · em produção **pendente** (0 fatores cadastrados) | job `pilha` |
 | Rotinas | no ar: 38 ativas, sem falha do agendador em 7 dias, **mas de 1 a 4 em cerca de 187 chamadas estouram o tempo a cada 6 h** sem ninguém ver · a correção (0234/0241) está **pendente** | leitura de `cron.job_run_details` e `net._http_response` |
