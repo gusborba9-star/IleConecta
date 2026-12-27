@@ -20,6 +20,7 @@ test("cadastro da casa e dos clientes, com o primeiro aceite", async () => {
   dono = (await um("select id from auth.users where email=$1", [CASA])).id; await semRecusas();
 });
 test("sem conta de recebimento o plano Grátis não publica; com ela, publica serviço e ritual", async () => {
+  await casa.goto("/"); await expect(casa.getByRole("heading", { name: "Prepare a sua casa para receber" })).toBeVisible(); await expect(casa.getByText(/^0 de \d prontos$/)).toBeVisible();   // guia da casa nova, lido do banco
   await casa.goto(`/casa/${dono}?aba=servicos`); await casa.getByRole("tab", { name: "Serviços" }).click();
   await ativarRecebimento(casa); await semRecusas();
   await casa.goto(`/casa/${dono}`); await casa.getByRole("tab", { name: "Serviços" }).click(); await casa.getByRole("button", { name: "Novo serviço" }).first().click();
@@ -28,7 +29,8 @@ test("sem conta de recebimento o plano Grátis não publica; com ela, publica se
   await casa.getByRole("tab", { name: "Rituais" }).click(); await casa.getByRole("button", { name: "Novo ritual" }).first().click();
   await casa.locator("#rt-title").fill("Abertura de caminhos"); await casa.locator("#rt-desc").fill("Ritual coletivo para abrir caminhos, com cantos e banho de ervas."); await casa.locator("#rt-price").fill("10000"); await casa.locator("#rt-seats").fill("2"); await casa.locator("#rt-duration").fill("120"); await casa.locator("#rt-date").fill(dataEm(5)); await casa.locator("#rt-time").fill("19:00"); await casa.getByRole("dialog").getByRole("radio").first().check();
   await casa.getByRole("button", { name: "Publicar ritual" }).click(); await expect(casa.getByText("Abertura de caminhos").first()).toBeVisible();
-  const s = await um("select price_cents from services where title='Consulta de búzios' and house_id=(select id from houses where owner_id=$1)", [dono]); expect(s.price_cents).toBe(20000); await semRecusas();
+  const s = await um("select price_cents from services where title='Consulta de búzios' and house_id=(select id from houses where owner_id=$1)", [dono]); expect(s.price_cents).toBe(20000);
+  await casa.goto("/"); for (const x of ["Publique o primeiro atendimento", "Ative o recebimento"]) await expect(casa.getByText(`${x} (pronto)`)).toBeVisible(); await expect(casa.getByText(/^2 de \d prontos$/)).toBeVisible(); await semRecusas();
 });
 test("o cliente descobre a casa, segue, reserva a vaga do ritual e paga: comissão de 15% no livro-razão", async () => {
   await cli.goto("/descobrir"); await cli.getByText("Casa Alfa").first().click(); await expect(cli).toHaveURL(new RegExp(dono)); await cli.getByRole("button", { name: "Seguir" }).click(); await expect(cli.getByRole("button", { name: /Seguindo/ })).toBeVisible();

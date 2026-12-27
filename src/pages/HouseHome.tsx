@@ -1,3 +1,4 @@
+import FirstStepsCard from "@/components/house/FirstStepsCard";
 import HousePendingCard from "@/components/house/HousePendingCard";
 import UpcomingMeetingCard from "@/components/video/UpcomingMeetingCard";
 import { useEffect, useState } from "react";
@@ -137,6 +138,8 @@ export default function HouseHome() {
         </div>
         <Link to={`/casa/${house.id}`} className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">Ver minha página</Link>
       </Card>
+
+      {isRemoteAuth && plan && <FirstStepsCard ownerId={house.id} assistantReplies={config.plan_matrix.caps[plan]?.assistant_replies ?? 0} />}
 
       {isRemoteAuth && <UpcomingMeetingCard />}
 

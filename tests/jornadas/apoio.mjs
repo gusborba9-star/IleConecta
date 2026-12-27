@@ -24,7 +24,7 @@ export async function semRecusas(permitidas = []) {
   if (Number(process.env.JORNADA_ATE ?? 9999) < 245) permitidas = [...permitidas, /^404 POST .*\/rpc\/(report_content|admin_content_reports|my_house_statement|decline_staff_invite|admin_set_house_verified) /];
   // Idem para a 0247: sem ela, tarefas, "Passar" e "Salvar" não aparecem.
   if (Number(process.env.JORNADA_ATE ?? 9999) < 247) permitidas = [...permitidas, /^404 POST .*\/rpc\/(house_tasks_list|handoff_colleagues) /, /^404 GET .*\/post_saves/];
-  if (Number(process.env.JORNADA_ATE ?? 9999) < 251 || (process.env.JORNADA_FORA ?? "").includes("0251")) permitidas = [...permitidas, /(admin_ai_budget|ai_budget_open)/];   // função nova com o banco antigo: pergunta, recebe "não existe" e segue com os limites antigos
+  if (Number(process.env.JORNADA_ATE ?? 9999) < 251 || (process.env.JORNADA_FORA ?? "").includes("0251")) permitidas = [...permitidas, /(admin_ai_budget|admin_ai_usage|ai_budget_open)/];   // função nova com o banco antigo: pergunta, recebe "não existe" e segue com os limites antigos
   if (antiga("payments")) permitidas = [...permitidas, /complete_cancel_refund .*reembolso em andamento/];   // mesmo defeito das jornadas `noAr`
   const { recusas } = await estado(); const resto = recusas.filter((r) => !permitidas.some((p) => p.test(`${r.s} ${r.m} ${r.u} ${typeof r.r === "string" ? r.r : JSON.stringify(r.r)}`)));
   await ctl("limpar"); expect(resto, "a API recusou algo que a jornada não esperava").toEqual([]);

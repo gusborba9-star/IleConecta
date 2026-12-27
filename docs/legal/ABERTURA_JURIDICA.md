@@ -54,7 +54,7 @@ Todas mudam direito ou dado tratado, portanto sobem a versão mínima: aviso na 
 | J6 | Preços: confirmar Essencial 89,90, Profissional 179,90, Premium 299,90; vaga extra 29,90/39,90; créditos 19,90/49,90/89,90; destaque 29,90 (cidade) e 39,90 (estado) por dia; impulsionar 19,90 e 29,90 por dia | manter; todos foram cobrados certo nas jornadas | **sim** (confirmação) |
 | J7 | Plus: nome, preço e minutos de vídeo | abrir sem vender o Plus; vídeo depois do teste com 3 aparelhos | não |
 | J8 | Desconto de 5% no Pix | desligado na abertura; ligar no 2º mês | não |
-| J9 | Teto mensal de gasto com IA no OpenRouter | definir com alerta em 50% e 80% | **sim** |
+| J9 | Teto mensal de gasto com IA no OpenRouter | temporário para o piloto: US$ 30 na chave (`PILOTO_IA_30_DIAS.md`); definitivo depois dos dados | **sim** |
 | J10 | Limpar contas e pedidos de teste | na janela de abertura, depois do backup | **sim** |
 
 ## 4. Mensagem pronta para o advogado

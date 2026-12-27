@@ -35,6 +35,7 @@ Pior caso: casa com tudo no máximo (19 mil tokens por resposta). Pacotes de res
 - **Três casas no Essencial cobrem o piso técnico**; com contador e imposto, seis. O PITR somaria outras sete.
 - A IA não é risco de margem dentro da franquia. O risco é uso fora do previsto: controlado pelo orçamento (0251, `LIMITES_CONSUMO_IA.md`) e pelo limite da chave no OpenRouter.
 - **O teto de US$ 15 cobre 30 casas usando a franquia inteira, ou cerca de 100 em uso médio.** Regra para subir: US$ 0,60 por casa pagante, nunca menos de US$ 15 (`AUDITORIA_CUSTO_IA.md`).
+- O piloto de 30 dias (`PILOTO_IA_30_DIAS.md`) troca estas estimativas por consumo medido.
 - Quando rever: 100 casas pagantes, banco acima de 8 GB, arquivos acima de 100 GB, ou IA acima de 5% da receita.
 
 ## Projeção completa por mês

@@ -8,3 +8,4 @@ export function months(now?: Date): { id: string; label: string; from: string; t
 export function day(iso: string): string;
 export function statementCsv(rows: StatementRow[]): string;
 export function receiptCode(id: string): string;
+export const cell: (v: unknown) => string;

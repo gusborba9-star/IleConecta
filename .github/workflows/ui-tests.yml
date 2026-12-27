@@ -92,6 +92,8 @@ jobs:
       - run: npx playwright test -c playwright.jornadas.config.mjs
       - name: Quem não é dono não lê nem altera (funções e tabelas, com os dados que as jornadas deixaram)
         run: node tests/acesso/varredura.mjs
+      - name: Limpeza do dia da abertura (registros financeiros e contas de teste), sobre uma copia dos dados das jornadas
+        run: node tests/acesso/limpeza_das_contas.mjs
       - name: Ensaio financeiro no simulador (venda, reembolso, disputa, saldo da conta)
         run: bash tests/ensaio/rodar.sh
       - name: Dinheiro em sequências aleatórias (três sementes fixas)

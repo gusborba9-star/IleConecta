@@ -42,7 +42,7 @@ export function months(now = new Date()) {
   });
 }
 
-const cell = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(,\d+)?$/.test(s)) s = `'${s}`; return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }; // texto de cliente nunca vira fórmula
+export const cell = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(,\d+)?$/.test(s)) s = `'${s}`; return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }; // texto de cliente nunca vira fórmula
 const real = (c) => (c === null ? "" : (c / 100).toFixed(2).replace(".", ","));
 export const day = (iso) => (Number.isNaN(Date.parse(iso)) ? "" : new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }));
 export function statementCsv(rows) {

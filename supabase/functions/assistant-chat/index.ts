@@ -105,6 +105,7 @@ Deno.serve(async (req) => {
         return content;
       } finally {
         clearTimeout(t);
+        conta.resultado("teste");
         await conta.fechar();
       }
     }, only);
@@ -360,6 +361,7 @@ Deno.serve(async (req) => {
       reply = stripGuaranteeTalk(reply);
     }
   } catch (e) {
+    conta.resultado("falha");
     // Não consome cota quando o provedor falha. A falha vai para a Saúde da plataforma (sem texto da conversa: só o código do provedor).
     try { await admin.rpc("log_system_event", { p_kind: "ia_falha", p_source: "assistant-chat", p_detail: e instanceof Error ? e.message : "falha desconhecida" }); } catch { /* sem registro */ }
     return json(502, { error: "falha_ia", conversation_id: conversationId, message: "Não consegui responder agora. Tente novamente em instantes." });
@@ -381,18 +383,20 @@ Deno.serve(async (req) => {
     }
   }
   if (!reply) {
+    conta.resultado("falha");
     try { await admin.rpc("log_system_event", { p_kind: "ia_falha", p_source: "assistant-chat", p_detail: "resposta vazia do modelo" }); } catch { /* sem registro */ }
   }
   if (!reply) return json(502, { error: "resposta_vazia", conversation_id: conversationId, message: "Não consegui responder agora. Tente novamente em instantes." });
 
   // O humano pode ter respondido enquanto a IA pensava: descarta a resposta (o consumo não é cobrado).
-  if (!(await assistantMayReply())) return await deliverToHuman();
+  if (!(await assistantMayReply())) { conta.resultado("descartada"); return await deliverToHuman(); }
 
   // 7) Grava a resposta (remetente = dono da casa, marcada como da assistente) e o consumo.
   // Botão de pagamento no chat: o modelo só indica o título; quem decide o alvo (e se existe) é o servidor.
   const action = handoff.checkout && payOn
     ? resolveCheckout(handoff.checkout, { events: eventsWithSeats, services: servicesWithSlots, selling: canSell(house.plan, assistant, planMatrix) })
     : null;
+  conta.resultado(handoff.handoff ? "encaminhada" : action ? "venda" : "conversa");
   const baseMsg = { conversation_id: conversationId, sender_id: house.owner_id, text: reply, from_assistant: true };
   if (action) {
     const { error: actErr } = await admin.from("messages").insert({ ...baseMsg, action });

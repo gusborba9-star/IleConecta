@@ -1,6 +1,6 @@
 # Auditoria do custo da IA — 27/12/2026
 
-**Resposta curta:** a IA custa de 0,1% a 2,2% da receita. O teto de US$ 15 está certo para a abertura; os limites do dia, da casa e da pessoa foram ajustados. **O que é medido:** preços, prompts e 40 respostas reais de teste. **O que é hipótese:** quantas pessoas vão conversar, porque ainda não há cliente real.
+**Resposta curta:** a IA custa de 0,1% a 2,2% da receita. O teto de US$ 15 é o ponto de partida; **o do piloto e o definitivo seguem `PILOTO_IA_30_DIAS.md`**; os limites do dia, da casa e da pessoa foram ajustados. **O que é medido:** preços, prompts e 40 respostas reais de teste. **O que é hipótese:** quantas pessoas vão conversar, porque ainda não há cliente real.
 Refazer as contas: `node scripts/ia/projecao.mjs`.
 
 ## 1. Modelos e preços

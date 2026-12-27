@@ -40,6 +40,7 @@ import FeeRulesCard from "@/components/admin/FeeRulesCard";
 import PaymentLimitCard from "@/components/admin/PaymentLimitCard";
 import AssistantEvalCard from "@/components/admin/AssistantEvalCard";
 import AiBudgetCard from "@/components/admin/AiBudgetCard";
+import AiUsageCard from "@/components/admin/AiUsageCard";
 import { AdminSearch, BottomBar, Sidebar, Tile } from "@/components/admin/AdminNav";
 import { usePlatformConfig } from "@/contexts/PlatformConfigContext";
 import { fetchAdminMetrics, type AdminMetrics } from "@/lib/platformConfig";
@@ -56,7 +57,7 @@ const CARDS: Record<string, ReactNode> = {
   avaliacoes: <ReportedReviewsCard />, "denuncias-chat": <ChatReportsCard />, moderacao: <AdminModerationCard />, "denuncias-conteudo": <ContentReportsCard />, momentos: <MomentReportsCard />, musicas: <MusicLibraryCard />,
   avisos: <AdminAnnounceCard />, "cpf-cnpj": <AdminTaxIdCard />,
   financeiro: <FinancePanelCard />, cobranca: <BillingAdminCard />, reajuste: <PriceChangeCard />, taxas: <FeeRulesCard />, teto: <PaymentLimitCard />,
-  "orcamento-ia": <AiBudgetCard />, "avaliacao-ia": <AssistantEvalCard />, docs: <AdminDocs />,
+  "orcamento-ia": <AiBudgetCard />, "uso-ia": <AiUsageCard />, "avaliacao-ia": <AssistantEvalCard />, docs: <AdminDocs />,
 };
 // Ajustes de largura para qualquer cartão caber no celular e a 200% de texto (antes ficavam num invólucro só da aba Configurações).
 const FIT = "min-w-0 space-y-4 [overflow-wrap:anywhere] [&_select]:max-w-full [&_input]:min-w-0 [&_label]:min-w-0 [&_label_select]:w-full [&_span]:min-w-0 [&_button]:h-auto [&_button]:min-h-10 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:py-2 [&_button]:text-center";

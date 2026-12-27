@@ -26,17 +26,19 @@ export async function abrirOrcamento(admin, { op, house = null, user = null }) {
 }
 
 function conta(admin, id, ok, reason) {
-  let chamadas = 0, lidos = 0, escritos = 0, micro = 0, pendente = 0, estimado = false, modelo = null, fechada = false;
+  let chamadas = 0, lidos = 0, escritos = 0, micro = 0, pendente = 0, estimado = false, modelo = null, fechada = false, cache = 0, resultado = null;
   return {
     ok, reason,
     /** Antes de cada pedido ao provedor, com o corpo que vai ser enviado. Até a resposta chegar, vale a estimativa máxima deste pedido. */
     pedir(corpo) { chamadas++; pendente = estimar(corpo); modelo ??= corpo?.model ?? null; },
+    /** Para que serviu (0254): conversa, venda, encaminhada, descartada, falha, ajuda ou teste. Vale o último informado antes de fechar. */
+    resultado(r) { resultado = r; },
     /** O provedor respondeu com erro HTTP: pedido que falha não é cobrado. */
     recusado() { pendente = 0; },
     /** O provedor respondeu. Ordem: custo informado; tokens informados x preço; estimativa do pedido. */
     respondeu(out) {
       const u = out?.usage ?? {}, custo = u.cost === null || u.cost === undefined || u.cost === "" ? NaN : Number(u.cost), t = num(u.prompt_tokens), s = num(u.completion_tokens), p = preco(out?.model ?? modelo);
-      modelo = out?.model ?? modelo; lidos += Math.round(t); escritos += Math.round(s);
+      modelo = out?.model ?? modelo; lidos += Math.round(t); escritos += Math.round(s); cache += Math.round(num(u.prompt_tokens_details?.cached_tokens));
       if (Number.isFinite(custo) && custo >= 0) micro += Math.ceil((custo + (u.is_byok === true ? num(u.cost_details?.upstream_inference_cost) : 0)) * 1e6 - 1e-6);
       else { micro += t ? Math.ceil(t * p.entrada + s * p.saida) : pendente; estimado = true; }
       pendente = 0;
@@ -46,7 +48,9 @@ function conta(admin, id, ok, reason) {
       if (!id || fechada) return; fechada = true;
       if (pendente) { micro += pendente; pendente = 0; estimado = true; }
       try {
-        const { error } = await admin.rpc("ai_budget_close", { p_id: id, p_model: modelo, p_calls: chamadas, p_prompt: lidos, p_completion: escritos, p_cost_micro: micro, p_estimated: estimado });
+        const base = { p_id: id, p_model: modelo, p_calls: chamadas, p_prompt: lidos, p_completion: escritos, p_cost_micro: micro, p_estimated: estimado };
+        let { error } = await admin.rpc("ai_budget_close", { ...base, p_outcome: resultado, p_cached: cache });
+        if (error && AUSENTE.includes(error.code)) ({ error } = await admin.rpc("ai_budget_close", base)); // banco com a 0251 e sem a 0254: fecha sem a classificação
         if (error) console.error("ai_budget_close", error.message);
       } catch (e) { console.error("ai_budget_close", String(e?.message ?? e)); }
     },

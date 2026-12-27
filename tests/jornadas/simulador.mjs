@@ -99,6 +99,7 @@ export function criarSimulador({ funcoes }) {
     if (k === "POST /v1/customers") return [200, { id: id("cus") }];
     if (/^POST \/v1\/payment_methods\/.+\/detach$/.test(k)) return [200, {}];
     if (k === "GET /v1/payment_method_configurations") return [200, lista([])];
+    if (k === "GET /v2/core/accounts") return [200, { data: [], next_page_url: null }];
     if (k === "POST /v2/core/accounts") { const a = id("acct"); st.contas.set(a, "pendente"); return [200, { id: a }]; }
     if (k === "POST /v2/core/account_links") { const b = JSON.parse(raw); return [200, { url: `https://connect.stripe.com/setup/${b.account}` }]; }
     if ((m = k.match(/^GET \/v2\/core\/accounts\/(.+)$/))) { const ativo = st.contas.get(m[1]) === "ativa"; return [200, { id: m[1], livemode: false, configuration: { merchant: { capabilities: { card_payments: { status: ativo ? "active" : "pending" }, stripe_balance: { payouts: { status: ativo ? "active" : "pending" } } } } }, requirements: { entries: [] } }]; }
