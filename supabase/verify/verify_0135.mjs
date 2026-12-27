@@ -138,7 +138,9 @@ ok("cadastro: conta de recebimento incompleta e cartão vencido", by("conta_de_r
 await force("update house_card_on_file set exp_year=2099, exp_month=12 where house_id=$1", [H1]);
 ok("cartão com validade longe: nenhuma pendência", (await view(O1)).items.filter((i) => i.kind === "cartao_vencendo").length === 0);
 await force("update house_card_on_file set exp_year=extract(year from current_date)::int, exp_month=extract(month from current_date)::int where house_id=$1", [H1]);
-ok("cartão que vence nos próximos 30 dias: 'vence em breve'", (await view(O1)).items.filter((i) => i.kind === "cartao_vencendo" && /vence em breve/.test(i.title)).length === 1);
+// no dia 1º de um mês de 31 dias, o cartão deste mês ainda tem 31 dias: aí o certo é não avisar
+const em30 = (await su.query("select (date_trunc('month', current_date) + interval '1 month' <= (now() at time zone 'America/Sao_Paulo')::date + 30)::int n")).rows[0].n;
+ok("cartão que vence nos próximos 30 dias: 'vence em breve'", (await view(O1)).items.filter((i) => i.kind === "cartao_vencendo" && /vence em breve/.test(i.title)).length === em30);
 await force("update house_card_on_file set exp_year=2020, exp_month=1 where house_id=$1", [H1]);
 await force("insert into house_tax_ids(house_id,kind,doc_enc,masked,set_by) values ($1,'cpf','\\x00','***.***.***-25',$2)", [H1, O1]);
 ok("cadastro: some quando o CPF/CNPJ é informado", by("cadastro_cpf_cnpj").length === 0 || (await view(O1)).items.filter((i) => i.kind === "cadastro_cpf_cnpj").length === 0);

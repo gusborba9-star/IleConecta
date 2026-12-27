@@ -75,7 +75,7 @@ const b80 = (await buy(HA, "p80")).rows[0].id;
 r = await pay(b80, "cs_80"); ok("pagamento confirmado", !r.err, r.err);
 let p = (await sv("select * from ai_credit_packs where house_id=$1", [HA])).rows;
 ok("pacote de 80 entregue na hora, com 80 de saldo", p.length === 1 && p[0].size === 80 && p[0].remaining === 80 && p[0].charge_id === b80, JSON.stringify(p));
-r = await sv("select (expires_at - purchased_at) > interval '89 days' and (expires_at - purchased_at) < interval '93 days' ok from ai_credit_packs where id=$1", [p[0].id]); ok("validade de 3 meses a partir da compra", r.rows[0].ok === true);
+r = await sv("select expires_at = purchased_at + interval '3 months' ok from ai_credit_packs where id=$1", [p[0].id]); ok("validade de 3 meses a partir da compra", r.rows[0].ok === true);
 r = await sv("select public.platform_charge_confirm('stripe','cs_80',1990,null) r"); r = await sv("select count(*) n from ai_credit_packs where house_id=$1", [HA]); ok("confirmar de novo não duplica o pacote", r.rows[0].n === "1");
 await sv("select public.platform_charge_attach($1,'stripe','cs_80b','card','https://p/y')", [(await buy(HA, "p80")).rows[0].id]).catch(() => 0);
 r = await sv("select public.platform_charge_confirm('stripe','cs_80b',1990,null) r"); ok("segundo pagamento de outra fatura igual é outra compra legítima: outro pacote", (await balance(HA)) === 160, String(await balance(HA)));
