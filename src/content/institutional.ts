@@ -448,6 +448,7 @@ export const INFO_PAGES: InfoPage[] = [
           "Interações brutas de visualização e clique em impulsionamentos: 24 (vinte e quatro) horas, mantendo-se posteriormente apenas os totais diários consolidados e anônimos.",
           "Conversões atribuídas a anúncios (ligação entre anúncio, tipo de ação, identificador e data, sem dados pessoais): 13 (treze) meses, com exclusão automática, ou antes, se a conversa, o pedido ou a reserva de origem forem excluídos;",
           "Lista local de anúncios já exibidos e cidade/estado da localização atual: apenas no seu aparelho, por cerca de 30 dias e 7 dias, respectivamente.",
+          "Cópias de segurança: para recuperar a plataforma em caso de falha ou ataque, guardamos cópias criptografadas em um provedor de armazenamento contratado, com acesso restrito. Um dado excluído pode permanecer nessas cópias até elas vencerem, em até 40 (quarenta) dias, sem uso para qualquer outra finalidade. Se uma cópia precisar ser restaurada, as exclusões já atendidas são refeitas.",
         ],
       },
       {
