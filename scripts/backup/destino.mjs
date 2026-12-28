@@ -12,7 +12,7 @@ export async function abrirDestino(env, { papel = "copia", rede } = {}) {
   const erro = (o) => (e) => { throw new Error(`${o}: ${explicar(e)}`); };
   const s3 = criarCliente({ endpoint, accessKeyId: id, secretAccessKey: segredo, region: regiaoDe(endpoint) }), sessao = await entrar({ endpoint, id, segredo }, rede).catch(erro("sessão no B2"));
   // antes de qualquer leitura do banco: chave com o mínimo e bucket com a proteção ligada. Destino mal configurado reprova aqui, não depois.
-  const p = conferirChave(papel, sessao, bucket); if (sessao.s3 !== endpoint) p.push("é de outra região: o endereço não confere");
+  const p = conferirChave(papel, sessao, bucket, Date.now(), { painel: env.BACKUP_CHAVE_DO_PAINEL === "true" }); if (sessao.s3 !== endpoint) p.push("é de outra região: o endereço não confere");
   if (p.length) throw new Error(`chave do destino recusada: ${p.join("; ")}`);
   const vence = venceEmDias(sessao); if (vence !== null && vence < 30) console.log(`::warning::a chave do destino vence em ${vence} dia(s): criar outra com scripts/backup/nuvem/criar_b2.mjs chaves`);
   if (papel === "copia") { const b = conferirBalde("copia", await sessao.balde(bucket).catch(erro("configuração do bucket")), prefixo); if (b.length) throw new Error(`bucket do backup recusado: ${b.join("; ")}`); }

@@ -18,9 +18,11 @@ export const NOMES = {
   restauracao: ["BACKUP_DEST_ENDPOINT", "BACKUP_DEST_ACCESS_KEY_ID", "BACKUP_DEST_SECRET_ACCESS_KEY", "EVIDENCIA_ACCESS_KEY_ID", "EVIDENCIA_SECRET_ACCESS_KEY"],
   chave: ["BACKUP_AGE_KEY", "ENSAIO_TAX_ID_KEY"],
 };
+/** O bucket e a chave das evidências servem à vigia externa (fase contínua). Na primeira cópia e na restauração de prova são dispensáveis: os dois segredos podem faltar JUNTOS. */
+export const semEvidencia = (E) => !E.EVIDENCIA_ACCESS_KEY_ID && !E.EVIDENCIA_SECRET_ACCESS_KEY;
 /** Formato, sem rede. Devolve {nome, ok, motivo}; o motivo nunca contém o valor. */
 export function conferirFormato(ambiente, E) {
-  const r = NOMES[ambiente].map((nome) => {
+  const r = NOMES[ambiente].filter((n) => !(n.startsWith("EVIDENCIA_") && semEvidencia(E))).map((nome) => {
     const v = E[nome] ?? "";
     if (!v) return { nome, ok: false, motivo: "não cadastrado" };
     if (v !== v.trim()) return { nome, ok: false, motivo: "tem espaço ou quebra de linha sobrando: apague e cole de novo" };
@@ -34,11 +36,12 @@ export function conferirFormato(ambiente, E) {
   return r;
 }
 /** Permissões reais, lidas do próprio B2 (nada é tentado nem gravado). `sessao(cred)` abre a chave; `storage()` lista o Storage do Supabase (true, false ou nome do erro). */
-export async function conferirAlcance(ambiente, { endpoint, sessao, storage }, agora = Date.now()) {
+export async function conferirAlcance(ambiente, { endpoint, sessao, storage, painel = false, evidencia = true }, agora = Date.now()) {
   const r = [], anota = (nome, p) => r.push(p.length ? { nome, ok: false, motivo: p.join("; ") } : { nome, ok: true });
   for (const [cred, papel, bucket, rotulo] of [["copia", ambiente === "backup" ? "copia" : "leitura", COPIA, ambiente === "backup" ? "chave do backup" : "chave da restauração"], ["evidencia", "evidencia", EVIDENCIAS, "chave das evidências"]]) {
+    if (cred === "evidencia" && !evidencia) continue;
     let s; try { s = await sessao(cred); } catch (e) { anota(`${rotulo}: aceita pelo B2`, [explicar(e)]); continue; }
-    anota(`${rotulo}: só o necessário e só no bucket dela`, conferirChave(papel, s, bucket, agora)); anota(`${rotulo}: endereço da mesma região`, s.s3 === endpoint ? [] : ["o endereço cadastrado é de outra região"]);
+    anota(`${rotulo}: ${painel ? "só no bucket dela, sem poder sobre a conta" : "só o necessário e só no bucket dela"}`, conferirChave(papel, s, bucket, agora, { painel })); anota(`${rotulo}: endereço da mesma região`, s.s3 === endpoint ? [] : ["o endereço cadastrado é de outra região"]);
     const d = venceEmDias(s, agora); if (d !== null && d < 15) anota(`${rotulo}: validade`, [`vence em ${d} dia(s)`]);
     if (papel === "leitura") continue;   // essa chave não lê a configuração do bucket, de propósito; quem confere é o ambiente backup
     try { anota(`bucket ${papel === "copia" ? "do backup" : "das evidências"}: privado e protegido`, conferirBalde(papel, await s.balde(bucket))); } catch (e) { anota(`bucket ${papel === "copia" ? "do backup" : "das evidências"}: configuração`, [explicar(e)]); }
@@ -56,12 +59,13 @@ async function cli(ambiente, E) {
   } else if (r.every((x) => x.ok)) {
     const { ListBucketsCommand } = await import("@aws-sdk/client-s3"), { criarCliente } = await import("../storage_bytes.mjs"), endpoint = E.BACKUP_DEST_ENDPOINT;
     const cred = { copia: [E.BACKUP_DEST_ACCESS_KEY_ID, E.BACKUP_DEST_SECRET_ACCESS_KEY], evidencia: [E.EVIDENCIA_ACCESS_KEY_ID, E.EVIDENCIA_SECRET_ACCESS_KEY] };
-    r.push(...await conferirAlcance(ambiente, { endpoint, sessao: (c) => entrar({ endpoint, id: cred[c][0], segredo: cred[c][1] }), storage: async () => {
+    r.push(...await conferirAlcance(ambiente, { endpoint, painel: E.BACKUP_CHAVE_DO_PAINEL === "true", evidencia: !semEvidencia(E), sessao: (c) => entrar({ endpoint, id: cred[c][0], segredo: cred[c][1] }), storage: async () => {
       const s3 = criarCliente({ endpoint: `https://${PROJETO}.supabase.co/storage/v1/s3`, accessKeyId: E.BACKUP_S3_ACCESS_KEY_ID, secretAccessKey: E.BACKUP_S3_SECRET_ACCESS_KEY, region: "us-east-1" });
       try { await s3.send(new ListBucketsCommand({})); return true; } catch (e) { return e?.$metadata?.httpStatusCode === 403 ? false : String(e?.name ?? "desconhecido").replace(/[^A-Za-z]/g, "").slice(0, 40); }
     } }));
     if (ambiente === "backup") console.log(`chaves públicas cadastradas terminam em: ${destinatarios(E.BACKUP_AGE_RECIPIENT).map(impressao).join(" e ")}`);
   } else console.log("O alcance no B2 e no Storage só é testado quando todos os formatos estiverem certos.");
+  if (ambiente !== "chave" && semEvidencia(E)) console.log("sem bucket de evidências: serve para a primeira cópia e a restauração de prova; a cópia de hora em hora vai exigir");
   for (const x of r) console.log(x.ok ? `PASS ${x.nome}` : `::error::FAIL ${x.nome}: ${x.motivo}`);
   const n = r.filter((x) => !x.ok).length; console.log(n ? `${n} item(ns) a corrigir. Nada foi copiado e o banco não foi acessado.` : "Tudo certo. Nada foi copiado e o banco não foi acessado."); return n ? 1 : 0;
 }

@@ -4,7 +4,8 @@
 //  - quem grava também consegue ESCONDER e gravar outra versão por cima (writeFiles cobre b2_hide_file). Por isso a restauração nunca confia no "arquivo atual": baixa pela VERSÃO anotada no selo;
 //  - a chave do backup NÃO tem deleteFiles nem bypassGovernance: a limpeza esconde o conjunto vencido e a regra do próprio bucket apaga dias depois (há prazo para desfazer);
 //  - a trava (Object Lock, COMPLIANCE) é por versão. Nem o dono da conta a retira antes do prazo, então o prazo tem teto aqui (TRAVA_MAX_DIAS).
-export const COPIA = "ileconecta-backup", EVIDENCIAS = "ileconecta-evidencias";
+// sem hífen no da cópia: o painel do B2, no celular do proprietário, recusou nome com hífen (28/12)
+export const COPIA = "ileconectabackup2026", EVIDENCIAS = "ileconectaevidencias2026";
 export const TRAVA_MODO = "COMPLIANCE", TRAVA_MAX_DIAS = 30, RENOVAR_ABAIXO_DIAS = 20;
 const DIA = 86400000, ENDERECO = /^https:\/\/s3\.([a-z]{2}-[a-z]+-\d{3})\.backblazeb2\.com$/, LOCAL = /^http:\/\/127\.0\.0\.1:\d+$/, API = /^https:\/\/api\d*\.backblazeb2\.com$/;
 
@@ -24,9 +25,14 @@ export const CHAVES = {
   evidencia: ["listBuckets", "listFiles", "readFiles", "writeFiles"],
   evidencia_leitura: ["listFiles", "readFiles"],
 };
+/** Chave criada no PAINEL do B2 (sem terminal): só existem três tipos prontos, e "Read and Write" traz também apagar, mexer na configuração do próprio bucket e furar trava GOVERNANCE (visto em 28/12).
+ *  É aceita porque o que protege a cópia é a trava COMPLIANCE por versão, que nenhuma permissão retira: provado no B2 real (execução 52216844526) e por ataque em verify_backup_painel.mjs.
+ *  O que se perde: o que já está FORA da trava pode ser apagado antes da hora. Continua proibido tudo que alcance a conta ou outro bucket. */
+const PODE_LER = /^(read|list)[A-Z]\w*$/, DA_CONTA = ["listKeys", "writeKeys", "deleteKeys", "deleteBuckets"];
+export const doPainel = (papel, c) => !DA_CONTA.includes(c) && (PODE_LER.test(c) || c === "shareFiles" || (papel !== "leitura" && papel !== "evidencia_leitura" && (["deleteFiles", "bypassGovernance", "writeBuckets"].includes(c) || /^write(File|Bucket)[A-Z]\w*$/.test(c))));
 /** Compara a chave com o papel dela. Devolve os problemas (nomes de permissão, nunca valores); vazio = privilégio mínimo. */
-export function conferirChave(papel, sessao, bucket, agora = Date.now()) {
-  const p = [], tem = new Set(sessao.capacidades), falta = CHAVES[papel].filter((c) => !tem.has(c)), sobra = [...tem].filter((c) => !CHAVES[papel].includes(c) && !INOFENSIVAS.includes(c));
+export function conferirChave(papel, sessao, bucket, agora = Date.now(), { painel = false } = {}) {
+  const p = [], tem = new Set(sessao.capacidades), falta = CHAVES[papel].filter((c) => !tem.has(c)), sobra = [...tem].filter((c) => !CHAVES[papel].includes(c) && !INOFENSIVAS.includes(c) && !(painel && doPainel(papel, c)));
   if (falta.length) p.push(`falta permissão: ${falta.join(", ")}`);
   if (sobra.length) p.push(`permissão a mais: ${sobra.sort().join(", ")}`);
   if (sessao.buckets.length !== 1 || sessao.buckets[0].name !== bucket) p.push(sessao.buckets.length ? "não está restrita só ao bucket certo" : "vale para todos os buckets da conta");
@@ -129,6 +135,7 @@ export async function entrar({ endpoint, id, segredo }, rede) {
     balde: async (nome) => (await chamar("b2_list_buckets", { accountId: r.accountId, bucketName: nome })).buckets?.find((b) => b.bucketName === nome) ?? null,
     // só para criar_b2.mjs, com a chave mestra digitada pelo proprietário; nenhuma chave do sistema tem permissão para estas
     criarBalde: (c) => chamar("b2_create_bucket", { accountId: r.accountId, bucketType: "allPrivate", ...c }), criarChave: (c) => chamar("b2_create_key", { accountId: r.accountId, ...c }), apagarVersao: (fileName, fileId) => chamar("b2_delete_file_version", { fileName, fileId }), apagarChave: (applicationKeyId) => chamar("b2_delete_key", { applicationKeyId }), apagarBalde: (bucketId) => chamar("b2_delete_bucket", { accountId: r.accountId, bucketId }),
+    regras: (b, lifecycleRules) => chamar("b2_update_bucket", { accountId: r.accountId, bucketId: b.bucketId, lifecycleRules, ifRevisionIs: b.revision }),
     esconder: (fileName) => chamar("b2_hide_file", { bucketId: (a.allowed.buckets ?? [])[0]?.id, fileName }),
   };
 }

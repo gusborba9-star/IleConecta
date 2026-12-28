@@ -22,16 +22,17 @@ Os dois são independentes. O P3 é o mais curto: 1 segredo.
 ### Fase A: preparar (uma vez)
 | # | Onde | Fazer | Guarda em |
 |---|---|---|---|
-| A1 🔒 | Backblaze B2 | conta com segundo fator; buckets privados `ileconecta-backup` (com Object Lock) e `ileconecta-evidencias` | — |
-| A2 🔒 | os dois buckets | regras de ciclo de vida: feitas pelo script da linha A3 | — |
-| A3 🔒 | B2, chaves | criadas pelo script do roteiro em `BACKUP_B2.md` (faz os buckets, A2, A3 e grava no GitHub, sem copiar valor): três, com as permissões exatas: (1) cópia, (2) restauração, (3) evidências | gerenciador de senhas |
-| A4 | página de chaves, no celular | gerar os dois pares; a **mestra** no gerenciador e em cópia fora da internet | gerenciador + papel |
-| A5 | Supabase, SQL Editor | copiar a chave do CPF/CNPJ (só leitura): `select decrypted_secret from vault.decrypted_secrets where name = 'tax_id_key';` | gerenciador |
-| A6 🔒 | Supabase, Storage, S3 | criar a chave de acesso | gerenciador |
-| A7 🔒 | GitHub, Environments | `segredos.mjs ambientes` e `segredos.mjs colar` (mesmo roteiro): cria `backup` e `restauracao`, só `main`, você como aprovador, e grava os segredos abaixo | — |
+| A1 🔒 | Backblaze B2 | segundo fator na conta; bucket privado `ileconectabackup2026`, Object Lock ligado, sem retenção padrão | — |
+| A2 🔒 | B2, chaves | duas, só desse bucket: *Read and Write* e *Read Only* | direto nos segredos |
+| A3 🔒 | GitHub, Environments | `backup` e `restauracao`: só `main`, você como aprovador; em cada um, `BACKUP_DEST_ACCESS_KEY_ID` e `BACKUP_DEST_SECRET_ACCESS_KEY` | — |
+| A4 🔒 | GitHub, Actions | *Conferir segredos do P2* → `balde`: aplica as regras de limpeza. Claude dispara, você aprova | — |
+| A5 | página de chaves, no celular | gerar os dois pares; a **mestra** no gerenciador e em cópia fora da internet | gerenciador + papel |
+| A6 | Supabase, SQL Editor | copiar a chave do CPF/CNPJ (só leitura): `select decrypted_secret from vault.decrypted_secrets where name = 'tax_id_key';` | gerenciador |
+| A7 🔒 | Supabase, Storage, S3 | criar a chave de acesso | direto nos segredos |
 
-**Ambiente `backup` (9):** `BACKUP_DB_URL` (só na fase B), `BACKUP_AGE_RECIPIENT` (as duas públicas), `BACKUP_DEST_ENDPOINT`, `BACKUP_DEST_ACCESS_KEY_ID` e `BACKUP_DEST_SECRET_ACCESS_KEY` (chave 1), `BACKUP_S3_ACCESS_KEY_ID` e `BACKUP_S3_SECRET_ACCESS_KEY` (A6), `EVIDENCIA_ACCESS_KEY_ID` e `EVIDENCIA_SECRET_ACCESS_KEY` (chave 3).
-**Ambiente `restauracao` (7):** `BACKUP_DEST_ENDPOINT`, `BACKUP_DEST_ACCESS_KEY_ID` e `BACKUP_DEST_SECRET_ACCESS_KEY` (chave **2**), `BACKUP_AGE_KEY` (privada **do ensaio**, nunca a mestra), `ENSAIO_TAX_ID_KEY` (A5), `EVIDENCIA_ACCESS_KEY_ID` e `EVIDENCIA_SECRET_ACCESS_KEY` (chave 3).
+**Ambiente `backup` (6):** `BACKUP_DEST_ACCESS_KEY_ID`, `BACKUP_DEST_SECRET_ACCESS_KEY` (*Read and Write*), `BACKUP_AGE_RECIPIENT` (as duas públicas), `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` (A7), `BACKUP_DB_URL` (só na fase B).
+**Ambiente `restauracao` (4):** `BACKUP_DEST_ACCESS_KEY_ID`, `BACKUP_DEST_SECRET_ACCESS_KEY` (*Read Only*), `BACKUP_AGE_KEY` (privada **do ensaio**, nunca a mestra), `ENSAIO_TAX_ID_KEY` (A6).
+Os segredos `EVIDENCIA_*` e o segundo bucket ficam para a fase C (cópia de hora em hora).
 
 ### Fase B: primeira execução
 | # | Quem | Fazer | Só avança se |

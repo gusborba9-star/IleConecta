@@ -14,7 +14,7 @@ export const BUCKETS = { copia: { bucketName: COPIA, fileLockEnabled: true, life
 export const DESTINOS = [
   { papel: "copia", balde: "copia", nome: "ileconecta-copia", segredos: [["backup", "BACKUP_DEST"]] },
   { papel: "leitura", balde: "copia", nome: "ileconecta-restauracao", segredos: [["restauracao", "BACKUP_DEST"]] },
-  { papel: "evidencia", balde: "evidencia", nome: "ileconecta-evidencias", segredos: [["backup", "EVIDENCIA"], ["restauracao", "EVIDENCIA"]] },
+  { papel: "evidencia", balde: "evidencia", nome: "ileconectaevidencias2026", segredos: [["backup", "EVIDENCIA"], ["restauracao", "EVIDENCIA"]] },
 ];
 const comContexto = (o) => (e) => { throw new Error(`${o}: ${/duplicate_bucket_name/.test(e?.code) ? "o nome já existe em outra conta do B2 (os nomes são únicos no mundo). Avisar: o nome precisa mudar também no código" : /email_not_verified/.test(e?.code) ? "confirmar o e-mail da conta B2 primeiro" : /no_payment_history/.test(e?.code) ? "a conta exige histórico de pagamento para isto. PARE: não cadastrar cartão sem decidir" : explicar(e)}`); };
 export function exigirMestra(s) { const falta = ["writeBuckets", "writeKeys", "listBuckets", "writeBucketRetentions"].filter((c) => !s.capacidades.includes(c)); if (falta.length || s.buckets.length) throw new Error("esta não é a chave mestra da conta (ou não pode criar buckets e chaves)"); regiaoDe(s.s3); return s; }

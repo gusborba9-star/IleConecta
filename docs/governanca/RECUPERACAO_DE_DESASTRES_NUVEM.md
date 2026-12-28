@@ -10,8 +10,8 @@
 | Restauração de prova | GitHub Actions, ambiente `restauracao` (aprovação obrigatória) | baixa cifrado, corta a rede, decifra, restaura, confere, destrói | credencial do banco; permissão de gravar no backup |
 | Vigia | Cloudflare Worker (`infra/vigia`) | dispara a cada hora, mede a idade da cópia, avisa por e-mail, fecha o RPO do dia, pede o ensaio mensal | banco, backup, chaves `age` |
 | Segunda vigia | agendador do GitHub, ambiente `vigia` | só confere se a última cópia está em dia | tudo o mais |
-| Backup | Backblaze B2 `ileconecta-backup`, privado, com trava por versão (`BACKUP_B2.md`) | cópias cifradas | — |
-| Evidências | Backblaze B2 `ileconecta-evidencias`, privado | horários, resultados, relatórios, RPO diário | dado de pessoa |
+| Backup | Backblaze B2 `ileconectabackup2026`, privado, com trava por versão (`BACKUP_B2.md`) | cópias cifradas | — |
+| Evidências | Backblaze B2 `ileconectaevidencias2026`, privado | horários, resultados, relatórios, RPO diário | dado de pessoa |
 
 Nenhuma peça sozinha lê o backup **e** entra no banco. A chave **mestra** `age` não existe em lugar nenhum da nuvem: a do ensaio é outra, trocável.
 

@@ -1,6 +1,7 @@
 # Backup no Backblaze B2 — 26/12/2026
 
-**Estado: IMPLEMENTADO e TESTADO com B2 emulado e dados sintéticos. NÃO HOMOLOGADO contra uma conta B2 real.** Nenhuma conta, bucket, chave ou segredo foi criado; nenhum backup ou restauração real foi executado.
+**Estado em 28/12: IMPLEMENTADO e TESTADO com B2 emulado; trava, leitura, bloqueio de exclusão e recuperação de dados fictícios PROVADOS no B2 real** (bucket descartável, execuções 52216683268 e 52216844526; falta a etapa depois das 24 h). **Nenhum backup do Ilê Conecta foi feito ainda:** os buckets, as chaves e os segredos definitivos não existem.
+O bucket descartável fica, por decisão do proprietário, para provas futuras; a chave dele vence sozinha em 04/01/2027.
 Código: `scripts/backup/b2.mjs` (regras), `destino.mjs` (gravação), `storage_bytes.mjs` (arquivos), `nuvem/` (restauração, evidência, conferência), `infra/vigia/b2.js`. Emulador, só para testes: `scripts/backup/emulador_b2.mjs`.
 
 ## O que o B2 faz de diferente, e a resposta
@@ -8,7 +9,7 @@ Código: `scripts/backup/b2.mjs` (regras), `destino.mjs` (gravação), `storage_
 |---|---|---|
 | apagar pelo nome só **esconde**; a versão fica | quem grava também consegue esconder tudo | a restauração baixa pela **versão anotada no selo**, não pelo "arquivo atual" |
 | gravar no mesmo nome cria outra versão | lixo por cima passaria por cópia | idem; e cada backup acusa o que foi escondido, sobreposto ou tem data futura (execução vermelha e aviso da vigia) |
-| apagar de verdade exige `deleteFiles` | chave vazada destruiria as cópias | **nenhuma** chave do sistema tem `deleteFiles` nem `bypassGovernance`; chave que tenha é recusada antes de copiar |
+| apagar de verdade exige `deleteFiles` | chave vazada destruiria as cópias | o que protege é a trava *compliance*, que nenhuma chave retira. A chave do painel traz `deleteFiles`: ver "Caminho pelo celular" |
 | a trava vale por versão e, em *compliance*, ninguém a retira antes | prazo errado não tem conserto | teto de 30 dias no código e na conferência do bucket |
 | regra do bucket pode esconder por idade | backup parado perderia a última cópia | regra desse tipo é recusada; só se apaga o que a limpeza escondeu depois de uma cópia nova |
 | limite diário responde 403, como falta de permissão | "só leitura" seria aprovado por engano | as permissões são lidas da própria chave; o limite tem mensagem própria |
@@ -39,8 +40,8 @@ Os 7 dias são o prazo para desfazer uma limpeza indevida.
 *Governance* não serve aqui: quem tem a permissão certa a derruba, e o objetivo é resistir a uma conta invadida.
 
 ## Configuração que o código exige (`b2.mjs` confere e recusa o que faltar)
-**Bucket `ileconecta-backup`:** privado; Object Lock ligado, sem retenção padrão; sete regras de ciclo de vida, uma para cada prefixo `db/`, `schema/`, `complementos/`, `manifest/`, `storage/`, `storage-versoes/`, `storage-manifest/`: esconder = vazio, apagar = 7 dias depois de escondido. Regra que esconda por idade é recusada.
-**Bucket `ileconecta-evidencias`:** privado; regra só em `estado/`, apagar 7 dias depois de escondido (esse caminho é regravado a toda hora).
+**Bucket `ileconectabackup2026`:** privado; Object Lock ligado, sem retenção padrão; sete regras de ciclo de vida, uma para cada prefixo `db/`, `schema/`, `complementos/`, `manifest/`, `storage/`, `storage-versoes/`, `storage-manifest/`: esconder = vazio, apagar = 7 dias depois de escondido. Regra que esconda por idade é recusada.
+**Bucket `ileconectaevidencias2026`:** privado; regra só em `estado/`, apagar 7 dias depois de escondido (esse caminho é regravado a toda hora).
 
 | Chave | Bucket | Permissões |
 |---|---|---|
@@ -49,15 +50,15 @@ Os 7 dias são o prazo para desfazer uma limpeza indevida.
 | 3. evidências | evidências | `listBuckets,listFiles,readFiles,writeFiles` |
 | 4. segunda vigia (contínuo) | evidências | `listFiles,readFiles` |
 
-**Criação sem erro manual, inclusive pelo celular:** `scripts/backup/nuvem/criar_b2.mjs`. O painel do B2 só oferece três tipos prontos de chave; o script cria os buckets, as regras e as chaves com as permissões exatas, confere cada uma no próprio B2 e mostra um valor por vez, com o nome do segredo e o ambiente do GitHub. Bucket que já exista e esteja diferente: para, sem alterar.
+Essa tabela é o mínimo. Pelo painel saem chaves com mais permissões; o que muda está na Parte 2.
 
-### Roteiro pelo celular (exige autorização; nada disto foi executado)
-Usa o **GitHub Codespaces**: um terminal no navegador, na conta que você já tem. A conta pessoal tem uma cota mensal gratuita; sem cartão cadastrado, ele para em vez de cobrar. **Se qualquer tela pedir cartão ou cobrança, parar e me avisar.**
+### Roteiro pelo celular
+**Se qualquer tela pedir cartão ou cobrança, parar.**
 
 **Parte 1 — provar, com texto fictício (autorizada em 26 e 27/12, só esta parte): sem terminal**
 Workflow *Prova do Backblaze B2 (bucket descartavel)*, `prova-b2.yml`, com `prova_b2_acoes.mjs`. Só manual, só da `main`. Bucket `prova-descartavel-7d5ee9fadc` ou `provadescartavel7d5ee9fadc` (o painel recusou o hífen no celular), nunca reutilizado: o backup real recusa esse bucket. O nome vem da própria chave.
 - **Sem chave mestra.** Usa uma chave comum, restrita a esse bucket, em dois segredos do ambiente `prova-b2`: `B2_PROVA_KEY_ID` e `B2_PROVA_APPLICATION_KEY`. Recusa a mestra pelo formato, antes da rede, e qualquer chave que alcance outro bucket ou a conta.
-- **Permissões necessárias:** listBuckets, readBucketRetentions, listFiles, readFiles, writeFiles, deleteFiles, readFileRetentions, writeFileRetentions. **Visto no B2 real em 28/12:** a chave *Read and Write* do painel traz todas estas e também `writeBuckets` (só a configuração do próprio bucket; a documentação diz que chave restrita não a recebe, mas recebeu, e o B2 confirmou que ela só alcança este bucket) e `bypassGovernance`, que só alcança a trava GOVERNANCE. A prova usa COMPLIANCE e tenta apagar com essa permissão: tem de falhar. **Consequência para o definitivo:** o painel não cria chave de privilégio mínimo; as três chaves reais precisam de `criar_b2.mjs` (ou de um workflow equivalente, com autorização própria).
+- **Permissões necessárias:** listBuckets, readBucketRetentions, listFiles, readFiles, writeFiles, deleteFiles, readFileRetentions, writeFileRetentions. **Visto no B2 real em 28/12:** a chave *Read and Write* do painel traz todas estas e também `writeBuckets` (só a configuração do próprio bucket; a documentação diz que chave restrita não a recebe, mas recebeu, e o B2 confirmou que ela só alcança este bucket) e `bypassGovernance`, que só alcança a trava GOVERNANCE. A prova usa COMPLIANCE e tenta apagar com essa permissão: tem de falhar. **Consequência para o definitivo:** o painel não cria chave de privilégio mínimo; ver a Parte 2.
 - **Mão do proprietário, no painel do B2:** criar o bucket (privado, Object Lock ligado, sem retenção padrão), criar a chave, colar os dois segredos no GitHub e, no fim, apagar bucket e chave (uma chave restrita não pode apagar o bucket).
 - **Etapas:** `preparar` (sem segredo) → `conferir` (só leitura) → `iniciar` → 24 h → `acompanhar` → `encerrar` → `confirmar`. Cada execução roda antes a mesma prova no simulador.
 - **O que prova:** integridade, leitura, Object Lock (a chave que apaga um arquivo solto não apaga o travado), retenção de 24 h que não encurta nem enfraquece, restauração de um banco PostgreSQL fictício depois de um ataque e depois do vencimento, encerramento.
@@ -65,17 +66,31 @@ Workflow *Prova do Backblaze B2 (bucket descartavel)*, `prova-b2.yml`, com `prov
 
 **Só é prova concluída** com `iniciar`, `acompanhar` depois do vencimento, `encerrar` e `confirmar` verdes. **Prova concluída não é backup ativado:** o definitivo é a Parte 2, com autorização própria.
 
-**Parte 2 — criar de verdade (outra autorização, só com a prova aprovada)**
-4. `unset GITHUB_TOKEN && gh auth login --web --scopes repo`: o token automático do Codespaces não alcança segredos.
-5. `node scripts/backup/nuvem/segredos.mjs ambientes`: cria `backup` e `restauracao`, só na `main` e com a sua aprovação.
-6. `node scripts/backup/nuvem/criar_b2.mjs criar --gravar`: cria buckets, regras e chaves e grava cada valor direto no GitHub, sem mostrar.
-7. `node scripts/backup/nuvem/segredos.mjs colar`: pede, sem mostrar, as chaves de cifra, a do CPF/CNPJ e a dos arquivos. `segredos.mjs faltam` lista o que falta, só por nome.
-8. B2: gerar **outra** chave mestra; isso invalida a que foi digitada. Depois `gh auth logout` e apagar o codespace.
-9. Actions → *Conferir segredos do P2*.
+**Parte 2 — definitivo, pelo celular e sem terminal (outra autorização)**
+São **10 segredos em vez de 16** e nenhuma digitação de regra. Bucket `ileconectabackup2026`, na mesma conta (região us-east-005, já escrita nos workflows: endereço não é segredo).
+1. B2: criar o bucket (privado, Object Lock ligado, **sem** retenção padrão, sem mexer em ciclo de vida).
+2. B2: criar duas chaves restritas a ele: *Read and Write* (cópia) e *Read Only* (restauração).
+3. GitHub: ambientes `backup` e `restauracao` (só `main`, você como aprovador) e o par de segredos `BACKUP_DEST_ACCESS_KEY_ID` e `BACKUP_DEST_SECRET_ACCESS_KEY` em cada um: a chave de cópia no primeiro, a de leitura no segundo.
+4. Actions → *Conferir segredos do P2* → `balde`: confere bucket e chave e aplica as 7 regras de limpeza (`preparar_balde.mjs`). Bucket com regra de outra origem: para, sem alterar.
+5. Demais segredos (`ROTEIRO_P2_P3_CELULAR.md`), e *Conferir* → `backup` e `restauracao`.
 
-Troca anual: `criar_b2.mjs chaves --gravar`; a cópia avisa 30 dias antes do vencimento.
+**O que se aceita ao usar a chave do painel**
+| Com a chave da cópia roubada | Consegue? | Resposta |
+|---|---|---|
+| ler dados | não | tudo sai cifrado; a chave que abre não fica nesse ambiente |
+| apagar a cópia diária (30 dias) ou os arquivos (19 a 30 dias) | **não**, nem o dono da conta | trava *compliance* |
+| apagar cópias de hora em hora com mais de 2 dias, ou o que já venceu | sim | já seriam apagadas pela limpeza; a do dia fica |
+| trocar as regras do bucket | sim | a cópia seguinte reprova antes de ler o banco |
+| gravar lixo com trava longa | sim, como já conseguia com a chave mínima | limite de gasto da conta em zero; trocar a chave |
+| criar chaves, apagar o bucket, alcançar outro bucket | não | recusado por código antes de copiar |
 
-Os nomes dos segredos do GitHub não mudaram. A região sai do endereço. A vigia passa a precisar também de `EVIDENCIA_ENDPOINT`, `EVIDENCIA_ACCESS_KEY_ID` e `EVIDENCIA_SECRET_ACCESS_KEY` (chave 3 ou outra igual).
+Em troca da chave mínima, o proprietário não digita a chave mestra em lugar nenhum. Provado por ataque em `supabase/verify/verify_backup_painel.mjs`.
+**Bucket de evidências (`ileconectaevidencias2026`):** só a cópia de hora em hora precisa dele (vigia externa). A primeira cópia manual e a restauração de prova rodam sem ele e valem pelo log; a agendada, sem ele, reprova. Sem ele também não há segunda testemunha contra conjunto forjado: por isso não serve para o modo contínuo.
+**Privilégio mínimo de verdade** (`criar_b2.mjs`, terminal) continua no repositório para quando houver computador; as chaves dele são aceitas sem mudar nada.
+
+Troca anual: criar chave nova no painel, trocar os dois segredos e apagar a antiga; a cópia avisa 30 dias antes do vencimento.
+
+Os nomes dos segredos do GitHub não mudaram. A vigia passa a precisar também de `EVIDENCIA_ENDPOINT`, `EVIDENCIA_ACCESS_KEY_ID` e `EVIDENCIA_SECRET_ACCESS_KEY` (chave 3 ou outra igual).
 
 ## Quando algo dá errado
 | Situação | O que acontece |
@@ -107,5 +122,5 @@ Os nomes dos segredos do GitHub não mudaram. A região sai do endereço. A vigi
 - Cada arquivo é lido inteiro na memória e enviado de uma vez: limite prático de poucos GB por arquivo.
 
 ## Provas
-`tests/backup-b2.test.mjs`, `tests/conferir-segredos.test.mjs`, `supabase/verify/verify_b2_provisionamento.mjs` (criação da conta e prova), `supabase/verify/verify_backup_b2.mjs` (integração e ataques, com o cliente S3 real), `verify_backup_horario.mjs` (dump real) e, no CI, cópia, ataque, restauração isolada e evidência na pilha real do Supabase.
+`tests/backup-b2.test.mjs`, `tests/conferir-segredos.test.mjs`, `supabase/verify/verify_b2_provisionamento.mjs` (criação da conta e prova), `verify_backup_painel.mjs` (chave do painel e ataque), `supabase/verify/verify_backup_b2.mjs` (integração e ataques, com o cliente S3 real), `verify_backup_horario.mjs` (dump real) e, no CI, cópia, ataque, restauração isolada e evidência na pilha real do Supabase.
 Fontes: documentação da Backblaze sobre Object Lock, ciclo de vida, permissões de chaves, API S3 e API nativa v4, lida em 25/12/2026.

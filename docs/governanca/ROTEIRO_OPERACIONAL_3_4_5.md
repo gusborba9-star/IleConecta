@@ -2,17 +2,17 @@
 
 Junta os objetivos 3, 4 e 5 numa sequência só, do estado de hoje até o financeiro homologado. **Nada daqui foi executado no hospedado.** Cada linha com 🔒 pede uma autorização própria; autorizar uma não autoriza a seguinte.
 
-**Hoje:** `main` publicada; banco na 0230; 21 migrations e 9 funções esperando; backup só com B2 emulado.
-**Dependência única que trava tudo:** a conta B2.
+**Hoje:** `main` publicada; banco na 0230; 23 migrations e 9 funções esperando; proteção provada no B2 real com dados fictícios, backup real ainda não feito.
+**Dependência única que trava tudo:** backup real com restauração comprovada (3.2 a 3.4).
 
 ## Mapa
 | Passo | O que é | Precisa de | Quem | Tempo | Volta atrás? |
 |---|---|---|---|---|---|
-| 3.1 | prova descartável do B2 | conta B2, bucket e chave restrita | você no painel do B2; o resto Claude dispara no GitHub | 15 min, +24 h | sim: o bucket é apagado |
-| 3.2 🔒 | buckets, chaves e segredos definitivos | 3.1 concluída; texto M1 aprovado | você, no Codespaces | 40 min | o bucket sim; **a trava não** |
+| 3.1 | prova descartável do B2 | conta B2, bucket e chave restrita | você no painel do B2; o resto Claude dispara no GitHub | 15 min, +24 h | sim: chave vence sozinha; o bucket fica, para provas futuras |
+| 3.2 🔒 | buckets, chaves e segredos definitivos | 3.1 concluída; texto M1 aprovado | você, pelo celular, em três etapas curtas | 40 min | o bucket sim; **a trava não** |
 | 3.3 🔒 | primeira cópia real | 3.2 | você aprova, Claude confere | 30 min | nada muda no banco |
 | 3.4 🔒 | restauração comprovada | 3.3 | você aprova, Claude confere | 60 min | ambiente some no fim |
-| 4.1 🔒 | janela A: 17 migrations | **3.4 aprovada** e cópia nova | Claude | 1 a 2 h | sim, uma a uma |
+| 4.1 🔒 | janela A: 19 migrations (0236 e 0237 ficam para depois) | **3.4 aprovada** e cópia nova | Claude | 1 a 2 h | sim, uma a uma |
 | 4.2 🔒 | janela B: 8 funções | 4.1 estável por 1 h | Claude, você aprova no GitHub | 2 a 3 h | sim: republica a anterior |
 | 4.3 🔒 | janela C: 0241, 0242 e `payments` | 4.2 estável; `edge_base_url` | Claude, você aprova | 1 h | sim, ordem inversa |
 | 5.1 🔒 | ensaio antecipado no Stripe TEST | nada: roda no GitHub | você dispara e aprova, Claude confere | 15 min | não toca no hospedado |
@@ -24,7 +24,7 @@ Detalhe: `BACKUP_B2.md`, `ROTEIRO_P2_P3_CELULAR.md`, `RECONSTRUCAO_DO_AMBIENTE.m
 
 **3.1 Prova descartável (já autorizada).** Workflow `prova-b2.yml`, sem terminal e sem chave mestra. Verificar: etapas `iniciar`, `acompanhar`, `encerrar` e `confirmar` verdes. Parar se: pedir cartão; qualquer FAIL. Esperado: trava, leitura, bloqueio e recuperação provados no B2 real.
 
-**3.2 Definitivo.** Antes: chave de cifra mestra guardada no gerenciador **e** em papel. Verificar: *Conferir segredos do P2* verde nos dois ambientes. Risco: chave mestra perdida torna as cópias ilegíveis; trava de 30 dias não se desfaz. Parar se: um segredo não conferir.
+**3.2 Definitivo.** Bucket, duas chaves e 10 segredos, tudo no painel (`BACKUP_B2.md`, Parte 2). O bucket e as regras não dependem do texto M1; a primeira cópia real depende. Antes da cópia: chave de cifra mestra guardada no gerenciador **e** em papel. Verificar: *Conferir segredos do P2* verde nos dois ambientes. Risco: chave mestra perdida torna as cópias ilegíveis; trava de 30 dias não se desfaz. Parar se: um segredo não conferir.
 
 **3.3 Primeira cópia.** Sequência: linha de base (só leitura) → janela de leitura de 30 min → cópia → a janela fecha sozinha. Verificar: execução verde, linha de base idêntica, papel de leitura sem acesso. Reversão: nenhuma necessária; `papel_backup_suspender.sql` se houver suspeita.
 

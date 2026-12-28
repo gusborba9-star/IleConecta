@@ -12,4 +12,4 @@ crons = ["7,15,30,45 * * * *"]
 LIGADA = "nao"
 REPOSITORIO = "gusborba9-star/IleConecta"
 AVISO_DE = "Ilê Conecta <avisos@ileconecta.com.br>"
-EVIDENCIA_BUCKET = "ileconecta-evidencias"
+EVIDENCIA_BUCKET = "ileconectaevidencias2026"
