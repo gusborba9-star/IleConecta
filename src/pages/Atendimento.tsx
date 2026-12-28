@@ -55,9 +55,14 @@ function Conversations({ link }: { link: StaffLink }) {
   }, [wantedConv]);
   const openRef = useRef<string | null>(null);
   openRef.current = open?.id ?? null;
+  const readSeq = useRef(0);
+  const shownSeq = useRef(0); // leitura que começou antes nunca cobre a que começou depois
   const loadThread = useCallback(async (c: StaffConversation) => {
+    const seq = ++readSeq.current;
     const [list, h] = await Promise.all([fetchStaffMessages(c.id), fetchHandoff(c.id)]);
     if (openRef.current !== c.id) return; // a pessoa já abriu outra conversa
+    if (!list || seq < shownSeq.current) return;
+    shownSeq.current = seq;
     setMsgs(list);
     setHandoff(h);
   }, []);

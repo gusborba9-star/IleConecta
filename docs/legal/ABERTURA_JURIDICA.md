@@ -1,6 +1,6 @@
 # Termos, Política, preços e retenção para a abertura — 26/12/2026
 
-Nada aqui foi publicado. Os textos no ar são a versão `2026-11-rascunho-23`, já revisada em rodadas com o advogado. Conferi cada promessa dos textos contra o que o sistema faz (jornadas ponta a ponta, `tests/jornadas/`).
+Só a M1 foi publicada (versão `2026-12-rascunho-24`, prazo de 40 dias aprovado pelo proprietário em 28/12); o resto não. A versão `2026-11-rascunho-23` já tinha sido revisada em rodadas com o advogado; a M1 ainda não passou por ele. Conferi cada promessa dos textos contra o que o sistema faz (jornadas ponta a ponta, `tests/jornadas/`).
 
 ## 1. O que o sistema já cumpre, provado
 | Promessa no texto | Prova |
@@ -18,8 +18,8 @@ Nada aqui foi publicado. Os textos no ar são a versão `2026-11-rascunho-23`, j
 **Corrigido agora:** o app enviava o nome de quem não tem foto, com o IP de quem visita, a um serviço externo de avatares, e buscava fontes e uma imagem em outros dois. A Política não citava nenhum. Passou a ser tudo local, e um teste impede a volta.
 
 ## 2. O que falta nos textos (minutas prontas)
-**M1. Cópias de segurança** (obrigatória antes do primeiro backup real; seção "Quanto tempo guardamos")
-> Cópias de segurança: para recuperar a plataforma em caso de falha ou ataque, guardamos cópias cifradas em provedor contratado, com acesso restrito. Um dado excluído pode permanecer nessas cópias até elas vencerem, em até [PRAZO] dias, sem uso para qualquer outra finalidade. Se uma cópia for restaurada, as exclusões já atendidas são refeitas.
+**M1. Cópias de segurança: PUBLICADA em 28/12, com 40 dias** (seção "Quanto tempo guardamos"). Informativa: não subiu a versão mínima, para não pedir dois aceites seguidos; o novo aceite vem com a versão final (J4)
+> Cópias de segurança: para recuperar a plataforma em caso de falha ou ataque, guardamos cópias cifradas em provedor contratado, com acesso restrito. Um dado excluído pode permanecer nessas cópias até elas vencerem, em até 40 dias, sem uso para qualquer outra finalidade. Se uma cópia for restaurada, as exclusões já atendidas são refeitas.
 
 **M2. Quem trata dados em nosso nome** (nova seção; hoje a IA é citada sem nome e vários provedores não aparecem)
 | Provedor | Para quê | Dados |
@@ -48,7 +48,7 @@ Todas mudam direito ou dado tratado, portanto sobem a versão mínima: aviso na 
 |---|---|---|---|
 | J1 | Pessoa física ou CNPJ como operador | CNPJ antes de cobrar de verdade | **sim** (conta Stripe real, notas e Termos) |
 | J2 | Encarregado, e-mail do canal e prazo de resposta | endereço no próprio domínio; 15 dias | **sim** |
-| J3 | Prazo das cópias de segurança (M1) | **40 dias** (30 de trava, 7 para o provedor apagar e folga) | **sim**, antes do backup real |
+| J3 | Prazo das cópias de segurança (M1) | **DECIDIDO em 28/12: 40 dias** (30 de trava, 7 para o provedor apagar e folga); levar ao advogado junto com M2 a M5 | não mais |
 | J4 | Aprovar M1 a M5 com o advogado e trocar "rascunho" pela versão final | uma versão única, publicada na véspera | **sim** |
 | J5 | Base da transferência internacional para dado religioso | ver pergunta 1 ao advogado | **sim** |
 | J6 | Preços: confirmar Essencial 89,90, Profissional 179,90, Premium 299,90; vaga extra 29,90/39,90; créditos 19,90/49,90/89,90; destaque 29,90 (cidade) e 39,90 (estado) por dia; impulsionar 19,90 e 29,90 por dia | manter; todos foram cobrados certo nas jornadas | **sim** (confirmação) |

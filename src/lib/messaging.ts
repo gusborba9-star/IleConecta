@@ -74,9 +74,11 @@ export async function openConversation(otherId: string): Promise<string | null> 
   return data;
 }
 
-export async function listConversations(): Promise<ConversationRow[]> {
+/** `null` = a leitura falhou (quem chama mantém o que já mostrava); lista vazia = não há conversas. */
+export async function listConversations(): Promise<ConversationRow[] | null> {
   if (!supabase) return [];
-  const { data } = await supabase.rpc("my_conversations");
+  const { data, error } = await supabase.rpc("my_conversations");
+  if (error) return null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return ((data as any[]) ?? []).map((r) => ({
     id: String(r.conversation_id),
@@ -100,14 +102,15 @@ function toAction(v: unknown): ChatMessage["action"] {
 /** Quantas mensagens a conversa carrega por vez. */
 export const MESSAGES_PAGE = 200;
 
-/** As `limit` mensagens MAIS NOVAS da conversa, da mais antiga para a mais nova. (Pedir em ordem crescente com limite travava a conversa nas 200 primeiras.) */
-export async function fetchMessages(conversationId: string, limit = MESSAGES_PAGE): Promise<ChatMessage[]> {
+/** As `limit` mensagens MAIS NOVAS da conversa, da mais antiga para a mais nova. (Pedir em ordem crescente com limite travava a conversa nas 200 primeiras.) `null` = a leitura falhou: a conversa na tela não pode ser trocada por uma vazia. */
+export async function fetchMessages(conversationId: string, limit = MESSAGES_PAGE): Promise<ChatMessage[] | null> {
   if (!supabase) return [];
   const query = (cols: string) => supabase!.from("messages").select(cols).eq("conversation_id", conversationId).order("created_at", { ascending: false }).limit(limit);
   // Se a coluna "action" ainda não existe no banco, cai para a leitura sem ela.
   let res = await query(`${MSG_COLS}, action, staff_name`);
   if (res.error) res = await query(`${MSG_COLS}, action`);
   if (res.error) res = await query(MSG_COLS);
+  if (res.error) return null;
   const rows = (res.data ?? []) as unknown as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
   rows.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   return rows.map((m) => ({ id: String(m.id), senderId: String(m.sender_id), text: String(m.text), fromAssistant: Boolean(m.from_assistant), createdAt: String(m.created_at), read: Boolean(m.read), deliveredAt: m.delivered_at ?? null, deletedAt: m.deleted_at ?? null, attachmentPath: m.attachment_path ?? null, attachmentType: m.attachment_type ?? null, attachmentName: m.attachment_name ?? null, attachmentSize: m.attachment_size ?? null, action: toAction(m.action), staffName: m.staff_name ?? null }));

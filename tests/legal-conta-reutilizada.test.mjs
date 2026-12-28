@@ -23,7 +23,7 @@ test("Política: registros de segurança e dispositivos com prazos de 12 e 24 me
 });
 
 test("a versão dos textos subiu junto com a mudança", () => {
-  assert.equal(LEGAL_VERSION, "2026-11-rascunho-23");
+  assert.equal(LEGAL_VERSION, "2026-12-rascunho-24");
   assert.equal(LEGAL_VERSION_HISTORY.at(-1), LEGAL_VERSION);
 });
 
@@ -51,4 +51,10 @@ test("Política: impressão do cartão (só código irreversível, 24 meses, nun
   assert.doesNotMatch(txt, /evitar a repetição de benefícios e de reembolsos/);
   assert.match(txt, /Código irreversível da impressão do cartão de pagamento: 24 \(vinte e quatro\) meses desde o último uso/);
   assert.match(txt, /até 3 \(três\) dias;/);
+});
+
+test("Política: cópias de segurança com o prazo que o código cumpre (trava + dias até o provedor apagar)", async () => {
+  const { TRAVA_MAX_DIAS } = await import("../scripts/backup/b2.mjs");
+  assert.match(txt, /cópias criptografadas[^"]*em até 40 \(quarenta\) dias[^"]*as exclusões já atendidas são refeitas/);
+  assert.ok(TRAVA_MAX_DIAS + 7 + 1 <= 40, "trava, espera do bucket e a limpeza diária cabem no prazo prometido");
 });
