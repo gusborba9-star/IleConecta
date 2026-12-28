@@ -20,9 +20,9 @@ const HORA = 3600000, DUMP = "trava/banco-ficticio.dump", MANIFESTO = "trava/man
 export const DESCARTAVEL = /^prova-?descartavel-?[a-z0-9]{6,20}$/i;
 export const ACOES = ["conferir", "iniciar", "acompanhar", "encerrar", "confirmar"];
 export const PRECISA = ["listBuckets", "readBucketRetentions", "listFiles", "readFiles", "writeFiles", "deleteFiles", "readFileRetentions", "writeFileRetentions"];
-/** Poder sobre a conta: com qualquer uma destas, a chave é recusada. `bypassGovernance` vem em toda chave "Read and Write" do painel (visto em 28/12): só alcança a trava GOVERNANCE, e a prova usa COMPLIANCE.
+/** Poder sobre a conta: com qualquer uma destas, a chave é recusada. `writeBuckets` e `bypassGovernance` vêm em toda chave "Read and Write" do painel (visto em 28/12). A primeira, numa chave presa a um bucket, só mexe na configuração dele, e o Object Lock não desliga. A segunda só alcança a trava GOVERNANCE, e a prova usa COMPLIANCE.
  *  Por isso não é recusada, e sim USADA contra o arquivo travado: tem de falhar. Na chave definitiva ela continua proibida (b2.mjs, conferirChave). */
-export const PROIBIDAS = ["writeKeys", "deleteKeys", "deleteBuckets", "writeBuckets"];
+export const PROIBIDAS = ["writeKeys", "deleteKeys", "deleteBuckets"];
 
 /** Antes de qualquer rede: o id da chave mestra é o próprio id da conta, com 12 caracteres; o de uma chave comum tem 25. */
 export function formatoDaChave(id, segredo) {
@@ -44,7 +44,7 @@ export function baldeCerto(b) {
 }
 /** Abre a sessão e só devolve se chave e bucket forem exatamente os da prova. */
 async function abrirProva(c, abrir, anota) {
-  const s = await abrir(c.id, c.segredo), a = alcance(s); anota("a chave alcança só o bucket descartável, sem poder sobre a conta", !a.length, a.join("; ") || `${s.capacidades.length} permissões, nenhuma de conta`); if (a.length) return null;
+  const s = await abrir(c.id, c.segredo), a = alcance(s); anota(`permissões reais desta chave: ${[...s.capacidades].sort().join(", ")}`, null); anota("a chave alcança só o bucket descartável, sem poder sobre a conta", !a.length, a.join("; ") || `${s.capacidades.length} permissões, nenhuma de conta`); if (a.length) return null;
   anota(s.expira ? "a chave vence sozinha" : "a chave não tem vencimento: apagar no painel no fim da prova", s.expira ? true : null, s.expira ? quando(Math.floor(s.expira / 1000) * 1000) : "");
   const BUCKET = s.buckets[0].name; anota.balde = BUCKET; const b = await s.balde(BUCKET), p = baldeCerto(b); anota("bucket privado, com Object Lock e sem retenção padrão", !p.length, p.join("; ") || BUCKET); if (p.length) return null;
   const s3 = criarCliente({ endpoint: s.s3, accessKeyId: c.id, secretAccessKey: c.segredo, region: regiaoDe(s.s3) }), vs = await listarVersoes(s3, BUCKET, ""), fora = vs.filter((v) => !NOSSOS.includes(v.chave)); anota("nenhum arquivo estranho no bucket", !fora.length, `${vs.length} versões da prova`); return fora.length ? null : { s, s3, vs, BUCKET };
