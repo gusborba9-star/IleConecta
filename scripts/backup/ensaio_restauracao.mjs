@@ -47,6 +47,17 @@ export function aplainar(txt) {
   };
   return grupo(true).ops.join("");
 }
+const TRAVA_DO_LIVRO = /livro-raz|registro financeiro/i;
+/** O que a ORIGEM barra em cada livro, lido do esquema copiado: a prova é de que a restauração devolve a produção como ela era, inclusive antes da 0238.
+ *  Não vira desculpa: o livro da plataforma tem trava desde a 0088 e o das casas a partir da 0238; se a migration está no histórico e a trava não está no esquema, reprova. */
+export function travasDosLivros(esquema, complementos) {
+  const travas = {}, faltas = [], avisos = [], tem = (m) => new RegExp(`^insert into supabase_migrations.*'${m}`, "m").test(complementos);
+  for (const [t, ops] of [["public.ledger_entries", ["update", "delete", "truncate"]], ["public.platform_ledger_entries", ["update", "delete", "truncate"]]]) {
+    const na = new Set([...esquema.matchAll(/^CREATE TRIGGER \S+ BEFORE ([A-Z ]+) ON (\S+) FOR EACH (?:ROW|STATEMENT) EXECUTE FUNCTION public\.(?:ledger_imutavel|platform_billing_immutable)\(\);$/gm)].filter((m) => m[2] === t).flatMap((m) => m[1].toLowerCase().split(" or "))); travas[t] = ops.filter((o) => na.has(o));
+    for (const o of ops.filter((x) => !na.has(x))) { const devia = tem("0238") || (t === "public.platform_ledger_entries" && o !== "truncate"); (devia ? faltas : avisos).push(devia ? `${t}: a origem devia barrar ${o} e não barra` : `${t}: a origem ainda não barra ${o} (migration dos livros imutáveis pendente); restaurado igual à origem`); }
+  }
+  return { travas, faltas, avisos };
+}
 /** Objetos de um esquema em texto (pg_dump -s): { "FUNCTION abrir(uuid)": resumo do corpo }. Só do schema pedido; dono e comentários ficam de fora. */
 export function objetosDoEsquema(txt, schema = "public") {
   const out = {}, re = /^-- Name: (.*?); Type: ([A-Z ]+); Schema: (\S+); Owner: .*$/gm, marcas = [...txt.matchAll(re)];
@@ -98,7 +109,10 @@ async function ensaio(E) {
   // contas: todas as colunas copiadas (inclusive o resumo da senha), linha a linha: provar isto é provar que cada pessoa entra com a senha de antes
   for (const t of ["auth.users", "auth.identities", "auth.mfa_factors"]) { const x = A[t] ? cmd("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", E.RESTAURAR_DB_URL], `copy (select ${A[t].cols} from ${t}) to stdout`) : { ok: false, out: "" }; const ls = x.out.split("\n").filter(Boolean).sort(); ok("B5", `${t}: linhas idênticas, coluna a coluna`, x.ok && createHash("sha256").update(ls.join("\n")).digest("hex") === A[t].h, x.err); }
   for (const t of ["public.ledger_entries", "public.platform_ledger_entries"]) ok("B6", `${t}: mesmas linhas e mesmo resumo`, A[t] && A[t].h === R[t]?.h, `${A[t]?.n} linhas, ${A[t]?.h.slice(0, 16)}`);
-  ok("B6", "livro-razão restaurado continua imutável", A["public.ledger_entries"]?.n === 0 || !cmd("psql", ["-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", E.RESTAURAR_DB_URL], "begin; delete from public.ledger_entries; rollback;").ok);
+  // livros: cada operação que a origem barra tem de continuar barrada, provado tentando (e desfazendo)
+  const tv = travasDosLivros(readFileSync(p("schema"), "utf8"), readFileSync(p("complementos"), "utf8")); for (const f of tv.faltas) ok("B6", f, false);
+  for (const [t, ops] of Object.entries(tv.travas)) for (const op of ops) { if (op !== "truncate" && !A[t]?.n) continue; const r = cmd("psql", ["-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", E.RESTAURAR_DB_URL], `begin; ${{ update: `update ${t} set id = id`, delete: `delete from ${t}`, truncate: `truncate ${t}` }[op]}; rollback;`); ok("B6", `${t} continua imutável: ${op} recusado pela trava`, !r.ok && TRAVA_DO_LIVRO.test(r.err), r.err); }
+  rel.avisos = tv.avisos; for (const x of tv.avisos) console.log(`AVISO [B6] ${x}`);
   // 4) o que o dump não leva e os complementos devolvem
   const comp = readFileSync(p("complementos"), "utf8"), n = (re) => (comp.match(re) ?? []).length;
   for (const [nome, esp, q] of [

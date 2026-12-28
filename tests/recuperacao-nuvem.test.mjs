@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 import vigia, { decidir, rpoDoDia, rodar } from "../infra/vigia/vigia.js";
-import { retratoDoTexto, objetosDoEsquema, aplainar } from "../scripts/backup/ensaio_restauracao.mjs";
+import { retratoDoTexto, objetosDoEsquema, aplainar, travasDosLivros } from "../scripts/backup/ensaio_restauracao.mjs";
 import { destinatarios } from "../scripts/backup/destinatarios.mjs";
 const semComentario = (f) => readFileSync(f, "utf8").replace(/^\s*#.*$/gm, ""), bk = semComentario(".github/workflows/backup-horario.yml"), rs = semComentario(".github/workflows/restauracao-nuvem.yml");
 const T = (s) => Date.parse(s), H = 3600000;
@@ -83,4 +83,13 @@ test("condição equivalente não é diferença; condição diferente é", () =>
   assert.equal(n("(((a >= 1) AND (a <= 5)) AND (b > a))"), n("((a >= 1) AND (a <= 5) AND (b > a))")); assert.equal(n("((x = 1) OR ((y = 2) OR (z = 3)))"), n("((x = 1) OR (y = 2) OR (z = 3))"));
   assert.notEqual(n("(((a) AND (b)) OR (c))"), n("((a) AND ((b) OR (c)))")); assert.notEqual(n("((a >= 1) AND (a <= 5))"), n("((a >= 1) AND (a <= 6))")); assert.notEqual(n("((a) AND (b))"), n("((a) OR (b))"));
   const t = "CONSTRAINT c CHECK ((v ~ '( AND '::text) AND (length(v) < 3)),"; assert.equal(aplainar(t), t);
+});
+
+test("livros: exige na restauração as travas da origem, sem desculpa para trava que devia existir", () => {
+  const h = (n) => `insert into supabase_migrations.schema_migrations values ('2026', '${n}_x');\n`, L = "public.ledger_entries", P = "public.platform_ledger_entries";
+  const g = (t, ops, f) => `CREATE TRIGGER x BEFORE ${ops} ON ${t} FOR EACH ROW EXECUTE FUNCTION public.${f}();\n`, plat = g(P, "DELETE OR UPDATE", "platform_billing_immutable");
+  const hoje = travasDosLivros(plat, h("0230")); assert.deepEqual(hoje.travas, { [L]: [], [P]: ["update", "delete"] }); assert.equal(hoje.faltas.length, 0); assert.equal(hoje.avisos.length, 4, "o que a origem não barra é dito, não escondido");
+  const depois = travasDosLivros(plat + g(L, "DELETE OR UPDATE", "ledger_imutavel") + g(L, "TRUNCATE", "ledger_imutavel") + g(P, "TRUNCATE", "ledger_imutavel"), h("0230") + h("0238")); assert.deepEqual(depois, { travas: { [L]: ["update", "delete", "truncate"], [P]: ["update", "delete", "truncate"] }, faltas: [], avisos: [] });
+  assert.equal(travasDosLivros(plat, h("0238")).faltas.length, 4, "migration aplicada e trava sumida: reprova"); assert.equal(travasDosLivros("", h("0230")).faltas.length, 2, "o livro da plataforma nunca pode voltar sem trava");
+  assert.deepEqual(travasDosLivros(plat + g(L, "DELETE OR UPDATE", "outra_funcao"), h("0230")).travas[L], [], "gatilho de outra função não conta como trava");
 });
