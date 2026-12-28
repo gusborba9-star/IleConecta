@@ -56,11 +56,21 @@ export default function RealMessages() {
   const rootRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const refreshList = useCallback(async () => setConvos(await listConversations()), []);
+  const refreshList = useCallback(async () => { const rows = await listConversations(); if (rows) setConvos(rows); }, []);
+
+  const readSeq = useRef(0); // ordem das leituras da conversa: a que começou antes nunca cobre a que começou depois
+  const shownSeq = useRef(0);
+  const readThread = useCallback(async (cid: string, n: number) => {
+    const seq = ++readSeq.current;
+    const list = await fetchMessages(cid, n);
+    if (!list || seq < shownSeq.current) return null;
+    return { list, show: () => { shownSeq.current = seq; setMsgs(list); } };
+  }, []);
 
   // Abre a conversa escolhida (cria se for nova) e carrega o interlocutor.
   useEffect(() => {
     let alive = true;
+    let retry = 0;
     // Trocar de conversa fecha a anterior na hora: sem isto, o que se digitasse antes de a nova abrir ia para a pessoa anterior.
     setMsgs([]);
     setNotice(null);
@@ -77,16 +87,22 @@ export default function RealMessages() {
       setPeer(p);
       if (cid) {
         void fetchHandoff(cid).then((h) => alive && setHandoff(h));
-        const list = await fetchMessages(cid);
+        const got = await readThread(cid, MESSAGES_PAGE);
         if (!alive) return;
-        setMsgs(list);
-        if (me && list.some((m) => m.senderId !== me && !m.read)) void markConversationRead(cid);
+        if (got) {
+          got.show();
+          if (got.list.some((m) => m.senderId !== me && !m.read)) void markConversationRead(cid);
+          return;
+        }
       }
+      // Rede ruim: não abriu ou não leu. Tenta de novo logo; se falhar outra vez, a conferência de 10 em 10 segundos continua tentando.
+      retry = window.setTimeout(() => void refreshRef.current(), 2000);
     })();
     return () => {
       alive = false;
+      window.clearTimeout(retry);
     };
-  }, [otherId, me]);
+  }, [otherId, me, readThread]);
 
   useEffect(() => {
     setIBlocked(false);
@@ -126,16 +142,24 @@ export default function RealMessages() {
   const anchorRef = useRef<number | null>(null); // distância até o fim da lista, para não perder o ponto de leitura ao carregar as anteriores
   const refreshThread = useCallback(async () => {
     const mine = () => openRef.current === otherId;
-    if (convId) {
-      const list = await fetchMessages(convId, limit);
-      if (!mine() || limitRef.current > limit) return; // outra conversa, ou uma leitura mais curta que a tela já mostra
-      setMsgs(list);
-      if (me && document.visibilityState === "visible" && list.some((m) => m.senderId !== me && !m.read)) void markConversationRead(convId);
+    let cid = convId;
+    if (!cid && otherId && me) { // não abriu na primeira vez: sem isto a conversa ficava parada, sem mostrar nem enviar, até recarregar a página
+      cid = await openConversation(otherId);
+      if (!mine()) return;
+      if (cid) setConvId(cid);
     }
-    if (otherId) { const p = await fetchPeer(otherId); if (!mine()) return; setPeer(p); }
-    if (convId) { const h = await fetchHandoff(convId); if (!mine()) return; setHandoff(h); }
+    if (cid) {
+      const got = await readThread(cid, limit);
+      if (!mine() || limitRef.current > limit) return; // outra conversa, ou uma leitura mais curta que a tela já mostra
+      if (got) {
+        got.show();
+        if (me && document.visibilityState === "visible" && got.list.some((m) => m.senderId !== me && !m.read)) void markConversationRead(cid);
+      }
+    }
+    if (otherId) { const p = await fetchPeer(otherId); if (!mine()) return; if (p) setPeer(p); } // falha de leitura não fecha a conversa aberta
+    if (cid) { const h = await fetchHandoff(cid); if (!mine()) return; setHandoff(h); }
     await refreshList();
-  }, [convId, otherId, me, limit, refreshList]);
+  }, [convId, otherId, me, limit, refreshList, readThread]);
 
   const refreshRef = useRef(refreshThread);
   refreshRef.current = refreshThread;
@@ -159,13 +183,14 @@ export default function RealMessages() {
   const loadOlder = async () => {
     if (!convId || loadingOlder) return;
     setLoadingOlder(true);
-    const list = await fetchMessages(convId, limit + MESSAGES_PAGE);
+    const got = await readThread(convId, limit + MESSAGES_PAGE);
     setLoadingOlder(false);
     if (openRef.current !== otherId) return;
+    if (!got) { toast.error("Não foi possível carregar as anteriores. Tente novamente."); return; }
     const el = listRef.current;
     anchorRef.current = el ? el.scrollHeight - el.scrollTop : null;
     setLimit(limit + MESSAGES_PAGE);
-    setMsgs(list);
+    got.show();
   };
   useLayoutEffect(() => { // depois de desenhar e antes de aparecer: a pessoa continua lendo no mesmo ponto
     const el = listRef.current;
@@ -202,8 +227,10 @@ export default function RealMessages() {
     setNotice(null);
     setText("");
     const [fresh, freshHandoff] = await Promise.all([fetchPeer(otherId), fetchHandoff(convId)]);
-    if (fresh) setPeer(fresh);
-    setHandoff(freshHandoff);
+    if (openRef.current === otherId) { // trocou de conversa durante o envio: a mensagem segue para quem foi escrita, sem mexer na tela da outra
+      if (fresh) setPeer(fresh);
+      setHandoff(freshHandoff);
+    }
     const houseOffline = Boolean(fresh?.isHouse && !fresh.online);
     let delivered = false;
     // Casa offline com assistente disponível e ninguém da casa atendendo: a assistente responde (a função grava a pergunta e a resposta).
@@ -374,7 +401,7 @@ export default function RealMessages() {
                   </div>
                 );
               })}
-              {msgs.length === 0 && <div className="text-center text-sm text-muted-foreground py-10">Inicie a conversa enviando uma mensagem.</div>}
+              {msgs.length === 0 && <div className="text-center text-sm text-muted-foreground py-10">{convId ? "Inicie a conversa enviando uma mensagem." : "Abrindo conversa…"}</div>}
               {busy && offlineHouse && assistantName && <div className="text-xs text-muted-foreground">{assistantName} está escrevendo…</div>}
               {notice && <div role="alert" className="text-sm text-center text-muted-foreground">{notice}</div>}
             </div>

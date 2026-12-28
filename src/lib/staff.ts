@@ -112,9 +112,11 @@ export async function fetchStaffConversations(): Promise<StaffConversation[]> {
   const { data } = await supabase.rpc("staff_conversations");
   return ((data ?? []) as Row[]).map((r) => ({ id: String(r.conversation_id), otherId: String(r.other_id), otherName: String(r.other_name), lastText: String(r.last_text ?? ""), lastAt: String(r.last_at ?? "") }));
 }
-export async function fetchStaffMessages(conv: string): Promise<StaffMessage[]> {
+/** `null` = a leitura falhou: a conversa que já está na tela continua. */
+export async function fetchStaffMessages(conv: string): Promise<StaffMessage[] | null> {
   if (!supabase) return [];
-  const { data } = await supabase.rpc("staff_messages", { p_conv: conv });
+  const { data, error } = await supabase.rpc("staff_messages", { p_conv: conv });
+  if (error) return null;
   return ((data ?? []) as Row[]).map((r) => ({
     id: String(r.id), fromHouse: Boolean(r.from_house), text: String(r.text), createdAt: String(r.created_at), staffName: r.staff_name ?? null, fromAssistant: Boolean(r.from_assistant),
     attachmentPath: r.attachment_path ?? null, attachmentType: r.attachment_type ?? null, attachmentName: r.attachment_name ?? null, attachmentSize: r.attachment_size ?? null,
