@@ -20,8 +20,9 @@ const HORA = 3600000, DUMP = "trava/banco-ficticio.dump", MANIFESTO = "trava/man
 export const DESCARTAVEL = /^prova-?descartavel-?[a-z0-9]{6,20}$/i;
 export const ACOES = ["conferir", "iniciar", "acompanhar", "encerrar", "confirmar"];
 export const PRECISA = ["listBuckets", "readBucketRetentions", "listFiles", "readFiles", "writeFiles", "deleteFiles", "readFileRetentions", "writeFileRetentions"];
-/** Poder sobre a conta ou sobre a trava: com qualquer uma destas, a chave é recusada. */
-export const PROIBIDAS = ["writeKeys", "deleteKeys", "deleteBuckets", "bypassGovernance"];
+/** Poder sobre a conta: com qualquer uma destas, a chave é recusada. `bypassGovernance` vem em toda chave "Read and Write" do painel (visto em 28/12): só alcança a trava GOVERNANCE, e a prova usa COMPLIANCE.
+ *  Por isso não é recusada, e sim USADA contra o arquivo travado: tem de falhar. Na chave definitiva ela continua proibida (b2.mjs, conferirChave). */
+export const PROIBIDAS = ["writeKeys", "deleteKeys", "deleteBuckets", "writeBuckets"];
 
 /** Antes de qualquer rede: o id da chave mestra é o próprio id da conta, com 12 caracteres; o de uma chave comum tem 25. */
 export function formatoDaChave(id, segredo) {
@@ -43,7 +44,7 @@ export function baldeCerto(b) {
 }
 /** Abre a sessão e só devolve se chave e bucket forem exatamente os da prova. */
 async function abrirProva(c, abrir, anota) {
-  const s = await abrir(c.id, c.segredo), a = alcance(s); anota("a chave alcança só o bucket descartável, sem poder sobre a conta nem para furar a trava", !a.length, a.join("; ") || `${s.capacidades.length} permissões, nenhuma de conta`); if (a.length) return null;
+  const s = await abrir(c.id, c.segredo), a = alcance(s); anota("a chave alcança só o bucket descartável, sem poder sobre a conta", !a.length, a.join("; ") || `${s.capacidades.length} permissões, nenhuma de conta`); if (a.length) return null;
   anota(s.expira ? "a chave vence sozinha" : "a chave não tem vencimento: apagar no painel no fim da prova", s.expira ? true : null, s.expira ? quando(Math.floor(s.expira / 1000) * 1000) : "");
   const BUCKET = s.buckets[0].name; anota.balde = BUCKET; const b = await s.balde(BUCKET), p = baldeCerto(b); anota("bucket privado, com Object Lock e sem retenção padrão", !p.length, p.join("; ") || BUCKET); if (p.length) return null;
   const s3 = criarCliente({ endpoint: s.s3, accessKeyId: c.id, secretAccessKey: c.segredo, region: regiaoDe(s.s3) }), vs = await listarVersoes(s3, BUCKET, ""), fora = vs.filter((v) => !NOSSOS.includes(v.chave)); anota("nenhum arquivo estranho no bucket", !fora.length, `${vs.length} versões da prova`); return fora.length ? null : { s, s3, vs, BUCKET };
@@ -53,7 +54,7 @@ async function restaurar(s3, vs, dados, BUCKET) {
   const o = originais(vs), mv = o.get(MANIFESTO); if (!mv) throw new Error("manifesto original não encontrado"); const m = JSON.parse((await ler(s3, { Bucket: BUCKET, Key: MANIFESTO, VersionId: mv.versao })).toString());
   const corpo = await ler(s3, { Bucket: BUCKET, Key: DUMP, VersionId: m.versao }), inteiro = sha(corpo) === m.sha256 && corpo.length === m.bytes; return { inteiro, sha: m.sha256.slice(0, 16), bytes: m.bytes, linhas: m.linhas, igual: inteiro && (await dados.restaurar(corpo)) === m.digital, versao: m.versao };
 }
-const naoApaga = async (s, s3, alvo, anota, nota = "") => { for (const [n, f] of [["pela API do B2", () => s.apagarVersao(alvo.Key, alvo.VersionId)], ["pela API S3", () => s3.send(new S.DeleteObjectCommand(alvo))]]) { const x = await tenta(f); const vivo = await ler(s3, alvo).then((y) => y.length > 0, () => false); anota(`o arquivo travado NÃO pode ser apagado ${n}${nota}`, !x.aceitou && !x.falhaDeRede && vivo, vivo ? x.d : `${x.d}; e o arquivo não foi lido depois`); } }; // a leitura logo depois prova que a recusa é da trava, e não de uma chave que morreu
+const naoApaga = async (s, s3, alvo, anota, nota = "") => { for (const [n, f] of [["pela API do B2", () => s.apagarVersao(alvo.Key, alvo.VersionId)], ["pela API S3", () => s3.send(new S.DeleteObjectCommand(alvo))], [s.capacidades.includes("bypassGovernance") ? "nem usando a permissão de furar trava que esta chave tem" : "nem pedindo para furar a trava", () => s3.send(new S.DeleteObjectCommand({ ...alvo, BypassGovernanceRetention: true }))]]) { const x = await tenta(f); const vivo = await ler(s3, alvo).then((y) => y.length > 0, () => false); anota(`o arquivo travado NÃO pode ser apagado ${n}${nota}`, !x.aceitou && !x.falhaDeRede && vivo, vivo ? x.d : `${x.d}; e o arquivo não foi lido depois`); } }; // a leitura logo depois prova que a recusa é da trava, e não de uma chave que morreu
 
 export async function conferir(c, abrir, { r, anota } = linhas()) { const x = await abrirProva(c, abrir, anota); if (x) anota(x.vs.length ? "a prova já começou" : "bucket vazio: pronto para iniciar", x.vs.length ? null : true); return { r }; }
 
@@ -65,7 +66,7 @@ export async function iniciar(c, abrir, dados, agora = new Date(), { r, anota } 
   await gravarTravado(s3, { Bucket, Key: MANIFESTO, corpo: Buffer.from(JSON.stringify({ ficticio: true, arquivo: DUMP, versao: g.versao, sha256: sha(dados.dump), bytes: dados.dump.length, digital: dados.digital, linhas: dados.linhas })), dias: 1, agora });
   const ret = await trava(s3, alvo), horas = (new Date(ret.RetainUntilDate) - agora) / HORA; anota("retenção de 24 horas aplicada e lida de volta do B2", ret.Mode === TRAVA_MODO && horas > 23.9 && horas <= 24.01, `${ret.Mode} até ${quando(ret.RetainUntilDate)}`);
   const integro = async () => ler(s3, alvo).then((y) => y.equals(dados.dump), () => false); anota("leitura: conteúdo idêntico, byte a byte", await integro(), `${dados.dump.length} bytes, sha256 ${sha(dados.dump).slice(0, 16)}`);
-  await naoApaga(s, s3, alvo, anota); const muda = (a, Mode, h) => () => s3.send(new S.PutObjectRetentionCommand({ ...a, Retention: { Mode, RetainUntilDate: new Date(agora.getTime() + h * HORA) } }));
+  await naoApaga(s, s3, alvo, anota); const muda = (a, Mode, h) => () => s3.send(new S.PutObjectRetentionCommand({ ...a, Retention: { Mode, RetainUntilDate: new Date(agora.getTime() + h * HORA) }, ...(h < 23 || Mode !== TRAVA_MODO ? { BypassGovernanceRetention: true } : {}) }));
   for (const [n, f] of [["a trava NÃO pode ser encurtada", muda(alvo, TRAVA_MODO, 1)], ["a trava NÃO pode ser enfraquecida para GOVERNANCE", muda(alvo, "GOVERNANCE", 24)]]) { const y = await tenta(f), t = await trava(s3, alvo); anota(n, !y.aceitou && !y.falhaDeRede && t.Mode === TRAVA_MODO && +new Date(t.RetainUntilDate) === +new Date(ret.RetainUntilDate), y.d); }
   const corpoB = Buffer.from("texto ficticio: renovacao"), pb = await s3.send(new S.PutObjectCommand({ Bucket, Key: RENOVA, Body: corpoB, ContentMD5: createHash("md5").update(corpoB).digest("base64"), ObjectLockMode: TRAVA_MODO, ObjectLockRetainUntilDate: new Date(agora.getTime() + 23 * HORA) })), ab = { Bucket, Key: RENOVA, VersionId: pb.VersionId }, xb = await tenta(muda(ab, TRAVA_MODO, 24)); anota("a trava pode ser renovada (de 23 para 24 horas)", xb.aceitou && (new Date((await trava(s3, ab)).RetainUntilDate) - agora) / HORA > 23.9, xb.d);
   // ataque com a própria chave do backup: grava lixo por cima do banco e esconde os dois arquivos
