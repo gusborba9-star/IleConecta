@@ -54,7 +54,7 @@ export async function emulador(porta = 0, config = configPadrao()) {
       const t = lerTrava(H), b = pode(ch, bn, k, "writeFiles", ...(t.modo ? ["writeFileRetentions"] : []));
       if (t.modo) { if (!b.trava?.isFileLockEnabled) throw erro(400, "InvalidRequest", "Bucket is missing Object Lock Configuration"); if (!H["content-md5"]) throw erro(400, "InvalidRequest", "Content-MD5 is required with Object Lock"); if (!(t.ate > agora()) || t.ate > agora() + 3000 * DIA) throw erro(400, "InvalidArgument"); }
       if (H["content-md5"] && H["content-md5"] !== md5(corpo, "base64")) throw erro(400, "BadDigest");
-      if (est.ignorarTrava) delete t.modo; if (est.encurtarTrava && t.modo) t.ate -= DIA; const v = novaVersao(b, k, { corpo, etag: md5(corpo), tipo: H["content-type"], cache: H["cache-control"], ...t }); return { cab: { ETag: `"${v.etag}"`, "x-amz-version-id": v.id } };
+      if (est.ignorarTrava) delete t.modo; if (est.rebaixarTrava && t.modo) t.modo = "GOVERNANCE"; if (est.encurtarTrava && t.modo) t.ate -= DIA; const v = novaVersao(b, k, { corpo, etag: md5(corpo), tipo: H["content-type"], cache: H["cache-control"], ...t }); return { cab: { ETag: `"${v.etag}"`, "x-amz-version-id": v.id } };
     }
     if (op === "GetObjectRetention") { const v = achar(pode(ch, bn, k, "readFileRetentions")); if (!v.modo) throw erro(404, "NoSuchObjectLockConfiguration"); return { xml: `<Retention><Mode>${v.modo}</Mode><RetainUntilDate>${new Date(v.ate).toISOString()}</RetainUntilDate></Retention>` }; }
     if (op === "PutObjectRetention") {
