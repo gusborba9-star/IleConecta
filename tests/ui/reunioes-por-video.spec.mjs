@@ -218,7 +218,7 @@ test("aviso antes de entrar: nada é pedido ao servidor até aceitar; o aceite r
   await expect(page.getByTestId("video-frame")).toBeVisible();
   const ack = calls.find((c) => c.name === "video_ack");
   expect(ack.body.p_meeting).toBe(MID);
-  expect(ack.body.p_version).toMatch(/^2026-11-rascunho-\d+$/);
+  expect(ack.body.p_version).toBe(LEGAL_VERSION);
 });
 
 test("quem já aceitou esta reunião entra direto, sem ver o aviso nem aceitar de novo", async ({ page }) => {
