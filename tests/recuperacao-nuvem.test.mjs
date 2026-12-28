@@ -65,11 +65,11 @@ test("esquema: função, política ou permissão alterada é acusada; ordem de G
   const b = objetosDoEsquema(bloco("f()", "FUNCTION", "create function f() 1;", "z") + bloco("TABLE t", "ACL", "GRANT B;\nGRANT A;")); assert.deepEqual(a, b); assert.equal(Object.keys(a).length, 2);
   assert.notDeepEqual(a, objetosDoEsquema(bloco("f()", "FUNCTION", "create function f() 2;") + bloco("TABLE t", "ACL", "GRANT A;"))); assert.equal(retratoDoTexto("COPY auth.users (id, email) FROM stdin;\n1\tx\n\\.\n")["auth.users"].cols, "id, email");
 });
-test("página do celular: sem rede possível, script conferido por hash, senha compatível com o PostgreSQL e chaves aceitas pelo backup", async () => {
+for (const semSubtle of [false, true]) test(`página do celular${semSubtle ? " aberta como arquivo, sem crypto.subtle" : ""}: sem rede possível, script conferido por hash, senha compatível com o PostgreSQL e chaves aceitas pelo backup`, async () => {
   const h = readFileSync("scripts/backup/gerador/pagina.html", "utf8"), js = /<script>([\s\S]*)<\/script>/.exec(h)[1];
   assert.match(h, /default-src 'none'/); assert.doesNotMatch(h, /connect-src|https?:\/\//); assert.ok(h.includes(`'sha256-${createHash("sha256").update(js).digest("base64")}'`));
   const els = { host: {} }, el = () => ({ replaceChildren(...f) { this.f = f; }, append(...f) { this.f = f; }, setAttribute() {}, set textContent(t) { this.t = t; }, get textContent() { return this.t; } }); let copiado;
-  vm.runInNewContext(js, { document: { getElementById: (i) => (els[i] ??= el()), createElement: el }, navigator: { clipboard: { writeText: async (t) => void (copiado = t) } }, crypto: globalThis.crypto, TextEncoder, TextDecoder, btoa, atob, Uint8Array, ArrayBuffer, DataView, console });
+  vm.runInNewContext(js, { document: { getElementById: (i) => (els[i] ??= el()), createElement: el }, navigator: { clipboard: { writeText: async (t) => void (copiado = t) } }, crypto: semSubtle ? { getRandomValues: (a) => globalThis.crypto.getRandomValues(a) } : globalThis.crypto, TextEncoder, TextDecoder, btoa, atob, Uint8Array, ArrayBuffer, DataView, console });
   await els["gerar-chaves"].onclick(); const ler = async (s, k) => { await els[s].f[k].f[3].onclick(); return copiado; };
   const mestra = await ler("saida-chaves", 0), ensaio = await ler("saida-chaves", 1), pub = await ler("saida-chaves", 2); assert.match(mestra, /^AGE-SECRET-KEY-1/); assert.notEqual(mestra, ensaio); assert.equal(destinatarios(pub).length, 2);
   assert.doesNotMatch(els["saida-chaves"].f[0].f[2].value, /AGE-SECRET/, "o segredo não fica à mostra na tela");
