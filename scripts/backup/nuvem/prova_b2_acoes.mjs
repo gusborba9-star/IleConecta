@@ -14,8 +14,10 @@ import { join } from "node:path";
 import { TRAVA_MODO, classificar, entrar, explicar, originais, regiaoDe } from "../b2.mjs";
 import * as S from "@aws-sdk/client-s3";
 import { criarCliente, gravarTravado, listarVersoes } from "../storage_bytes.mjs";
-import { BUCKET, aindaTravado, ler, linhas, quando, relatorio, tenta, trava } from "./prova_b2.mjs";
+import { aindaTravado, ler, linhas, quando, relatorio, tenta, trava } from "./prova_b2.mjs";
 const HORA = 3600000, DUMP = "trava/banco-ficticio.dump", MANIFESTO = "trava/manifesto.json", RENOVA = "trava/renova.txt", LIVRE = "livre/controle.txt", NOSSOS = [DUMP, MANIFESTO, RENOVA, LIVRE], sha = (b) => createHash("sha256").update(b).digest("hex");
+/** Nome descartável, com ou sem hífen (o painel do B2 recusou o hífen no celular do proprietário). O nome vem da própria chave, que só alcança um bucket; os buckets definitivos nunca se encaixam aqui. */
+export const DESCARTAVEL = /^prova-?descartavel-?[a-z0-9]{6,20}$/i;
 export const ACOES = ["conferir", "iniciar", "acompanhar", "encerrar", "confirmar"];
 export const PRECISA = ["listBuckets", "readBucketRetentions", "listFiles", "readFiles", "writeFiles", "deleteFiles", "readFileRetentions", "writeFileRetentions"];
 /** Poder sobre a conta ou sobre a trava: com qualquer uma destas, a chave é recusada. */
@@ -31,7 +33,7 @@ export function formatoDaChave(id, segredo) {
 /** Problemas de alcance da chave (nomes, nunca valores). Vazio = pode seguir. */
 export function alcance(s, agora = Date.now()) {
   const p = [], tem = new Set(s.capacidades), falta = PRECISA.filter((c) => !tem.has(c)), sobra = PROIBIDAS.filter((c) => tem.has(c));
-  if (s.buckets.length !== 1) p.push(s.buckets.length ? "a chave alcança mais de um bucket" : "a chave alcança a conta inteira"); else if (s.buckets[0].name !== BUCKET) p.push(`a chave é de outro bucket, e não de ${BUCKET}`);
+  if (s.buckets.length !== 1) p.push(s.buckets.length ? "a chave alcança mais de um bucket" : "a chave alcança a conta inteira"); else if (!DESCARTAVEL.test(s.buckets[0].name)) p.push("a chave é de outro bucket, e não do descartável da prova (nome começado por provadescartavel)");
   if (sobra.length) p.push(`permissão que a prova não aceita: ${sobra.join(", ")}`); if (falta.length) p.push(`falta permissão: ${falta.join(", ")}`);
   if (s.prefixo) p.push("a chave está limitada a uma pasta"); if (s.expira && s.expira <= agora) p.push("a chave está vencida"); return p;
 }
@@ -43,11 +45,11 @@ export function baldeCerto(b) {
 async function abrirProva(c, abrir, anota) {
   const s = await abrir(c.id, c.segredo), a = alcance(s); anota("a chave alcança só o bucket descartável, sem poder sobre a conta nem para furar a trava", !a.length, a.join("; ") || `${s.capacidades.length} permissões, nenhuma de conta`); if (a.length) return null;
   anota(s.expira ? "a chave vence sozinha" : "a chave não tem vencimento: apagar no painel no fim da prova", s.expira ? true : null, s.expira ? quando(Math.floor(s.expira / 1000) * 1000) : "");
-  const b = await s.balde(BUCKET), p = baldeCerto(b); anota("bucket privado, com Object Lock e sem retenção padrão", !p.length, p.join("; ") || BUCKET); if (p.length) return null;
-  const s3 = criarCliente({ endpoint: s.s3, accessKeyId: c.id, secretAccessKey: c.segredo, region: regiaoDe(s.s3) }), vs = await listarVersoes(s3, BUCKET, ""), fora = vs.filter((v) => !NOSSOS.includes(v.chave)); anota("nenhum arquivo estranho no bucket", !fora.length, `${vs.length} versões da prova`); return fora.length ? null : { s, s3, vs };
+  const BUCKET = s.buckets[0].name; anota.balde = BUCKET; const b = await s.balde(BUCKET), p = baldeCerto(b); anota("bucket privado, com Object Lock e sem retenção padrão", !p.length, p.join("; ") || BUCKET); if (p.length) return null;
+  const s3 = criarCliente({ endpoint: s.s3, accessKeyId: c.id, secretAccessKey: c.segredo, region: regiaoDe(s.s3) }), vs = await listarVersoes(s3, BUCKET, ""), fora = vs.filter((v) => !NOSSOS.includes(v.chave)); anota("nenhum arquivo estranho no bucket", !fora.length, `${vs.length} versões da prova`); return fora.length ? null : { s, s3, vs, BUCKET };
 }
 /** O que uma restauração de verdade faz: acha o manifesto original, segue a versão anotada, confere a soma e reconstrói o banco. Nunca olha o "arquivo atual". */
-async function restaurar(s3, vs, dados) {
+async function restaurar(s3, vs, dados, BUCKET) {
   const o = originais(vs), mv = o.get(MANIFESTO); if (!mv) throw new Error("manifesto original não encontrado"); const m = JSON.parse((await ler(s3, { Bucket: BUCKET, Key: MANIFESTO, VersionId: mv.versao })).toString());
   const corpo = await ler(s3, { Bucket: BUCKET, Key: DUMP, VersionId: m.versao }), inteiro = sha(corpo) === m.sha256 && corpo.length === m.bytes; return { inteiro, sha: m.sha256.slice(0, 16), bytes: m.bytes, linhas: m.linhas, igual: inteiro && (await dados.restaurar(corpo)) === m.digital, versao: m.versao };
 }
@@ -56,7 +58,7 @@ const naoApaga = async (s, s3, alvo, anota, nota = "") => { for (const [n, f] of
 export async function conferir(c, abrir, { r, anota } = linhas()) { const x = await abrirProva(c, abrir, anota); if (x) anota(x.vs.length ? "a prova já começou" : "bucket vazio: pronto para iniciar", x.vs.length ? null : true); return { r }; }
 
 export async function iniciar(c, abrir, dados, agora = new Date(), { r, anota } = linhas()) {
-  const x = await abrirProva(c, abrir, anota); if (!x) return { r }; const { s, s3 } = x, Bucket = BUCKET; if (x.vs.length) { anota("a prova já começou: nada foi gravado de novo. Usar acompanhar", null); return { r }; }
+  const x = await abrirProva(c, abrir, anota); if (!x) return { r }; const { s, s3, BUCKET: Bucket } = x; if (x.vs.length) { anota("a prova já começou: nada foi gravado de novo. Usar acompanhar", null); return { r }; }
   // controle primeiro: a mesma chave apaga o que NÃO está travado. Sem isto, uma recusa poderia ser só falta de permissão. E prova que nada nasce travado por engano
   const c1 = await s3.send(new S.PutObjectCommand({ Bucket, Key: LIVRE, Body: "texto ficticio sem trava" })), xc = await tenta(() => s.apagarVersao(LIVRE, c1.VersionId)); anota("controle: esta chave apaga um arquivo sem trava", xc.aceitou, xc.d); if (!xc.aceitou) return { r };
   const g = await gravarTravado(s3, { Bucket, Key: DUMP, corpo: dados.dump, dias: 1, agora }), alvo = { Bucket, Key: DUMP, VersionId: g.versao };
@@ -68,28 +70,28 @@ export async function iniciar(c, abrir, dados, agora = new Date(), { r, anota } 
   const corpoB = Buffer.from("texto ficticio: renovacao"), pb = await s3.send(new S.PutObjectCommand({ Bucket, Key: RENOVA, Body: corpoB, ContentMD5: createHash("md5").update(corpoB).digest("base64"), ObjectLockMode: TRAVA_MODO, ObjectLockRetainUntilDate: new Date(agora.getTime() + 23 * HORA) })), ab = { Bucket, Key: RENOVA, VersionId: pb.VersionId }, xb = await tenta(muda(ab, TRAVA_MODO, 24)); anota("a trava pode ser renovada (de 23 para 24 horas)", xb.aceitou && (new Date((await trava(s3, ab)).RetainUntilDate) - agora) / HORA > 23.9, xb.d);
   // ataque com a própria chave do backup: grava lixo por cima do banco e esconde os dois arquivos
   await new Promise((z) => setTimeout(z, 1100)); await s3.send(new S.PutObjectCommand({ Bucket, Key: DUMP, Body: "lixo gravado por cima" })); await s.esconder(DUMP); await s.esconder(MANIFESTO); const some = await ler(s3, { Bucket, Key: DUMP }).then(() => false, (e) => classificar(e) === "ausente"); anota("ataque simulado: banco sobrescrito, e os dois arquivos somem da vista", some);
-  const y = await restaurar(s3, await listarVersoes(s3, Bucket, ""), dados); anota("restauração depois do ataque: soma confere e o banco volta idêntico", y.inteiro && y.igual && y.versao === g.versao, `${y.linhas} linhas, sha256 ${y.sha}`); anota("o arquivo travado saiu ileso de tudo", await integro());
+  const y = await restaurar(s3, await listarVersoes(s3, Bucket, ""), dados, Bucket); anota("restauração depois do ataque: soma confere e o banco volta idêntico", y.inteiro && y.igual && y.versao === g.versao, `${y.linhas} linhas, sha256 ${y.sha}`); anota("o arquivo travado saiu ileso de tudo", await integro());
   const errada = criarCliente({ endpoint: s.s3, accessKeyId: c.id, secretAccessKey: `${c.segredo.slice(0, -1)}${c.segredo.endsWith("x") ? "y" : "x"}`, region: regiaoDe(s.s3) }), xe = await errada.send(new S.ListObjectsV2Command({ Bucket })).then(() => "aceitou", classificar); anota("chave errada não entra", xe === "credencial", xe);
   anota(`falta: restaurar depois do vencimento, em ${quando(ret.RetainUntilDate)}`, null); return { r };
 }
 
 export async function acompanhar(c, abrir, dados, agora = new Date(), { r, anota } = linhas()) {
-  const x = await abrirProva(c, abrir, anota); if (!x) return { r }; const { s, s3, vs } = x, v = originais(vs).get(DUMP); if (!v) { anota("a prova ainda não começou, ou já foi encerrada", false); return { r }; }
-  const alvo = { Bucket: BUCKET, Key: DUMP, VersionId: v.versao }, ate = await aindaTravado(s3, vs, agora);
+  const x = await abrirProva(c, abrir, anota); if (!x) return { r }; const { s, s3, vs, BUCKET } = x, v = originais(vs).get(DUMP); if (!v) { anota("a prova ainda não começou, ou já foi encerrada", false); return { r }; }
+  const alvo = { Bucket: BUCKET, Key: DUMP, VersionId: v.versao }, ate = await aindaTravado(s3, vs, agora, BUCKET);
   if (ate) { await naoApaga(s, s3, alvo, anota, `, ${Math.max(0, Math.round((ate - agora) / HORA))} h antes do vencimento`); anota("continua legível", await ler(s3, alvo).then((y) => y.length === v.tamanho, () => false)); anota(`ainda travado até ${quando(ate)}: rodar acompanhar de novo depois disso`, null); return { r }; }
   const t = await trava(s3, alvo); anota("a trava venceu na hora marcada", t.Mode === TRAVA_MODO && new Date(t.RetainUntilDate) <= agora, `venceu em ${quando(t.RetainUntilDate)}`);
-  const y = await restaurar(s3, vs, dados); anota("restauração depois do vencimento: soma confere e o banco volta idêntico", y.inteiro && y.igual, `${y.linhas} linhas, sha256 ${y.sha}`);
+  const y = await restaurar(s3, vs, dados, BUCKET); anota("restauração depois do vencimento: soma confere e o banco volta idêntico", y.inteiro && y.igual, `${y.linhas} linhas, sha256 ${y.sha}`);
   const b = originais(vs).get(RENOVA), z = b ? await tenta(() => s.apagarVersao(RENOVA, b.versao)) : { aceitou: null, d: "já tinha sido apagado" }; anota("agora um arquivo que estava travado pode ser apagado: era a trava que impedia", z.aceitou, z.d); anota("pronto para encerrar", null); return { r };
 }
 
 export async function encerrar(c, abrir, agora = new Date(), { r, anota } = linhas()) {
-  const x = await abrirProva(c, abrir, anota); if (!x) return { r }; const ate = await aindaTravado(x.s3, x.vs, agora); if (ate) { anota(`ainda travado até ${quando(ate)}: nada foi apagado`, false); return { r }; }
-  for (const v of x.vs) await x.s.apagarVersao(v.chave, v.versao); const resta = (await listarVersoes(x.s3, BUCKET, "")).length; anota("todas as versões apagadas: bucket vazio", resta === 0, `${x.vs.length} apagadas, ${resta} restantes`); anota("falta o proprietário apagar o bucket e a chave no painel do B2 (a chave restrita não tem esse poder, de propósito)", null); return { r };
+  const x = await abrirProva(c, abrir, anota); if (!x) return { r }; const ate = await aindaTravado(x.s3, x.vs, agora, x.BUCKET); if (ate) { anota(`ainda travado até ${quando(ate)}: nada foi apagado`, false); return { r }; }
+  for (const v of x.vs) await x.s.apagarVersao(v.chave, v.versao); const resta = (await listarVersoes(x.s3, x.BUCKET, "")).length; anota("todas as versões apagadas: bucket vazio", resta === 0, `${x.vs.length} apagadas, ${resta} restantes`); anota("falta o proprietário apagar o bucket e a chave no painel do B2 (a chave restrita não tem esse poder, de propósito)", null); return { r };
 }
 
 export async function confirmar(c, abrir, { r, anota } = linhas()) {
   let s; try { s = await abrir(c.id, c.segredo); } catch (e) { const k = classificar(e); anota("a chave de prova não abre mais nada no B2", k === "credencial", k); return { r }; }
-  anota("a chave de prova ainda funciona: apagar no painel do B2", false); const b = await s.balde(BUCKET).catch(() => null); anota("o bucket descartável não existe mais", !b); return { r };
+  anota("a chave de prova ainda funciona: apagar no painel do B2", false); const nome = s.buckets[0]?.name, b = nome ? await s.balde(nome).catch(() => null) : null; anota("o bucket descartável não existe mais", !b); return { r };
 }
 
 /** Banco fictício num PostgreSQL descartável do próprio executor: 50 linhas geradas, nenhuma informação do Ilê Conecta. */
@@ -107,8 +109,8 @@ export async function executar(acao, { id, segredo }, { abrir = (i, s) => entrar
   if (!ACOES.includes(acao)) { dizer("ação desconhecida"); return { ok: false }; } const f = formatoDaChave(c.id, c.segredo); if (f) { dizer(`PAROU: ${f}`); return { ok: false }; }
   const L = linhas(); let banco; try { // L guarda o que já foi provado: se parar no meio, o resultado parcial aparece
     if (["iniciar", "acompanhar"].includes(acao)) banco = dados ? await dados() : null; const { r } = await { conferir: () => conferir(c, abrir, L), iniciar: () => iniciar(c, abrir, banco, agora, L), acompanhar: () => acompanhar(c, abrir, banco, agora, L), encerrar: () => encerrar(c, abrir, agora, L), confirmar: () => confirmar(c, abrir, L) }[acao]();
-    const x = relatorio(acao, r, sigilo); dizer(x.texto); return { ok: x.ok, texto: x.texto };
-  } catch (e) { const t = `${L.r.length ? `${relatorio(acao, L.r, sigilo).texto}\n` : ""}PAROU: ${limpo(/no_payment_history|payment/i.test(`${e?.code} ${e?.message}`) ? "a conta B2 exige pagamento para isto. NÃO cadastrar cartão; a prova para aqui" : explicar(e))}`; dizer(t); return { ok: false, texto: t }; } finally { banco?.fechar?.(); }
+    const x = relatorio(acao, r, sigilo, L.anota.balde ?? "(não identificado)"); dizer(x.texto); return { ok: x.ok, texto: x.texto };
+  } catch (e) { const t = `${L.r.length ? `${relatorio(acao, L.r, sigilo, L.anota.balde ?? "(não identificado)").texto}\n` : ""}PAROU: ${limpo(/no_payment_history|payment/i.test(`${e?.code} ${e?.message}`) ? "a conta B2 exige pagamento para isto. NÃO cadastrar cartão; a prova para aqui" : explicar(e))}`; dizer(t); return { ok: false, texto: t }; } finally { banco?.fechar?.(); }
 }
 if (process.argv[1]?.endsWith("prova_b2_acoes.mjs")) {
   const x = await executar(process.argv[2], { id: process.env.B2_PROVA_KEY_ID, segredo: process.env.B2_PROVA_APPLICATION_KEY }, { dados: () => bancoFicticio(process.env.PROVA_PG_URL ?? "postgres://postgres@127.0.0.1:5544/postgres") });
