@@ -22,7 +22,7 @@
 | PostgreSQL | dump completo, mais o que o dump não leva (gatilhos do login, políticas dos arquivos, rotinas), selados num conjunto; sem selo, não conta |
 | Arquivos | um a um, só o que mudou; cada arquivo vai com a sua soma |
 | Cifra | `age`, com duas chaves públicas no GitHub: a **mestra** (só com você) e a do **ensaio** (só para a restauração de teste) |
-| Buckets | `ileconecta-backup` (com trava) e `ileconecta-evidencias` (sem trava) |
+| Buckets | `ileconectabackup2026` (com trava) e `ileconectaevidencias2026` (sem trava) |
 | Trava | COMPLIANCE: 30 dias na primeira cópia do dia e nos arquivos; 2 dias nas demais. Nunca mais que 30 |
 | Chaves do B2 | 3, uma por função, cada uma num bucket só, validade de 1 ano; **nenhuma apaga** |
 | Conta excluída | sai do B2 sozinha em até 40 dias; freio contra sumiço em massa |

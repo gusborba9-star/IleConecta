@@ -50,10 +50,11 @@ jobs:
         env:
           BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
           BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
-          BACKUP_RCLONE_REMOTE: "DEST:ileconecta-backup"
-          BACKUP_DEST_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
+          BACKUP_RCLONE_REMOTE: "DEST:ileconectabackup2026"
+          BACKUP_DEST_ENDPOINT: "https://s3.us-east-005.backblazeb2.com"
           BACKUP_DEST_ACCESS_KEY_ID: ${{ secrets.BACKUP_DEST_ACCESS_KEY_ID }}
           BACKUP_DEST_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_DEST_SECRET_ACCESS_KEY }}
+          BACKUP_CHAVE_DO_PAINEL: "true"
           BACKUP_EXIGIR_COMPLETO: "true"
           BACKUP_EXIGIR_SOMENTE_LEITURA: "true"
           BACKUP_JANELA: "true"
@@ -77,11 +78,15 @@ jobs:
       - name: Evidência da cópia (só horário e resultado)
         if: always() && hashFiles('scripts/backup/nuvem/evidencia.mjs') != ''
         env:
-          EVIDENCIA_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
+          EVIDENCIA_ENDPOINT: "https://s3.us-east-005.backblazeb2.com"
           EVIDENCIA_ACCESS_KEY_ID: ${{ secrets.EVIDENCIA_ACCESS_KEY_ID }}
           EVIDENCIA_SECRET_ACCESS_KEY: ${{ secrets.EVIDENCIA_SECRET_ACCESS_KEY }}
-          EVIDENCIA_BUCKET: ileconecta-evidencias
-        run: test -f /tmp/resumo-backup.json && node scripts/backup/nuvem/evidencia.mjs backup /tmp/resumo-backup.json
+          EVIDENCIA_BUCKET: ileconectaevidencias2026
+          ORIGEM: ${{ inputs.origem }}
+        run: |
+          # só a cópia manual dispensa a evidência; a agendada sem ela reprova (a vigia ficaria cega)
+          [ -n "$EVIDENCIA_ACCESS_KEY_ID$EVIDENCIA_SECRET_ACCESS_KEY" ] || [ "$ORIGEM" != manual ] || { echo "sem bucket de evidências: vale o resultado deste log"; exit 0; }
+          test -f /tmp/resumo-backup.json && node scripts/backup/nuvem/evidencia.mjs backup /tmp/resumo-backup.json
   segunda-vigia:
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && vars.BACKUP_ATIVO == 'true'
     runs-on: ubuntu-24.04
@@ -95,8 +100,8 @@ jobs:
       - run: npm ci --prefix scripts/backup --omit=dev --ignore-scripts
       - name: A última cópia está em dia?
         env:
-          EVIDENCIA_ENDPOINT: ${{ secrets.BACKUP_DEST_ENDPOINT }}
+          EVIDENCIA_ENDPOINT: "https://s3.us-east-005.backblazeb2.com"
           EVIDENCIA_ACCESS_KEY_ID: ${{ secrets.EVIDENCIA_ACCESS_KEY_ID }}
           EVIDENCIA_SECRET_ACCESS_KEY: ${{ secrets.EVIDENCIA_SECRET_ACCESS_KEY }}
-          EVIDENCIA_BUCKET: ileconecta-evidencias
+          EVIDENCIA_BUCKET: ileconectaevidencias2026
         run: node scripts/backup/nuvem/evidencia.mjs conferir
