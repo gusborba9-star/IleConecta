@@ -55,7 +55,7 @@ Os 7 dias são o prazo para desfazer uma limpeza indevida.
 Usa o **GitHub Codespaces**: um terminal no navegador, na conta que você já tem. A conta pessoal tem uma cota mensal gratuita; sem cartão cadastrado, ele para em vez de cobrar. **Se qualquer tela pedir cartão ou cobrança, parar e me avisar.**
 
 **Parte 1 — provar, com texto fictício (autorizada em 26 e 27/12, só esta parte): sem terminal**
-Workflow *Prova do Backblaze B2 (bucket descartavel)*, `prova-b2.yml`, com `prova_b2_acoes.mjs`. Só manual, só da `main`. Bucket `prova-descartavel-7d5ee9fadc`, nunca reutilizado: o backup real recusa esse bucket.
+Workflow *Prova do Backblaze B2 (bucket descartavel)*, `prova-b2.yml`, com `prova_b2_acoes.mjs`. Só manual, só da `main`. Bucket `prova-descartavel-7d5ee9fadc` ou `provadescartavel7d5ee9fadc` (o painel recusou o hífen no celular), nunca reutilizado: o backup real recusa esse bucket. O nome vem da própria chave.
 - **Sem chave mestra.** Usa uma chave comum, restrita a esse bucket, em dois segredos do ambiente `prova-b2`: `B2_PROVA_KEY_ID` e `B2_PROVA_APPLICATION_KEY`. Recusa a mestra pelo formato, antes da rede, e qualquer chave que alcance outro bucket ou a conta.
 - **Permissões necessárias:** listBuckets, readBucketRetentions, listFiles, readFiles, writeFiles, deleteFiles, readFileRetentions, writeFileRetentions. A documentação do B2 não diz se o tipo *Read and Write* do painel traz as três de retenção; a etapa `conferir` lê as permissões reais e para se faltar alguma.
 - **Mão do proprietário, no painel do B2:** criar o bucket (privado, Object Lock ligado, sem retenção padrão), criar a chave, colar os dois segredos no GitHub e, no fim, apagar bucket e chave (uma chave restrita não pode apagar o bucket).
