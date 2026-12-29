@@ -1,6 +1,6 @@
 // Conversa com a bancada das jornadas (tests/jornadas/pilha.mjs) sem navegador: controle, banco, API e cadastro de pessoas. Usado pelos ensaios financeiros.
 import { LEGAL_VERSION } from "../../src/lib/legalCore.js";
-const API = "http://127.0.0.1:54331", T = Date.now().toString(36);
+const API = "http://127.0.0.1:24331", T = Date.now().toString(36);
 export const ctl = async (a, corpo = {}) => { const r = await fetch(`${API}/ctl/${a}`, { method: "POST", body: JSON.stringify(corpo) }), j = await r.json(); if (!r.ok) throw new Error(`ctl ${a}: ${JSON.stringify(j)}`.slice(0, 500)); return j; };
 export const sql = (q, p = []) => ctl("sql", { sql: q, p });
 export const um = async (q, p) => (await sql(q, p))[0];
