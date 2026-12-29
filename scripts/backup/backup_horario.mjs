@@ -132,7 +132,9 @@ async function executar(env) {
   if (bytesFalhou) return 1;
   if (adulterado && soma(adulterado) > 0) { console.log(`::error::ALERTA DE SEGURANÇA: ${adulterado.escondidas} arquivo(s) escondido(s) e ${adulterado.sobrepostas} gravado(s) por cima e ${adulterado.futuras} conjunto(s) com data futura, e não foi este backup. A cópia de agora está íntegra e as versões originais continuam lá. Trocar a chave de gravação do B2.`); return 1; }
   if (contido) { console.log(`::error::Sumiço em massa: ${contido} arquivo(s) saíram da origem há mais de 30 dias. Nada foi escondido. Se foi você, rode Backup com "liberar_limpeza"; se não, investigar já: as cópias ainda têm tudo.`); return 1; }
-  if (atrasado !== null) { console.log(`::error::A cópia anterior tinha ${atrasado} min (limite ${ATRASO_MAX_MIN}): o ritmo combinado foi violado. Esta execução já refez a cópia.`); return 1; }
+  // à mão não há ritmo a cumprir (e a cópia é boa): avisa sem reprovar. Só a agendada fica vermelha por atraso.
+  if (atrasado !== null && env.BACKUP_ORIGEM === "manual") console.log(`::warning::a cópia anterior tinha ${atrasado} min; esta é manual e vale normalmente`);
+  else if (atrasado !== null) { console.log(`::error::A cópia anterior tinha ${atrasado} min (limite ${ATRASO_MAX_MIN}): o ritmo combinado foi violado. Esta execução já refez a cópia.`); return 1; }
   return 0;
 }
 

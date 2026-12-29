@@ -19,7 +19,7 @@ const k = spawnSync("age-keygen", [], { encoding: "utf8" }); const pub = /public
 writeFileSync(join(base, "k.txt"), priv + "\n");
 const env = { ...process.env, BACKUP_DB_URL: "postgresql://postgres@127.0.0.1:5544/vfbackup", BACKUP_AGE_RECIPIENT: pub, BACKUP_RCLONE_REMOTE: "DEST:bkp", BACKUP_DEST_ENDPOINT: `http://127.0.0.1:${porta}`, BACKUP_DEST_ACCESS_KEY_ID: "id-copia", BACKUP_DEST_SECRET_ACCESS_KEY: "segredo-copia", BACKUP_RESUMO_FILE: join(base, "resumo.json") };
 const go = (e = {}) => spawnSync("node", ["scripts/backup/backup_horario.mjs"], { env: { ...env, ...e }, encoding: "utf8" });
-let r = go();
+let r = go({ BACKUP_ORIGEM: "agendada" });
 ok("primeira execução conclui (exit 0)", r.status === 0, r.stdout + r.stderr);
 const f = await puxar(); ok("dump, esquema, complementos e selo travados em COMPLIANCE", (await ctl({ versoes: ["bkp"] })).filter((v) => v.modo === "COMPLIANCE").length === 4);
 { const x = JSON.parse(readFileSync(join(base, "resumo.json"), "utf8")); ok("resumo para a evidência leva o hash do selo e zero alertas", /^[0-9a-f]{64}$/.test(x.selo_sha256) && x.alertas === 0, JSON.stringify(x)); }
@@ -38,9 +38,13 @@ ok("complementos levam os privilégios padrão endurecidos (visitante sem escrit
 ok("complementos citam só o NOME do segredo do cofre, nunca o valor", /recriar no cofre.*: cron_secret/.test(comp) && !comp.includes("VALOR-SECRETO-DO-COFRE"));
 const man = JSON.parse(readFileSync(join(dest, f.find((x) => x.startsWith("manifest/"))), "utf8")); ok("manifesto com hash do dump e dos complementos", /^[0-9a-f]{64}$/.test(man.dump_sha256) && /^[0-9a-f]{64}$/.test(man.complementos_sha256) && man.dump_bytes > 10000);
 ok("sem as variáveis do Storage: avisa que os arquivos (bytes) NÃO foram copiados", /Bytes do Storage NÃO copiados/.test(r.stdout));
-await ctl({ avancar: 0 }); srv.kill(); await new Promise((r) => srv.once("exit", r)); const srv2 = spawn("node", ["scripts/backup/emulador_b2.mjs", String(porta)], { stdio: ["ignore", "pipe", "inherit"] }); await new Promise((r) => srv2.stdout.once("data", r)); process.on("exit", () => srv2.kill());   // destino novo, só com um selo de além do limite
-{ const t = new Date(Date.now() - (LIMITE_MIN + 20) * 60000).toISOString(); await s3("copia").send(new PutObjectCommand({ Bucket: "bkp", Key: `manifest/${t.slice(0, 10)}/${t.slice(11, 19).replace(/:/g, "")}-${"a".repeat(16)}.json`, Body: "{}" })); }
-r = go();
+await ctl({ avancar: 0 }); srv.kill(); await new Promise((r) => srv.once("exit", r)); let srv2; process.on("exit", () => srv2.kill());
+// destino novo, só com um selo além do limite: uma vez para a cópia manual, outra para a agendada
+const atrasada = async () => { if (srv2) { srv2.kill(); await new Promise((r) => srv2.once("exit", r)); } srv2 = spawn("node", ["scripts/backup/emulador_b2.mjs", String(porta)], { stdio: ["ignore", "pipe", "inherit"] }); await new Promise((r) => srv2.stdout.once("data", r));
+  const t = new Date(Date.now() - (LIMITE_MIN + 20) * 60000).toISOString(); await s3("copia").send(new PutObjectCommand({ Bucket: "bkp", Key: `manifest/${t.slice(0, 10)}/${t.slice(11, 19).replace(/:/g, "")}-${"a".repeat(16)}.json`, Body: "{}" })); };
+await atrasada(); r = go({ BACKUP_ORIGEM: "manual" }); ok("cópia MANUAL depois de muito tempo: conclui verde e só avisa", r.status === 0 && /::warning::a cópia anterior tinha/.test(r.stdout) && !/::error::/.test(r.stdout) && /backup concluído/.test(r.stdout), r.stdout.slice(-300));
+await atrasada();
+r = go({ BACKUP_ORIGEM: "agendada" });
 ok("cópia anterior além do limite: refaz o backup MAS falha (exit 1) e acusa o atraso", r.status === 1 && /ritmo combinado foi violado/.test(r.stdout) && /backup concluído/.test(r.stdout), r.stdout.slice(-200));
 { const id = (await ctl({ visiveis: ["bkp", "db/"] }))[0]; await s3("copia").send(new PutObjectCommand({ Bucket: "bkp", Key: id, Body: "lixo" })); const x = go(); ok("alguém gravou por cima de uma cópia: o backup conclui, sela e termina VERMELHO com alerta de segurança", x.status === 1 && /ALERTA DE SEGURANÇA: 0 arquivo\(s\) escondido\(s\) e 1 gravado/.test(x.stdout) && /backup concluído/.test(x.stdout) && !x.stdout.includes(id), x.stdout.slice(-300)); }
 { const n = (await ctl({ visiveis: ["bkp"] })).length; await ctl({ falhas: [{ op: "PutObject", chave: "manifest/", status: 403, codigo: "AccessDenied" }] }); const x = go(); await ctl({ falhas: [] }); ok("selo recusado pelo destino: reprova e nada é selado", x.status === 1 && /envio \(manifest\)/.test(x.stdout) && (await ctl({ visiveis: ["bkp"] })).length === n + 3, x.stdout.slice(-200)); await ctl({ limite: true }); const y = go({ BACKUP_DB_URL: "postgresql://postgres@127.0.0.1:1/x" }); await ctl({ limite: false }); ok("limite diário atingido: reprova antes de tocar no banco e diz o motivo", y.status === 1 && /limite diário/.test(y.stdout) && !/psql|pg_dump/.test(y.stdout), y.stdout.slice(-200)); }
