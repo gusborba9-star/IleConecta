@@ -8,8 +8,8 @@
 | Janela do papel | banco (`supabase/ops/backup_janela.sql`) | dá login ao `backup_leitura` por 5 a 60 min; a cópia a encerra assim que lê o banco; se não, vence sozinha | token de GitHub ou Cloudflare |
 | Cópia | GitHub Actions, ambiente `backup` | dump + arquivos, cifra com `age`, envia ao Backblaze B2 | chave privada, `tax_id_key` |
 | Restauração de prova | GitHub Actions, ambiente `restauracao` (aprovação obrigatória) | baixa cifrado, corta a rede, decifra, restaura, confere, destrói | credencial do banco; permissão de gravar no backup |
-| Vigia | Cloudflare Worker (`infra/vigia`) | dispara a cada hora, mede a idade da cópia, avisa por e-mail, fecha o RPO do dia, pede o ensaio mensal | banco, backup, chaves `age` |
-| Segunda vigia | agendador do GitHub, ambiente `vigia` | só confere se a última cópia está em dia | tudo o mais |
+| Vigia | Cloudflare Worker (`infra/vigia`) | dispara no ritmo de `infra/vigia/ritmo.js` (3 h no Free, 1 h no Pro), mede a idade da cópia, avisa por e-mail, fecha o RPO do dia, pede o ensaio mensal | banco, backup, chaves `age` |
+| Segunda vigia | agendador do GitHub, ambiente `backup`, só com a chave das evidências | só confere se a última cópia está em dia | tudo o mais |
 | Backup | Backblaze B2 `ileconectabackup2026`, privado, com trava por versão (`BACKUP_B2.md`) | cópias cifradas | — |
 | Evidências | Backblaze B2 `ileconectaevidencias2026`, privado | horários, resultados, relatórios, RPO diário | dado de pessoa |
 
@@ -78,22 +78,21 @@ Cada execução tem identificador próprio (data, hora e 16 dígitos sorteados),
 |---|---|---|
 | `backup` | só `main`; aprovação sua **até** ligar o contínuo | `BACKUP_DB_URL`, `BACKUP_AGE_RECIPIENT` (as duas públicas), `BACKUP_DEST_ENDPOINT`, `BACKUP_DEST_ACCESS_KEY_ID`, `BACKUP_DEST_SECRET_ACCESS_KEY`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY`, `EVIDENCIA_ACCESS_KEY_ID`, `EVIDENCIA_SECRET_ACCESS_KEY` |
 | `restauracao` | só `main`; aprovação sua **sempre** | `BACKUP_DEST_ENDPOINT`, `BACKUP_DEST_ACCESS_KEY_ID` e `BACKUP_DEST_SECRET_ACCESS_KEY` (**só leitura**), `BACKUP_AGE_KEY`, `ENSAIO_TAX_ID_KEY`, `EVIDENCIA_ACCESS_KEY_ID`, `EVIDENCIA_SECRET_ACCESS_KEY` |
-| `vigia` (fase contínua) | só `main` | `BACKUP_DEST_ENDPOINT`, `EVIDENCIA_ACCESS_KEY_ID`, `EVIDENCIA_SECRET_ACCESS_KEY` (**só leitura**) |
 
 Chaves, trava e regras dos buckets: `BACKUP_B2.md`.
-Cloudflare (Worker): `TOKEN_GITHUB` (granular, só este repositório, só *Actions: leitura e escrita*, com validade), `CHAVE_EMAIL` (Resend, só envio), `AVISO_PARA`, `EVIDENCIA_ENDPOINT`, `EVIDENCIA_ACCESS_KEY_ID`, `EVIDENCIA_SECRET_ACCESS_KEY`; `LIGADA = sim` só ao ligar.
+Cloudflare (Worker), todos como *Secret*: `LIGADA` (`sim`), `TOKEN_GITHUB` (granular, só este repositório, só *Actions: leitura e escrita*, com validade), `CHAVE_EMAIL` (Resend, só envio), `AVISO_PARA`, `EVIDENCIA_ACCESS_KEY_ID`, `EVIDENCIA_SECRET_ACCESS_KEY`.
 
 ## Roteiro pelo celular
 **Fase A — preparar (uma vez, você).** 1. Backblaze B2: criar os dois buckets, a trava, as regras e as chaves (`BACKUP_B2.md`). 2. Página `scripts/backup/gerador/pagina.html`: gerar chaves; mestra no gerenciador de senhas e em cópia fora da internet. 3. Supabase, SQL Editor: copiar a `tax_id_key` para o gerenciador. 4. Supabase, Storage: criar a chave S3. 5. GitHub: criar os ambientes `backup` e `restauracao`, com você como aprovador e só `main`, e colar os segredos.
 **Fase B — primeira execução (com autorização).** 1. Claude: baseline e instalação da janela. 2. Você: na página, gerar a senha, colar o comando no SQL Editor (não liga o papel) e o `BACKUP_DB_URL` no GitHub. 3. Abrir: `select backup_ops.abrir(30);`. 4. Actions → *Backup* → *Run workflow* → aprovar. 5. Nada a fechar: a cópia encerra a janela (conferir: `select motivo from backup_ops.janelas order by id desc limit 1;` = `copia_ok`). 6. Em até 90 min: *Restauração de prova* → *Run workflow* → aprovar. 7. Claude: baseline depois e registro.
-**Fase C — contínuo (autorização própria, depois da B aprovada).** 1. Publicar a vigia (Cloudflare, importar o repositório, pasta `infra/vigia`) com os segredos dela. 2. `backup_janela_agendar.sql`. 3. Retirar a aprovação do ambiente `backup` (a da restauração fica). 4. `BACKUP_ATIVO = true` e `LIGADA = sim`. 5. Sete dias seguidos dentro do limite para declarar o RPO atendido.
+**Fase C — contínuo (autorização própria, depois da B aprovada).** Passo a passo: `ROTEIRO_P2_P3_CELULAR.md`, fase C.
 **Rotina:** uma aprovação por mês no celular; e-mail só quando algo sai do normal.
 
 ## Critérios
 | | Aprova | Reprova |
 |---|---|---|
 | Restauração (B1–B10) | todos os itens PASS, isolamento provado, ambiente destruído, `aprovado: true` | qualquer FAIL |
-| RPO contínuo | 7 dias com maior intervalo ≤ 90 min em `rpo/` | um dia acima: a contagem recomeça |
+| RPO contínuo | 7 dias com maior intervalo dentro do limite do ritmo (3h30 no Free, 90 min no Pro) em `rpo/` | um dia acima: a contagem recomeça |
 | RTO de dados | ≤ 60 min | acima |
 | Prova em dia | última aprovada há ≤ 35 dias | aviso por e-mail |
 

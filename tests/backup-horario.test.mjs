@@ -37,3 +37,20 @@ test("no workflow, falta de configuração ou dos arquivos do Storage reprova: c
   const semArquivos = go({ BACKUP_DB_URL: "postgresql://u:SENHA@127.0.0.1:1/x", BACKUP_AGE_RECIPIENT: "age1" + "q".repeat(58), BACKUP_RCLONE_REMOTE: "DEST:b" });
   assert.equal(semArquivos.status, 1); assert.match(semArquivos.stdout, /BACKUP_S3_ENDPOINT/); assert.doesNotMatch(semArquivos.stdout, /SENHA/);
 });
+
+test("ritmo: um número só. Vigia, cópia, conferência do GitHub e agenda do banco andam juntos", async () => {
+  const { readFileSync } = await import("node:fs"), ler = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  const { INTERVALO_H, LIMITE_MIN, horaDeCopia } = await import("../infra/vigia/ritmo.js"), { decidir } = await import("../infra/vigia/vigia.js"), { ATRASO_MAX_MIN, semAuth } = await import("../scripts/backup/backup_horario.mjs"), { atraso } = await import("../scripts/backup/nuvem/evidencia_regras.mjs");
+  assert.equal(24 % INTERVALO_H, 0, "o intervalo tem de dividir o dia"); assert.equal(ATRASO_MAX_MIN, LIMITE_MIN);
+  const horas = INTERVALO_H === 1 ? "*" : `*/${INTERVALO_H}`, sql = ler("supabase/ops/backup_janela_agendar.sql"); for (const m of [5, 14]) assert.ok(sql.includes(`'${m} ${horas} * * *'`), `agenda do banco no minuto ${m} fora do ritmo`);
+  // um dia inteiro da vigia, com a cópia terminando 3 min depois de acionada: aciona uma vez por horário de cópia, nunca fora dele, e nunca avisa
+  let ultimo = { quando: "2027-01-01T21:10:00Z", alertas: 0 }, estado = {}, n = 0; const rest = { quando: "2027-01-01T00:00:00Z", aprovado: true };
+  for (let t = Date.parse("2027-01-02T00:00:00Z"); t < Date.parse("2027-01-03T00:00:00Z"); t += 60000) { if (![7, 15, 30, 45].includes(new Date(t).getUTCMinutes())) continue;
+    const x = decidir({ agora: t, ultimo, restauracao: rest, estado }); estado = x.estado; assert.deepEqual(x.avisos, [], new Date(t).toISOString()); if (x.acionar) { n++; assert.ok(horaDeCopia(t)); ultimo = { quando: new Date(t + 180000).toISOString(), alertas: 0 }; } }
+  assert.equal(n, 24 / INTERVALO_H);
+  // um horário perdido inteiro: a vigia avisa antes do horário seguinte ao perdido
+  const base = Date.parse("2027-01-02T00:10:00Z"), perdido = decidir({ agora: base + LIMITE_MIN * 60000 + 300000, ultimo: { quando: new Date(base).toISOString(), alertas: 0 }, restauracao: rest }); assert.equal(perdido.avisos[0]?.nome, "rpo");
+  assert.equal(atraso({ quando: new Date(base).toISOString(), completa: true }, base + LIMITE_MIN * 60000).ok, true); assert.equal(atraso({ quando: new Date(base).toISOString(), completa: true }, base + (LIMITE_MIN + 2) * 60000).ok, false);
+  const l = ["; comentário", "5; 2615 1 SCHEMA - auth x", "6; 2615 2 SCHEMA - public x", "7; 0 0 ACL - SCHEMA auth x", "8; 0 0 ACL - SCHEMA public x", "9; 1259 3 TABLE auth users x", "10; 1259 4 TABLE public auth x", "11; 2606 5 FK CONSTRAINT auth t f x", "12; 2606 6 FK CONSTRAINT public t auth_f x", "13; 826 7 DEFAULT ACL auth DEFAULT x"];
+  assert.deepEqual(semAuth(l.join("\n")).trim().split("\n").map((x) => x.split(";")[0]), ["6", "8", "10", "12"]);
+});

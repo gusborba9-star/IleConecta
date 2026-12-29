@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import * as b2 from "../scripts/backup/b2.mjs";
 import { emulador, configPadrao } from "../scripts/backup/emulador_b2.mjs";
 import { balde } from "../infra/vigia/b2.js";
-import { rodar, decidir } from "../infra/vigia/vigia.js";
+import { rodar, decidir, INTERVALO_H } from "../infra/vigia/vigia.js";
 import { relatorioFinal, seloConfere } from "../scripts/backup/nuvem/evidencia_regras.mjs";
 import { conferirSelo, nomeDaParte, nomeDosArquivos } from "../scripts/backup/conjunto.mjs";
 const DIA = 86400000, T = new Date("2026-12-26T12:00:00Z");
@@ -67,8 +67,8 @@ test("vigia no B2: lê, grava e lista com assinatura válida; sem o B2 não inve
     const b = balde(env); await b.put("execucoes/2026-12-25/100000.json", '{"ação":"ok"}'); await b.put("estado/com espaço (1)'.json", "x"); assert.deepEqual(await (await b.get("execucoes/2026-12-25/100000.json")).json(), { ação: "ok" }); assert.equal(await (await b.get("estado/com espaço (1)'.json")).text(), "x"); assert.equal(await b.get("nada"), null);
     assert.deepEqual((await b.list({ prefix: "execucoes/2026-12-25/" })).objects, [{ key: "execucoes/2026-12-25/100000.json" }]); await assert.rejects(balde({ ...env, EVIDENCIA_SECRET_ACCESS_KEY: "errado" }).get("x"), /403/); await assert.rejects(balde({ ...env, EVIDENCIA_BUCKET: "bkp" }).get("x"), /403/, "não alcança o backup");
     for (const k of ["EVIDENCIA_ENDPOINT", "EVIDENCIA_BUCKET"]) assert.throws(() => balde({ ...env, [k]: "" })); assert.throws(() => balde({ ...env, EVIDENCIA_ENDPOINT: "https://exemplo.com" }));
-    const t = Date.parse("2026-12-26T13:07:00Z"); await b.put("estado/ultimo.json", JSON.stringify({ quando: new Date(t - 50 * 60000).toISOString(), completa: true, alertas: 2 })); await rodar(env, t); assert.ok(idas.some(([u]) => u.includes("dispatches")) && idas.some(([, x]) => /mexeu no destino/.test(x))); const mem = e.corpo("evid", "estado/vigia.json").toString();
-    idas.length = 0; e.est.falhas = [{ op: "GetObject", status: 500 }]; const r = await rodar(env, t + 3600000); assert.equal(r.cega, true); assert.equal(idas.length, 1, "aciona a cópia, sem enxurrada de e-mail"); assert.equal(e.corpo("evid", "estado/vigia.json").toString(), mem, "memória intacta");
+    const t = Date.parse("2026-12-26T12:07:00Z"); await b.put("estado/ultimo.json", JSON.stringify({ quando: new Date(t - 50 * 60000).toISOString(), completa: true, alertas: 2 })); await rodar(env, t); assert.ok(idas.some(([u]) => u.includes("dispatches")) && idas.some(([, x]) => /mexeu no destino/.test(x))); const mem = e.corpo("evid", "estado/vigia.json").toString();
+    idas.length = 0; e.est.falhas = [{ op: "GetObject", status: 500 }]; const r = await rodar(env, t + INTERVALO_H * 3600000); assert.equal(r.cega, true); assert.equal(idas.length, 1, "aciona a cópia, sem enxurrada de e-mail"); assert.equal(e.corpo("evid", "estado/vigia.json").toString(), mem, "memória intacta");
     idas.length = 0; await rodar(env, Date.parse("2026-12-26T18:07:00Z")); assert.ok(idas.some(([, x]) => /não conseguiu ler/.test(x))); assert.ok(!idas.some(([, x]) => /Não existe nenhuma cópia/.test(x)));
   } finally { globalThis.fetch = real; await e.fechar(); }
   assert.deepEqual(decidir({ agora: 0, ultimo: { quando: new Date(0).toISOString(), alertas: 0 }, restauracao: { quando: new Date(0).toISOString(), aprovado: true } }).avisos, []);

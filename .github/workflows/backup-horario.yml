@@ -1,6 +1,6 @@
 name: Backup (fora do Supabase)
 # Backup lógico (dados + Auth + metadados do Storage + esquema) e cópia dos BYTES do Storage, cifrados com `age` ANTES de sair do runner, direto para o Backblaze B2, com trava por versão. A chave daqui não consegue apagar nada. Nada vai para artifact, cache ou log.
-# Quem dispara a cada hora é a VIGIA (infra/vigia, fora do GitHub): o agendador do GitHub entregou 6 de cerca de 38 horários e aqui só confere, como segunda vigia, se a última cópia está em dia.
+# Quem dispara (ritmo em infra/vigia/ritmo.js) é a VIGIA (infra/vigia, fora do GitHub): o agendador do GitHub entregou 6 de cerca de 38 horários e aqui só confere, como segunda vigia, se a última cópia está em dia.
 # origem "manual" roda sempre (ensaio autorizado); origem "agendada" só com a variável do REPOSITÓRIO (não do ambiente) BACKUP_ATIVO = true.
 # O papel do banco só tem login dentro de uma janela aberta no próprio banco (supabase/ops/backup_janela.sql). Sem segredo ou sem janela, a execução REPROVA.
 # Só roda a partir da main. Nunca em pull_request. Ver docs/governanca/RECUPERACAO_DE_DESASTRES_NUVEM.md.
@@ -91,7 +91,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && vars.BACKUP_ATIVO == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    environment: vigia
+    environment: backup   # mesmo ambiente da cópia, para não repetir segredos; o job só recebe os das evidências
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
         with: { persist-credentials: false }

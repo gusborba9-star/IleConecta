@@ -48,4 +48,17 @@ Os segredos `EVIDENCIA_*` e o segundo bucket ficam para a fase C (cópia de hora
 
 **Concluído quando:** B7 aprovado e B8 válido. Só então o P4 pode ser autorizado. Antes de cada migration, uma cópia nova.
 **Se algo falhar:** a janela fecha sozinha; nada precisa ser desfeito no banco. Suspeita de vazamento: `papel_backup_suspender.sql`.
-O modo contínuo (vigia e cópia a cada hora) é a fase C, com autorização própria, antes da abertura.
+
+### Fase C: cópia automática (de 3 em 3 horas no Free; de hora em hora no Pro)
+| # | Quem | Fazer | Só avança se |
+|---|---|---|---|
+| C1 🔒 | você | B2: bucket privado `ileconectaevidencias2026` (sem Object Lock, sem mexer em ciclo de vida) e uma chave *Read and Write* só dele | — |
+| C2 🔒 | você | GitHub, ambientes `backup` **e** `restauracao`: `EVIDENCIA_ACCESS_KEY_ID` e `EVIDENCIA_SECRET_ACCESS_KEY` (a chave de C1) | *Conferir segredos do P2* verde nos dois |
+| C3 | Claude | uma cópia manual, para provar que a evidência é gravada | "evidência da cópia gravada" |
+| C4 🔒 | você | GitHub: token granular, só `IleConecta`, só *Actions: Read and write*, 90 dias. Resend: chave *Sending access* | — |
+| C5 🔒 | você | Cloudflare (plano grátis): Workers, importar o repositório, pasta `infra/vigia`; seis *Secrets*, com `LIGADA` por último | publicação verde |
+| C6 🔒 | Claude | `backup_janela_agendar.sql` no banco | duas rotinas ativas |
+| C7 🔒 | você | GitHub: tirar a aprovação do ambiente `backup` (a de `restauracao` fica) e criar a variável **do repositório** `BACKUP_ATIVO` = `true` | — |
+| C8 | Claude | acompanhar as primeiras cópias e os 7 dias de medição | `rpo/` dentro do limite |
+
+A ordem importa: ligar a vigia antes de C2 geraria avisos falsos. **Desligar:** `LIGADA` = `nao`, `BACKUP_ATIVO` = `false` e os três comandos no fim de `backup_janela_agendar.sql`. A primeira cópia automática termina vermelha se a anterior for antiga: é o alarme de atraso, e a cópia vale.

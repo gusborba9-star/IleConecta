@@ -6,6 +6,19 @@
 
 > **Destino: Backblaze B2** desde a adaptação de 25/12/2026. Trava, retenção, chaves e o que falta provar: `BACKUP_B2.md`.
 
+## Ritmo e cotas (medido em 29/12/2026)
+| | Valor |
+|---|---|
+| estrutura lida do banco por cópia | 3,3 MB (eram 6,6 MB: o esquema era lido duas vezes; agora sai do próprio dump, texto idêntico) |
+| dados hoje | cerca de 1 a 3 MB |
+| cota de saída do Supabase Free, para o projeto inteiro | 5 GB por mês; acima dela o projeto pode responder 402 |
+| de hora em hora | cerca de 4 GB por mês: **não cabe com segurança no Free** |
+| **de 3 em 3 horas (atual)** | pouco mais de 1 GB por mês |
+| no Pro (250 GB) | de hora em hora, com folga |
+
+O ritmo é um número só, `INTERVALO_H` em `infra/vigia/ritmo.js`: vigia, limite de atraso, conferência do GitHub e ensaio leem dali, e um teste reprova se a agenda do banco (`backup_janela_agendar.sql`) não acompanhar. **Ao contratar o Pro:** trocar para 1, ajustar os dois horários do SQL e reaplicá-los.
+No B2, conferir os arquivos já copiados passou de uma consulta por arquivo para uma listagem: com centenas de arquivos, a cota diária de consultas acabaria.
+
 ## O que cada camada é (cópias separadas, provas separadas)
 | Camada | Onde fica | Como é copiada | Prova local |
 |---|---|---|---|
@@ -17,8 +30,8 @@
 Fora de qualquer backup do banco: segredos (recriar pelos NOMES), Edge Functions (repositório + fonte salva antes de publicar), webhooks Stripe, configuração do Auth (provedores, MFA, SMTP, URLs: exportar à parte) e Vercel.
 
 ## Como funciona (`scripts/backup/backup_horario.mjs` + `.github/workflows/backup-horario.yml`)
-1. Roda quando a vigia externa aciona (a cada hora, só com a variável do repositório `BACKUP_ATIVO = true`) ou à mão (*Run workflow*, sem a variável: é assim que se faz a primeira cópia). Só na `main`, no ambiente `backup`. O agendador do GitHub não copia: só confere.
-2. Antes de copiar, mede a idade da cópia anterior; se > 90 min, **refaz a cópia e reprova a execução** (o GitHub avisa por e-mail): é o alarme de RPO violado.
+1. Roda quando a vigia externa aciona (no ritmo escolhido, só com a variável do repositório `BACKUP_ATIVO = true`) ou à mão (*Run workflow*, sem a variável: é assim que se faz a primeira cópia). Só na `main`, no ambiente `backup`. O agendador do GitHub não copia: só confere.
+2. Antes de copiar, mede a idade da cópia anterior; se passar do limite do ritmo, **refaz a cópia e reprova a execução** (o GitHub avisa por e-mail): é o alarme de RPO violado.
 3. **Bytes do Storage** (depois do dump): cada arquivo é **cifrado** e vai para `storage/<bucket>/<chave>.age` no destino; objeto alterado na origem vira versão em `storage-versoes/…/<sha256-16>` (o original do backup fica intacto); objeto apagado na origem **permanece** no backup enquanto alguma cópia guardada o usar (30 a 40 dias); cada rodada grava `storage-manifest/AAAA-MM-DD/HHMMSS.json` e é **verificada** na hora (md5 lido × ETag da origem × ETag gravado; sha256 no manifesto; nada da origem pode faltar). Falha de integridade reprova a execução. O log nunca mostra nomes de arquivo (o repositório é público); eles ficam no manifesto, no destino privado.
 4. Dump, esquema e complementos são **cifrados com `age`** (chave pública) antes de sair do runner e enviados a `db/<execução>.dump.age`, `schema/…`, `complementos/…`; por último, com os arquivos conferidos, o **selo** `manifest/<execução>.json` (hash de tudo). Sem selo a execução não conta.
 5. Retenção, por conjunto completo: horários por 48 h; depois só o primeiro de cada dia (UTC), por 30 dias. O vencido é escondido e o bucket o apaga 7 dias depois. Arquivos do Storage: ficam enquanto existirem na origem ou enquanto uma cópia guardada os usar; depois saem do mesmo jeito (`BACKUP_B2.md`, Prazos).

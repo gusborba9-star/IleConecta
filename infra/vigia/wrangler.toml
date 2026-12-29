@@ -1,15 +1,18 @@
-# Vigia do backup. Publicada só pelo proprietário, depois de autorizada. Nenhum segredo aqui: TOKEN_GITHUB, CHAVE_EMAIL, AVISO_PARA, EVIDENCIA_ENDPOINT, EVIDENCIA_ACCESS_KEY_ID e EVIDENCIA_SECRET_ACCESS_KEY são cadastrados no painel da Cloudflare.
+# Vigia do backup. Publicada só pelo proprietário, depois de autorizada. Roteiro pelo celular: docs/governanca/ROTEIRO_P2_P3_CELULAR.md, fase C.
+# Nenhum segredo aqui. No painel da Cloudflare, tipo "Secret": LIGADA, TOKEN_GITHUB, CHAVE_EMAIL, AVISO_PARA, EVIDENCIA_ACCESS_KEY_ID, EVIDENCIA_SECRET_ACCESS_KEY.
+# LIGADA fica fora deste arquivo de propósito: toda publicação reescreve as variáveis daqui, e a vigia seria desligada em silêncio a cada atualização da main. Sem ela, a vigia não age.
 name = "ileconecta-vigia-backup"
-main = "vigia.js"
+main = "entrada.js"
 compatibility_date = "2026-10-01"
 workers_dev = false
 preview_urls = false
+keep_vars = true
 
 [triggers]
 crons = ["7,15,30,45 * * * *"]
 
 [vars]
-LIGADA = "nao"
 REPOSITORIO = "gusborba9-star/IleConecta"
 AVISO_DE = "Ilê Conecta <avisos@ileconecta.com.br>"
+EVIDENCIA_ENDPOINT = "https://s3.us-east-005.backblazeb2.com"
 EVIDENCIA_BUCKET = "ileconectaevidencias2026"
