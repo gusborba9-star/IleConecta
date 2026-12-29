@@ -1,6 +1,6 @@
 # Promoção do banco: como aplicar, conferir e voltar — 26/12/2026
 
-**Estado em 28/12/2026: janelas A (P4 a P6, com a 0255) e B (P7) APLICADAS em produção.** Pendentes: C (0241, 0242 e `payments`) e D. O ensaio abaixo é de 26/12 e fica como histórico.
+**Estado em 29/12/2026: janelas A (P4 a P6, com a 0255), B (P7) e C (P8, com a 0256) APLICADAS em produção.** Pendente: D. O ensaio abaixo é de 26/12 e fica como histórico.
 Ordem e motivos: `PLANO_PROMOCAO_UNICO_0231_0237.md` §6. Lista branca: `PACOTE_OPERACIONAL_P2.md` §2. A 0233 nunca é aplicada.
 
 | Peça | Para quê |
@@ -15,7 +15,7 @@ Ordem e motivos: `PLANO_PROMOCAO_UNICO_0231_0237.md` §6. Lista branca: `PACOTE_
 |---|---|---|---|
 | A | P4, P5 e P6 (vinte migrations; **aplicada em 28/12**) | nenhuma muda o contrato das funções publicadas; cada uma volta sozinha | backup real restaurado; V1 (feito) |
 | B | P7: cinco funções prioritárias e as três restantes, uma por vez (**publicadas em 28/12**) | dependem da janela A; uma rodada de rotinas entre elas | janela A estável por 1 h |
-| C | P8: 0241, 0242 e `payments` | precisam sair na mesma janela | janela B; `edge_base_url` |
+| C | P8: 0241, 0242, 0256 e `payments` (**no ar desde 29/12**) | precisam sair na mesma janela | janela B; `edge_base_url` |
 | D | P9 (H2) e P10 (segundo fator) | homologação com o sistema já nivelado | janela C estável |
 
 ## O produto entre uma janela e outra (ensaiado em 26/12/2026)
@@ -27,7 +27,7 @@ Jornadas no navegador com o **código baixado das funções publicadas hoje** (s
 | depois da janela B: tudo novo, menos `payments` | 60 jornadas passam; 4 são puladas de propósito, todas do defeito (1) |
 | depois da janela C: banco até a 0255, sem 0236 e 0237, e todas as funções novas (29/12) | **76 de 76 jornadas** |
 
-**O que falha no ar hoje, já corrigido no repositório:** (1) cancelar um pedido ou uma vaga **já pagos** devolve o dinheiro no Stripe, mas o pedido fica em "reembolso pendente" até `payments` ser publicada (janela C); (2) **resolvido em 28/12:** o cartão automático fica sem ligar se a casa não voltar da página do provedor (`platform-billing`, janela B). Nenhum registro real preso: consultado em 26/12, os 6 reembolsos existentes estão concluídos.
+**O que falhava no ar em 26/12, resolvido:** (1) **resolvido em 29/12 (janela C):** cancelar um pedido ou uma vaga **já pagos** devolve o dinheiro no Stripe, mas o pedido fica em "reembolso pendente" até `payments` ser publicada (janela C); (2) **resolvido em 28/12:** o cartão automático fica sem ligar se a casa não voltar da página do provedor (`platform-billing`, janela B). Nenhum registro real preso: consultado em 26/12, os 6 reembolsos existentes estão concluídos.
 **Regra:** nenhuma cobrança real antes da janela C.
 Repetir: `JORNADA_FORA=0236,0237,0241,0242 JORNADA_FUNCOES=<pasta das funções baixadas>`; as jornadas `noAr` são as que o código publicado reprova.
 

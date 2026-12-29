@@ -2,6 +2,7 @@
 -- EXCLUSÃO DAS CONTAS DE TESTE — rodar SÓ no dia da abertura, DEPOIS de limpeza_dados_de_teste.sql e com backup novo conferido.
 --
 -- O que apaga: as contas listadas em v_excluir, uma por uma, com tudo o que é delas (casa, publicações, conversas, pedidos sem pagamento, avisos, assinatura, documentos).
+--   Os rituais de uma casa de teste saem com todas as vagas, também as de quem fica.
 -- O que NÃO mexe: qualquer conta fora da lista; administradores; registros de acesso (Marco Civil, 6 meses) e auditoria da administração.
 -- Fotos e anexos: a rotina diária purge-files apaga os arquivos sem dono depois de 2 dias.
 --
@@ -21,7 +22,7 @@ declare
   v_corte   timestamptz := '2000-01-01 00:00:00+00';     -- AJUSTAR: contas criadas depois disto nunca são apagadas
   v_execute boolean     := false;                        -- true = apaga de verdade
   v_preservar text[]    := array['access_logs', 'admin_audit'];
-  v_casas uuid[]; v_ids uuid[]; v_conversas uuid[]; v_nomes text; v_trava record; v_ligadas text[] := '{}'; r record; n bigint; v_total bigint; v_volta int; v_conta jsonb := '{}'; v_erro text; v_sobra text := '';
+  v_casas uuid[]; v_ids uuid[]; v_conversas uuid[]; v_rituais uuid[]; v_nomes text; v_trava record; v_ligadas text[] := '{}'; r record; n bigint; v_total bigint; v_volta int; v_conta jsonb := '{}'; v_erro text; v_sobra text := '';
 begin
   if cardinality(v_excluir) = 0 then raise exception 'Lista vazia: preencha v_excluir.'; end if;
   if (select count(distinct x) from unnest(v_excluir) x) <> cardinality(v_excluir) or exists (select 1 from unnest(v_excluir) x where x is null) then raise exception 'ABORTADO: há id repetido ou vazio na lista.'; end if;
@@ -40,7 +41,9 @@ begin
   select string_agg(coalesce(p.display_name, '(sem nome)') || ' [' || coalesce(p.account_type::text, '?') || ']', ', ' order by u.created_at) into v_nomes from auth.users u left join public.profiles p on p.id = u.id where u.id = any(v_excluir);
   -- conversa com conta de teste sai inteira, mesmo que a outra pessoa fique
   select coalesce(array_agg(distinct m.conversation_id), '{}') into v_conversas from public.conversation_members m where m.user_id = any(v_excluir);
-  v_ids := v_excluir || v_casas || v_conversas;
+  -- ritual de casa de teste sai com as vagas dele, inclusive as de quem fica: a vaga cita só o ritual, nunca a casa
+  select coalesce(array_agg(e.id), '{}') into v_rituais from public.events e where e.house_id = any(v_casas);
+  v_ids := v_excluir || v_casas || v_conversas || v_rituais;
 
   -- Regras de negócio (avisos, imutabilidade) desligadas só nesta transação e só as que estavam ligadas; as chaves estrangeiras continuam valendo.
   for v_trava in select c.oid::regclass t, g.tgname from pg_trigger g join pg_class c on c.oid = g.tgrelid where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not g.tgisinternal and g.tgenabled = 'O' loop

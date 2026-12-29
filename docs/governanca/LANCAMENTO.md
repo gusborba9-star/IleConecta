@@ -10,10 +10,10 @@ Estados: **código** pronto · **CI** testado, com fornecedores simulados · **e
 | 2. Segurança | isolamento entre casas, RLS, exclusão de conta e auditoria: código e CI | segundo fator do dono; senha vazada recusada (Pro); varredura de segredos | janelas; dono |
 | 3. Backup | **cópia real e restauração 49 de 49 (28/12)**; falta a cópia automática | ~~prova descartável → buckets → cópia real → restauração comprovada~~ (feitos) → cópia automática | autorização da cópia automática |
 | 4. Nivelamento | 23 migrations e 9 funções prontas; estados entre janelas ensaiados | janelas A, B e C; ajustes no GitHub e na Vercel | objetivo 3 |
-| 5. Financeiro | os dois defeitos (reembolso pendente e cartão automático): corrigidos em código e CI; cobrança automática: externo, 20/20; venda, comissão, reembolso e disputa: externo, 68/68 | publicar nas janelas B e C; H2 no ambiente publicado; cobrança real mínima | objetivo 4 |
+| 5. Financeiro | os dois defeitos (reembolso pendente e cartão automático): corrigidos em código e CI; cobrança automática: externo, 20/20; venda, comissão, reembolso e disputa: externo, 68/68 | publicado nas janelas B e C; falta H2 no ambiente publicado; cobrança real mínima | objetivo 4 |
 | 6. Lançamento | desempenho remedido e no ar; custos projetados (`CUSTOS_E_MARGEM.md`); orçamento da IA em código e CI | Pro, Stripe LIVE, textos jurídicos, teto de IA | dono; advogado |
 
-**Caminho crítico:** ~~conta B2 → restauração comprovada → janela A → B~~ (feitos em 28/12) → C → Stripe TEST → Pro e LIVE → abertura.
+**Caminho crítico:** ~~conta B2 → restauração comprovada → janela A → B → C~~ (feitos em 28 e 29/12) → H2 (Stripe TEST) → Pro e LIVE → abertura.
 
 **Sequência executável dos objetivos 3, 4 e 5:** `ROTEIRO_OPERACIONAL_3_4_5.md`.
 
@@ -27,7 +27,7 @@ Estados: **código** pronto · **CI** testado, com fornecedores simulados · **e
 |---|---|
 | 0231 e 0232; 0238 a 0240; 0234, 0235, 0243, 0244 a 0255 | janela A: **aplicada em 28/12** |
 | `purge-files`, `account-recovery`, `support-admin`, `video`, `platform-billing` (inclui guardar o cartão mesmo se a casa fechar a página do provedor), `push-notify`, `conecta`, `assistant-chat` | janela B: **publicadas em 28/12** |
-| 0241, 0242 e `payments` (inclui o fechamento do reembolso por cancelamento) | janela C |
+| 0241, 0242 e `payments` (inclui o fechamento do reembolso por cancelamento) | janela C: **no ar desde 29/12** |
 | 0236 e 0237 | cerca de 30 dias depois da abertura |
 | 0233 | nunca |
 

@@ -1,14 +1,14 @@
-# Matriz única: GitHub × Vercel × Supabase × Stripe — 28/12/2026
+# Matriz única: GitHub × Vercel × Supabase × Stripe — 29/12/2026
 
 **Esta é a única matriz vigente.** Substitui a de 25/12 e as tabelas datadas de `NIVELAMENTO_CONTINUO.md` (que continua valendo como método). Lido em 26/12/2026 e relido em 27/12 (banco, rotinas e fonte das funções), só leitura. Itens não relidos trazem a data da prova.
-Correções sobre a versão anterior: a `main` **não** estava protegida em 25/12 (a regra existia desativada; ativa desde 25/12 às 23h00); as janelas A (19 migrations e a 0255) e B (8 funções) foram aplicadas em 28/12; pendentes: 0241, 0242, 0236 e 0237; os deployments são **107**, não 212 a 215 (a Vercel elimina os antigos).
+Correções sobre a versão anterior: a `main` **não** estava protegida em 25/12 (a regra existia desativada; ativa desde 25/12 às 23h00); as janelas A (19 migrations e a 0255) e B (8 funções) foram aplicadas em 28/12, e a janela C (0241, 0242, 0256 e `payments`) em 29/12; pendentes, de propósito: 0236 e 0237; os deployments são **107**, não 212 a 215 (a Vercel elimina os antigos).
 
 ## 1. Estado de referência
 | Plataforma | Estado | Evidência |
 |---|---|---|
 | GitHub | #444 a #454 integradas em 26 e 27/12; regra ativa: PR obrigatória, sem exclusão, sem reescrita, sem exceções | API |
 | Vercel | produção sempre no SHA da `main`, nos dois domínios | API, `version.json` |
-| Supabase | 97 migrations: até a 0230 e as 20 da janela A (28/12) | consulta no hospedado |
+| Supabase | 100 migrations: até a 0230, as 20 da janela A (28/12) e as 3 da janela C (29/12) | consulta no hospedado |
 | Stripe | só TESTE: 3 webhooks; LIVE sem webhook | API |
 
 ## 2. Matriz
@@ -29,9 +29,9 @@ Correções sobre a versão anterior: a `main` **não** estava protegida em 25/1
 | **Supabase** | | | | | | | | | | |
 | 10 | Esquema até a 0230 | 3.069 objetos iguais (25/12); funções, políticas e gatilhos sem mudança desde então | igual | — | — | — | — | — | — | `comparar.mjs` |
 | 11 | P4, P5, P6: 0231, 0232, 0238, 0239, 0240, 0234, 0235, 0243, 0244, 0245, 0246, 0247, 0248, 0249, 0250, 0251, 0252, 0253, 0254, 0255 | **aplicadas em 28/12** | aplicadas | — | — | #440, janela A | item 15 | ensaio feito | janela A | `promocao_estado.sql` ok em P6 |
-| 12 | P8: 0241, 0242 e `payments` | ausentes; v37 | publicados | reembolso parcial feito no painel do Stripe vira total | **alto** | janela C | 11, 13, `edge_base_url` | ensaio feito | janela C | `p8_poscheck.sql` ok |
-| 13 | Edge Functions | **9 de 10 iguais ao repositório** (28/12) | 10 de 10 | falta `payments` v37 | médio | janela C (P8) | 12 | testes feitos | janela C | fonte = repositório |
-| 14 | Rotinas | 40 ativas desde 28/12; antes, 38, 0 falhas do agendador em 7 dias; na leitura de 26/12 à noite, 186 chamadas em 6 h sem estouro; em leituras anteriores, 1 a 4 estouravam **sem aviso** | 0 estouros; aviso ao dono | falha invisível | médio | 0234 (prazo de 30 s) e 0241 (alerta no app) | 11, 12 | feito | janelas A e C | 7 dias sem anomalia |
+| 12 | P8: 0241, 0242, 0256 e `payments` | **no ar desde 29/12** | publicados | — | — | janela C | 11, 13, `edge_base_url` | ensaio 68/68 repetido | feito | `p8_poscheck.sql` ok |
+| 13 | Edge Functions | **10 de 10 iguais ao repositório** (29/12) | 10 de 10 | — | — | feito | 12 | testes feitos | feito | fonte = repositório |
+| 14 | Rotinas | 41 ativas desde 29/12, com resultado por execução; antes, 38, 0 falhas do agendador em 7 dias; na leitura de 26/12 à noite, 186 chamadas em 6 h sem estouro; em leituras anteriores, 1 a 4 estouravam **sem aviso** | 0 estouros; aviso ao dono | falha invisível | médio | 0234 (prazo de 30 s) e 0241 (alerta no app) | 11, 12 | feito | janelas A e C | 7 dias sem anomalia |
 | 15 | Backup | **cópia real no B2 e restauração 49 de 49** (28/12) | cópia automática | só cópia feita à mão | médio | #441: conta B2, prova, chaves; depois P2 | conta B2 | feito | conta, chaves, janela, execução | restauração `aprovado: true` |
 | 16 | RLS e permissões | 153 tabelas com RLS; visitante não escreve em nenhuma | idem | — | — | — | — | — | — | linha da consulta |
 | 17 | Assessor de segurança | 83 informes (tabelas fechadas de propósito); 338 avisos de função privilegiada, todas com caminho fixo e checagem própria (auditadas em 25/12); senha vazada desligada | só a senha vazada pendente | exige plano Pro | baixo | ligar no Pro | item 24 | — | plano | aviso some |
@@ -87,11 +87,11 @@ Releitura de 26/12: os mesmos 3 webhooks de teste, nenhum LIVE, nenhuma disputa 
 | Item | Estado | Por que não agora | Critério |
 |---|---|---|---|
 | V1 | **executado e aprovado: 20/20** em 25/12/2026 (execução 51878564317, `main` em `30b3d37`), sandbox isolada sem webhook | — | repetir só se o código de cobrança de `platform-billing` mudar antes do P7 |
-| H2 | ensaio antecipado **aprovado, 68/68** (27/12); no ambiente publicado, **não executado** | exige P8 (0241, 0242, `payments`) e webhooks ampliados | cenários de `HOMOLOGACAO_API_REAL_LOCAL.md` + `h2_conferencia.sql` + confronto sem divergência nova |
+| H2 | ensaio antecipado **aprovado, 68/68** (27/12 e 29/12); no ambiente publicado, **não executado** | P8 feito em 29/12; falta ampliar os webhooks | cenários de `HOMOLOGACAO_API_REAL_LOCAL.md` + `h2_conferencia.sql` + confronto sem divergência nova |
 Resíduo: 2 clientes de teste sem cartão na sandbox (19/12 e 25/12, marca `idempotencia_0235`), criados ao testar o conector. O validador se recusa a rodar nessa conta, inclusive para limpar: apagar no painel ou deixar, são inofensivos.
 
 ## 4. Caminho crítico
-**Conta B2 → prova → backup real → restauração → janela A (P4 a P6) → janela B (P7) → janela C (P8) → H2 e segundo fator → abertura.** Feito até a janela B em 28/12; a prova descartável do B2 foi encerrada em 29/12. Itens 1, 2, 4, 5, 8 e 9 são independentes e podem andar já. P11 (0236, 0237) fica para cerca de 30 dias depois. Janelas: `PROMOCAO_DO_BANCO.md`.
+**Conta B2 → prova → backup real → restauração → janela A (P4 a P6) → janela B (P7) → janela C (P8) → H2 e segundo fator → abertura.** Feito até a janela C em 29/12; a prova descartável do B2 foi encerrada em 29/12. Itens 1, 2, 4, 5, 8 e 9 são independentes e podem andar já. P11 (0236, 0237) fica para cerca de 30 dias depois. Janelas: `PROMOCAO_DO_BANCO.md`.
 
 ## 5. Situação do produto e da operação
 A tabela de percentuais saiu: misturava produto pronto com infraestrutura ainda não contratada. O estado, separado em cinco categorias, com cronograma e critérios de aceite, está em `LANCAMENTO.md`.
