@@ -25,6 +25,7 @@ Jornadas no navegador com o **código baixado das funções publicadas hoje** (s
 | hoje: banco 0230 + funções publicadas | as jornadas 06:32, 01:48, 03:27 e 08:26 falham (rodada parcial: 01, 03, 06 e 08) |
 | depois da janela A: banco até a 0249 + funções publicadas | as mesmas falhas, **nenhuma nova** |
 | depois da janela B: tudo novo, menos `payments` | 60 jornadas passam; 4 são puladas de propósito, todas do defeito (1) |
+| depois da janela C: banco até a 0255, sem 0236 e 0237, e todas as funções novas (29/12) | **76 de 76 jornadas** |
 
 **O que falha no ar hoje, já corrigido no repositório:** (1) cancelar um pedido ou uma vaga **já pagos** devolve o dinheiro no Stripe, mas o pedido fica em "reembolso pendente" até `payments` ser publicada (janela C); (2) **resolvido em 28/12:** o cartão automático fica sem ligar se a casa não voltar da página do provedor (`platform-billing`, janela B). Nenhum registro real preso: consultado em 26/12, os 6 reembolsos existentes estão concluídos.
 **Regra:** nenhuma cobrança real antes da janela C.
