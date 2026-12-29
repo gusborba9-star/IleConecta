@@ -8,7 +8,7 @@ Estados: **código** pronto · **CI** testado, com fornecedores simulados · **e
 |---|---|---|---|
 | 1. Produto | 25 de 25 critérios do Blueprint: código e CI; site no ar | pôr no ar as partes que esperam o banco e as funções | objetivo 4 |
 | 2. Segurança | isolamento entre casas, RLS, exclusão de conta e auditoria: código e CI | segundo fator do dono; senha vazada recusada (Pro); varredura de segredos | janelas; dono |
-| 3. Backup | **cópia real e restauração 49 de 49 (28/12)**; falta a cópia automática | prova descartável → buckets → cópia real → **restauração comprovada** | conta B2 |
+| 3. Backup | **cópia real e restauração 49 de 49 (28/12)**; falta a cópia automática | ~~prova descartável → buckets → cópia real → restauração comprovada~~ (feitos) → cópia automática | autorização da cópia automática |
 | 4. Nivelamento | 23 migrations e 9 funções prontas; estados entre janelas ensaiados | janelas A, B e C; ajustes no GitHub e na Vercel | objetivo 3 |
 | 5. Financeiro | os dois defeitos (reembolso pendente e cartão automático): corrigidos em código e CI; cobrança automática: externo, 20/20; venda, comissão, reembolso e disputa: externo, 68/68 | publicar nas janelas B e C; H2 no ambiente publicado; cobrança real mínima | objetivo 4 |
 | 6. Lançamento | desempenho remedido e no ar; custos projetados (`CUSTOS_E_MARGEM.md`); orçamento da IA em código e CI | Pro, Stripe LIVE, textos jurídicos, teto de IA | dono; advogado |
