@@ -47,7 +47,8 @@
       "migrations": [
         "0241",
         "0242",
-        "0256"
+        "0256",
+        "0257"
       ],
       "exige": "P6, P7, segredo edge_base_url; publicar payments logo em seguida"
     },
@@ -85,6 +86,7 @@
     "0253": "29157f96ef06ca2d2a48683b41d2f2cba6ba944b747dee1bb4d7ad6a15dcadfe",
     "0254": "7b8fdd08531a5cbde26fe3697579e3447a42e2476002d660cf0dec0391056b77",
     "0255": "9a271860f976044bf0f97e3aa77992cf2d02593028a38524d0cda0b6aa868a3f",
-    "0256": "0fe585576b397aed0ad3bb33e93ceab1a0ecff6072d3a2fb1e0593a7cc706cbd"
+    "0256": "0fe585576b397aed0ad3bb33e93ceab1a0ecff6072d3a2fb1e0593a7cc706cbd",
+    "0257": "acc2b83e2b51f77d1f0d962cf55ac38d8ad4411cdbb8f86ba68c693971785bc5"
   }
 }

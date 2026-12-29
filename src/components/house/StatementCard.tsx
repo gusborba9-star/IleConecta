@@ -51,7 +51,8 @@ export default function StatementCard() {
                     <div className="min-w-0"><p className="break-words font-semibold">{r.title}</p><p className="text-xs text-muted-foreground">{[day(r.paidAt), KIND_LABEL[r.kind], r.person, r.method, receiptCode(r.id)].filter(Boolean).join(" · ")}</p></div>
                     <div className="shrink-0 text-right"><p className="font-semibold">{formatCents(r.net)}</p><p className="text-xs text-muted-foreground">de {formatCents(r.gross)}</p></div>
                   </div>
-                  {r.status !== "recebido" && <Badge tone="muted" className="mt-1">{STATUS_LABEL[r.status]}</Badge>}
+                  {r.status !== "recebido" && <Badge tone={r.status === "em_contestacao" || r.status === "contestacao_perdida" ? "danger" : "muted"} className="mt-1">{STATUS_LABEL[r.status]}</Badge>}
+                  {r.status === "em_contestacao" && <p className="mt-1 text-xs text-muted-foreground">O cliente contestou esta compra no banco. O valor e a tarifa da contestação ficam retidos até a decisão. <a className="font-semibold underline" href="https://dashboard.stripe.com/disputes" target="_blank" rel="noopener noreferrer">Responder no Stripe</a></p>}
                 </li>
               ))}
             </ul>

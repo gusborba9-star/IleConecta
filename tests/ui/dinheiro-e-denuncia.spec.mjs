@@ -14,12 +14,12 @@ const venda = (n, x) => ({ payment_id: U(80 + n), kind: "servico", title: LONGO,
 const denuncia = { target_table: "posts", target_id: U(90), house_id: HID, house_name: "Casa Axé", house_owner: DONA, author_name: null, excerpt: "Texto denunciado por outra pessoa", n_reports: 3, reasons: ["odio", "menor"], details: ["Ataca outra religião."], first_report: "2026-12-20T15:00:00Z", hidden: true, post_id: null };
 const TELAS = [
   { nome: "comprovante devolvido", tela: `/comprovante/${U(71)}`, conta: "pessoa", ver: "Comprovante de pagamento" },
-  { nome: "extrato da casa", tela: "/recebimentos", conta: "casa", ver: "Vendas e extrato", texto: /Devolvido a clientes/ },
+  { nome: "extrato da casa", tela: "/recebimentos", conta: "casa", ver: "Vendas e extrato", texto: /Responder no Stripe/ },
   { nome: "fila de denúncias", tela: "/admin?s=moderacao&c=denuncias-conteudo", conta: "pessoa", adm: true, ver: "Denúncias de conteúdo", texto: /Texto denunciado/ },
   { nome: "selo de verificação", tela: "/admin?s=plataforma&c=verificacao", conta: "pessoa", adm: true, texto: /Casa Axé/ },
 ];
 const abrir = async (page, t) => {
-  await api(page, { rest: { profiles: perfil(t.conta), legal_consents: consent, houses: [house], payments: [pago], service_orders: [], platform_settings: [] }, rpc: { ...(t.adm ? { is_admin: true } : {}), admin_pending_center: { total: 0, overdue: 0, counts: {}, items: [] }, admin_content_reports: [denuncia], my_house_statement: [venda(1), venda(2, { status: "estornado", refunded_cents: 123450, net_cents: 0 })] } });
+  await api(page, { rest: { profiles: perfil(t.conta), legal_consents: consent, houses: [house], payments: [pago], service_orders: [], platform_settings: [] }, rpc: { ...(t.adm ? { is_admin: true } : {}), admin_pending_center: { total: 0, overdue: 0, counts: {}, items: [] }, admin_content_reports: [denuncia], my_house_statement: [venda(1), venda(2, { status: "estornado", refunded_cents: 123450, net_cents: 0 }), venda(3, { status: "em_contestacao", net_cents: -30438 }), venda(4, { status: "contestacao_perdida", net_cents: -30438 }), venda(5, { status: "contestacao_ganha" })] } });
   await page.goto(t.tela); if (t.ver) await expect(page.getByRole("heading", { name: t.ver }).first()).toBeVisible(); if (t.texto) await expect(page.getByText(t.texto).first()).toBeVisible();
 };
 for (const t of TELAS) {

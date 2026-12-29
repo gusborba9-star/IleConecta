@@ -84,7 +84,7 @@
     --input: 22 14% 20%;
     --ring: 12 72% 55%;
 
-    --danger: 0 72% 58%;
+    --danger: 0 80% 70%;
     /* texto/borda de erro: mais claro no escuro para passar de 4,5:1 sobre o fundo; o fundo vermelho leva texto escuro */
     --destructive: 0 75% 66%;
     --destructive-foreground: 22 45% 10%;
@@ -119,7 +119,7 @@
     --border: 160 16% 20%;
     --input: 160 16% 18%;
     --ring: 150 55% 62%;
-    --danger: 8 70% 62%;
+    --danger: 8 74% 70%;
     --destructive: 8 72% 66%;
     --destructive-foreground: 160 40% 7%;
     --success: 150 55% 55%;
