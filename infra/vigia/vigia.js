@@ -1,18 +1,20 @@
 // VIGIA do backup: Worker da Cloudflare, fora do GitHub e fora do Supabase, porque quem avisa não pode cair junto com quem é vigiado.
-//  minuto 7 de cada hora: aciona a cópia (workflow_dispatch). Minuto 15: se a desta hora não apareceu, aciona de novo (a janela do banco fecha aos 25).
+//  minuto 7 das horas de cópia (ritmo.js): aciona a cópia (workflow_dispatch). Minuto 15: se a desta hora não apareceu, aciona de novo (a janela do banco fecha aos 25).
 //  a cada 15 min: mede a idade da última cópia CONCLUÍDA e avisa por e-mail quando passa do limite e quando volta.
 //  1x por dia: fecha o RPO real do dia anterior (maior intervalo entre cópias). 1x por mês: pede a restauração de prova, que espera a aprovação do proprietário.
 // Não tem credencial do banco, nem do bucket do backup, nem chave age. Só: chave do bucket de EVIDÊNCIAS no Backblaze B2 (b2.js), token do GitHub restrito a Actions deste repositório, e-mail.
 // Sem página pública: qualquer visita recebe 404.
 import { balde } from "./b2.js";
-export const LIMITE_MIN = 90, LIMITE_ENSAIO_DIAS = 35, REPETIR_AVISO_H = 6;
+import { INTERVALO_H, LIMITE_MIN, horaDeCopia } from "./ritmo.js";
+export { INTERVALO_H, LIMITE_MIN };
+export const LIMITE_ENSAIO_DIAS = 35, REPETIR_AVISO_H = 6;
 const min = (a, b) => Math.round((a - b) / 60000);
 
 /** Decide sem efeito colateral: { acionar, ensaio, avisos[] , estado }. */
 export function decidir({ agora, ultimo, restauracao, estado = {}, acionado = null }) {
   const m = new Date(agora).getUTCMinutes(), idade = Number.isFinite(Date.parse(ultimo?.quando)) ? min(agora, Date.parse(ultimo.quando)) : null;
   const inicioDaHora = agora - (agora % 3600000), avisos = [], novo = { ...estado };
-  const acionar = m >= 7 && m < 22 && !(Date.parse(ultimo?.quando) >= inicioDaHora) && (!acionado || agora - acionado >= 7 * 60000);
+  const acionar = horaDeCopia(agora) && m >= 7 && m < 22 && !(Date.parse(ultimo?.quando) >= inicioDaHora) && (!acionado || agora - acionado >= 7 * 60000);
   const regra = (nome, ruim, textoRuim, textoBom) => {
     const a = estado[nome];
     if (ruim && (!a || agora - a >= REPETIR_AVISO_H * 3600000)) { avisos.push({ nome, texto: textoRuim }); novo[nome] = agora; }
@@ -47,7 +49,7 @@ export async function rodar(env, agora) {
   const b = env.EVIDENCIAS ?? balde(env), d = new Date(agora), erros = [], tenta = async (n, f) => { try { await f(); return true; } catch (e) { erros.push(`${n}: ${e.message}`); return false; } };
   let lido; try { lido = await Promise.all(["ultimo", "restauracao", "vigia"].map((x) => lerJson(b, `estado/${x}.json`))); }
   catch (e) {   // sem o B2 não há memória: aciona a cópia na hora certa (ela reprova sozinha se o destino estiver fora) e avisa em horário fixo, de 6 em 6 horas, para não virar enxurrada
-    const m = d.getUTCMinutes(); if (m >= 7 && m < 15) await tenta("acionar", () => acionarWorkflow(env, "backup-horario.yml", { origem: "agendada" }));
+    const m = d.getUTCMinutes(); if (horaDeCopia(agora) && m >= 7 && m < 15) await tenta("acionar", () => acionarWorkflow(env, "backup-horario.yml", { origem: "agendada" }));
     if (d.getUTCHours() % REPETIR_AVISO_H === 0 && m < 15) await tenta("aviso", () => avisar(env, "ATENÇÃO: backup do Ilê Conecta", `A vigia não conseguiu ler as evidências no Backblaze B2 (${e.message}). A idade da cópia é desconhecida.`));
     return { cega: true, erros };
   }

@@ -11,9 +11,10 @@ import { tmpdir } from "node:os";
 import { destinatarios, argsDe } from "./destinatarios.mjs";
 import { join } from "node:path";
 import { FOLGA_RELOGIO, novaExecucao, nomeDaParte, nomeDoSelo, nomeDosArquivos, prefixoDoRemoto, conferirSelo, escolher, paraApagar, quandoDe, sha256, execucaoDe } from "./conjunto.mjs";
+import { LIMITE_MIN } from "../../infra/vigia/ritmo.js";
 import { CONJUNTO, classificar, regiaoDe } from "./b2.mjs";
 
-export const ATRASO_MAX_MIN = 90;
+export const ATRASO_MAX_MIN = LIMITE_MIN;
 const OBRIGATORIAS = ["BACKUP_DB_URL", "BACKUP_AGE_RECIPIENT", "BACKUP_RCLONE_REMOTE", "BACKUP_DEST_ENDPOINT", "BACKUP_DEST_ACCESS_KEY_ID", "BACKUP_DEST_SECRET_ACCESS_KEY"];
 const STORAGE = ["BACKUP_S3_ENDPOINT", "BACKUP_S3_ACCESS_KEY_ID", "BACKUP_S3_SECRET_ACCESS_KEY"];
 
@@ -49,6 +50,13 @@ export const SQL_EXCESSOS = `select concat_ws(', ', case when r.rolsuper then 's
   case when exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public','auth','storage','vault','supabase_migrations','cron') and n.nspname || '.' || c.relname <> 'cron.job_run_details'
     and c.relkind in ('r','p') and has_table_privilege(r.oid, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')) then 'escrita em tabelas' end,
   case when has_schema_privilege(r.oid, 'public', 'CREATE') then 'criação de objetos' end) from pg_roles r where r.rolname = current_user`;
+/** Linhas do índice do dump que entram no esquema: tudo menos o Auth (o mesmo recorte de `pg_dump -s --schema=public --schema=storage`). */
+export const semAuth = (indice) => String(indice).split("\n").filter((l) => /^\d+; /.test(l) && !/^\d+; \d+ \d+ (?:[A-Z][A-Z ]*? auth |[A-Z][A-Z ]*? - (?:SCHEMA )?auth )/.test(l)).join("\n") + "\n";
+/** Esquema em texto tirado do PRÓPRIO dump, sem ler o banco de novo: metade da saída de dados (a cota do Supabase é do projeto inteiro) e as duas peças são do mesmo instante. */
+export function esquemaDoDump(dump, saida) {
+  const lista = `${saida}.lista`; writeFileSync(lista, semAuth(run("pg_restore", ["-l", dump]))); run("pg_restore", ["-s", "-L", lista, "-f", saida, dump]); rmSync(lista, { force: true });
+  if (!/^CREATE TABLE public\./m.test(readFileSync(saida, "utf8"))) throw new Error("esquema vazio: abortado");
+}
 export function cifrar(arquivoIn, arquivoOut, recipient) { run("age", [...argsDe(recipient), "-o", arquivoOut, arquivoIn]); }
 
 /** Fecha a janela do banco pela própria credencial (backup_ops.encerrar só sabe REDUZIR acesso) e, já com o login desligado, derruba as sessões do papel, inclusive esta:
@@ -85,8 +93,8 @@ async function executar(env) {
     // 1) dump lógico (dados + Auth + metadados do Storage) e 2) esquema com permissões
     const dump = join(dir, "db.dump"), esq = join(dir, "schema.sql");
     run("pg_dump", ["-Fc", "--no-owner", "--schema=public", "--schema=auth", "--schema=storage", ...AUTH_SEM_DADOS.map((t) => `--exclude-table-data=auth.${t}`), "-f", dump, env.BACKUP_DB_URL]);
-    run("pg_dump", ["-s", "--schema=public", "--schema=storage", "-f", esq, env.BACKUP_DB_URL]);
     if (statSync(dump).size < 10000) throw new Error("dump suspeitosamente pequeno: abortado");
+    esquemaDoDump(dump, esq);
     // complementos: o que um projeto novo não recebe do dump (gatilhos em auth.users, políticas do Storage, Realtime, rotinas, histórico) — ver complementos.sql
     const comp = join(dir, "complementos.out.sql");
     const linhas = run("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-f", new URL("./complementos.sql", import.meta.url).pathname, "-d", env.BACKUP_DB_URL]);
@@ -124,7 +132,7 @@ async function executar(env) {
   if (bytesFalhou) return 1;
   if (adulterado && soma(adulterado) > 0) { console.log(`::error::ALERTA DE SEGURANÇA: ${adulterado.escondidas} arquivo(s) escondido(s) e ${adulterado.sobrepostas} gravado(s) por cima e ${adulterado.futuras} conjunto(s) com data futura, e não foi este backup. A cópia de agora está íntegra e as versões originais continuam lá. Trocar a chave de gravação do B2.`); return 1; }
   if (contido) { console.log(`::error::Sumiço em massa: ${contido} arquivo(s) saíram da origem há mais de 30 dias. Nada foi escondido. Se foi você, rode Backup com "liberar_limpeza"; se não, investigar já: as cópias ainda têm tudo.`); return 1; }
-  if (atrasado !== null) { console.log(`::error::A cópia anterior tinha ${atrasado} min (limite ${ATRASO_MAX_MIN}): o RPO de 1 h foi violado. Esta execução já refez a cópia.`); return 1; }
+  if (atrasado !== null) { console.log(`::error::A cópia anterior tinha ${atrasado} min (limite ${ATRASO_MAX_MIN}): o ritmo combinado foi violado. Esta execução já refez a cópia.`); return 1; }
   return 0;
 }
 

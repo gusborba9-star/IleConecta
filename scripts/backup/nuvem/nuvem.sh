@@ -56,7 +56,7 @@ restaurar)
   : "${BACKUP_AGE_KEY:?}"; . /tmp/pilha-nuvem/env; set +x
   printf '%s\n' "$BACKUP_AGE_KEY" | sudo -u $U tee $SEG/chave.txt >/dev/null
   { printf 'export BACKUP_ESPELHO_DIR=%q BACKUP_RCLONE_REMOTE=%q BACKUP_AGE_KEY_FILE=%q ENSAIO_DIR=%q ENSAIO_LOG_PUBLICO=true ENSAIO_LOGIN_TEMPORARIO=true\n' $W/espelho $W/espelho $SEG/chave.txt $SEG/aberto
-    printf 'export ENSAIO_TAX_ID_KEY=%q ENSAIO_RPO_MAX_MIN=%q PATH=%q\n' "${ENSAIO_TAX_ID_KEY:-}" "${ENSAIO_RPO_MAX_MIN:-90}" "$W:/usr/lib/postgresql/17/bin:/usr/bin:/bin"
+    printf 'export ENSAIO_TAX_ID_KEY=%q ENSAIO_RPO_MAX_MIN=%q PATH=%q\n' "${ENSAIO_TAX_ID_KEY:-}" "${ENSAIO_RPO_MAX_MIN:-$(node --input-type=module -e "import { LIMITE_MIN } from '$raiz/infra/vigia/ritmo.js'; console.log(LIMITE_MIN)")}" "$W:/usr/lib/postgresql/17/bin:/usr/bin:/bin"
     printf 'export RESTAURAR_DB_URL=%q RESTAURAR_API_URL=%q RESTAURAR_ANON_KEY=%q RESTAURAR_SERVICE_KEY=%q\n' "$PILHA_DB_URL" "$PILHA_API_URL" "$PILHA_ANON_KEY" "$PILHA_SERVICE_KEY"
     printf 'export RESTAURAR_S3_ENDPOINT=%q RESTAURAR_S3_ACCESS_KEY_ID=%q RESTAURAR_S3_SECRET_ACCESS_KEY=%q RESTAURAR_S3_REGION=%q\n' "$PILHA_S3_URL" "$PILHA_S3_KEY" "$PILHA_S3_SECRET" "$PILHA_S3_REGION"; } | sudo -u $U tee $SEG/env >/dev/null
   sudo -u $U chmod 600 $SEG/chave.txt $SEG/env

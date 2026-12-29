@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { criarCliente } from "../storage_bytes.mjs";
 import { atraso, relatorioFinal, seloConfere } from "./evidencia_regras.mjs";
+import { LIMITE_MIN } from "../../../infra/vigia/ritmo.js";
 import { classificar, explicar, regiaoDe } from "../b2.mjs";
 
 const carimbo = (iso) => ({ dia: iso.slice(0, 10), hora: iso.slice(11, 19).replace(/:/g, "") });
@@ -33,7 +34,7 @@ async function cli([modo, arg], E) {
   }
   if (modo === "conferir") {
     const u = await ler("estado/ultimo.json");
-    const a = atraso(u, Date.now(), Number(E.RPO_MAX_MIN || 90)); console.log(a.ok ? `última cópia há ${a.min} min: dentro do limite` : `::error::RPO violado: última cópia ${a.min === null ? "inexistente" : `há ${a.min} min`}`); return a.ok ? 0 : 1;
+    const a = atraso(u, Date.now(), Number(E.RPO_MAX_MIN || LIMITE_MIN)); console.log(a.ok ? `última cópia há ${a.min} min: dentro do limite` : `::error::RPO violado: última cópia ${a.min === null ? "inexistente" : `há ${a.min} min`}`); return a.ok ? 0 : 1;
   }
   console.log("modos: backup | restauracao | conferir"); return 2;
 }

@@ -167,9 +167,11 @@ export async function copiar({ src, dst, destinoBucket, prefixo = "", agora = ne
 export async function verificar({ src = null, dst, destinoBucket, prefixo = "", manifesto, manifestoVersao }) {
   const man = JSON.parse((await lerComHash(dst, destinoBucket, manifesto, manifestoVersao)).corpo.toString("utf8")), ext = man.cifrado ? ".age" : "";
   const problemas = [], presentes = new Set(); let conferidos = 0;
+  // Com versões, tamanho e ETag dos arquivos que já estavam lá vêm da listagem (1 chamada por mil versões), e não de uma consulta por arquivo: o B2 dá 2.500 consultas grátis por dia.
+  const listadas = new Map(); if (man.travado) for (const p of ["storage/", "storage-versoes/"]) for (const v of await listarVersoes(dst, destinoBucket, `${prefixo ? prefixo + "/" : ""}${p}`)) if (!v.marcador) listadas.set(`${v.chave}\n${v.versao}`, v);
   for (const b of man.buckets) for (const o of b.objetos) {
     if (o.acao === "falha") { problemas.push(`falha registrada: ${b.nome}/${o.chave}`); continue; }
-    const h = await dst.send(new HeadObjectCommand({ Bucket: destinoBucket, Key: o.destino, VersionId: o.destino_versao })).catch(() => null);
+    const v = listadas.get(`${o.destino}\n${o.destino_versao}`), h = man.travado ? (v ? { ContentLength: v.tamanho, ETag: v.etag } : null) : await dst.send(new HeadObjectCommand({ Bucket: destinoBucket, Key: o.destino, VersionId: o.destino_versao })).catch(() => null);
     if (!h) { problemas.push(`ausente no destino: ${o.destino}`); continue; }
     if (Number(h.ContentLength) !== o.destino_tamanho) { problemas.push(`tamanho difere: ${o.destino}`); continue; }
     if (/^(copiado|versao)$/.test(o.acao)) { const l = await lerComHash(dst, destinoBucket, o.destino, o.destino_versao); if (l.sha256 !== o.destino_sha256) { problemas.push(`sha256 difere (corrompido): ${o.destino}`); continue; } }
