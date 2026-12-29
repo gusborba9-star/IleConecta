@@ -2,7 +2,7 @@
 -- EXCLUSÃO DAS CONTAS DE TESTE — rodar SÓ no dia da abertura, DEPOIS de limpeza_dados_de_teste.sql e com backup novo conferido.
 --
 -- O que apaga: as contas listadas em v_excluir, uma por uma, com tudo o que é delas (casa, publicações, conversas, pedidos sem pagamento, avisos, assinatura, documentos).
---   Os rituais de uma casa de teste saem com todas as vagas, também as de quem fica.
+--   Os rituais de uma casa de teste saem com todas as vagas, também as de quem fica. O aceite dos termos de quem fica é preservado.
 -- O que NÃO mexe: qualquer conta fora da lista; administradores; registros de acesso (Marco Civil, 6 meses) e auditoria da administração.
 -- Fotos e anexos: a rotina diária purge-files apaga os arquivos sem dono depois de 2 dias.
 --
@@ -53,7 +53,9 @@ begin
   -- Filhos antes dos pais: repete até não sobrar nada, porque a ordem depende das ligações entre as tabelas.
   for v_volta in 1..12 loop
     v_total := 0; v_erro := null;
-    for r in select c.oid::regclass t, c.relname, a.attname, a.attnotnull from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped and a.atttypid = 'uuid'::regtype and not c.relname = any(v_preservar) order by c.relname in ('houses', 'profiles', 'conversations'), c.relname loop
+    for r in select c.oid::regclass t, c.relname, a.attname, a.attnotnull from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped and a.atttypid = 'uuid'::regtype and not c.relname = any(v_preservar)
+               and not (c.relname = 'legal_consents' and a.attname = 'context_id') -- o aceite sai só com a pessoa: o de quem fica é prova legal, mesmo que o ritual aceito saia
+             order by c.relname in ('houses', 'profiles', 'conversations'), c.relname loop
       begin
         if r.attname ~ '_by$' and not r.attnotnull then execute format('update %s set %I = null where %I = any($1)', r.t, r.attname, r.attname) using v_ids; -- quem mexeu em algo que fica
         else execute format('delete from %s where %I = any($1)', r.t, r.attname) using v_ids; end if;
