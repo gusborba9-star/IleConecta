@@ -91,7 +91,7 @@ Releitura de 26/12: os mesmos 3 webhooks de teste, nenhum LIVE, nenhuma disputa 
 Resíduo: 2 clientes de teste sem cartão na sandbox (19/12 e 25/12, marca `idempotencia_0235`), criados ao testar o conector. O validador se recusa a rodar nessa conta, inclusive para limpar: apagar no painel ou deixar, são inofensivos.
 
 ## 4. Caminho crítico
-**Conta B2 → prova → backup real → restauração → janela A (P4 a P6) → janela B (P7) → janela C (P8) → H2 e segundo fator → abertura.** O gargalo é o item 15: nada muda no banco antes dele. Itens 1, 2, 4, 5, 8 e 9 são independentes e podem andar já. P11 (0236, 0237) fica para cerca de 30 dias depois. Janelas: `PROMOCAO_DO_BANCO.md`.
+**Conta B2 → prova → backup real → restauração → janela A (P4 a P6) → janela B (P7) → janela C (P8) → H2 e segundo fator → abertura.** Feito até a janela B em 28/12; a prova descartável do B2 foi encerrada em 29/12. Itens 1, 2, 4, 5, 8 e 9 são independentes e podem andar já. P11 (0236, 0237) fica para cerca de 30 dias depois. Janelas: `PROMOCAO_DO_BANCO.md`.
 
 ## 5. Situação do produto e da operação
 A tabela de percentuais saiu: misturava produto pronto com infraestrutura ainda não contratada. O estado, separado em cinco categorias, com cronograma e critérios de aceite, está em `LANCAMENTO.md`.

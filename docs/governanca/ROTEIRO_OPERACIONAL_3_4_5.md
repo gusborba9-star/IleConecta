@@ -2,7 +2,7 @@
 
 Junta os objetivos 3, 4 e 5 numa sequência só, do estado de hoje até o financeiro homologado. **Nada daqui foi executado no hospedado.** Cada linha com 🔒 pede uma autorização própria; autorizar uma não autoriza a seguinte.
 
-**Hoje:** `main` publicada; banco na 0230; 23 migrations e 9 funções esperando; proteção provada no B2 real com dados fictícios, backup real ainda não feito.
+**Hoje (29/12):** `main` publicada; janelas A e B em produção; esperando: 0241, 0242 e `payments` (janela C), 0236 e 0237 (depois da abertura). Prova do B2 encerrada; backup real feito e restaurado, ainda sem cópia automática.
 **Dependência única que trava tudo:** backup real com restauração comprovada (3.2 a 3.4).
 
 ## Mapa
@@ -22,7 +22,7 @@ Junta os objetivos 3, 4 e 5 numa sequência só, do estado de hoje até o financ
 ## Objetivo 3 — backup e recuperação
 Detalhe: `BACKUP_B2.md`, `ROTEIRO_P2_P3_CELULAR.md`, `RECONSTRUCAO_DO_AMBIENTE.md`.
 
-**3.1 Prova descartável (já autorizada).** Workflow `prova-b2.yml`, sem terminal e sem chave mestra. Verificar: etapas `iniciar`, `acompanhar`, `encerrar` e `confirmar` verdes. Parar se: pedir cartão; qualquer FAIL. Esperado: trava, leitura, bloqueio e recuperação provados no B2 real.
+**3.1 Prova descartável: CONCLUÍDA em 29/12** (`confirmar` não se aplica: o bucket fica). Workflow `prova-b2.yml`, sem terminal e sem chave mestra. Verificar: etapas `iniciar`, `acompanhar`, `encerrar` e `confirmar` verdes. Parar se: pedir cartão; qualquer FAIL. Esperado: trava, leitura, bloqueio e recuperação provados no B2 real.
 
 **3.2 Definitivo.** Bucket, duas chaves e 10 segredos, tudo no painel (`BACKUP_B2.md`, Parte 2). O bucket e as regras não dependem do texto M1; a primeira cópia real depende. Antes da cópia: chave de cifra mestra guardada no gerenciador **e** em papel. Verificar: *Conferir segredos do P2* verde nos dois ambientes. Risco: chave mestra perdida torna as cópias ilegíveis; trava de 30 dias não se desfaz. Parar se: um segredo não conferir.
 
@@ -46,7 +46,7 @@ Detalhe: `PROMOCAO_DO_BANCO.md`, `PLANO_PROMOCAO_UNICO_0231_0237.md` §6.3. **Re
 ## Objetivo 5 — financeiro
 **Já provado no Stripe TEST real:** cobrança automática do plano, 20 de 20; venda, comissão, reembolso, disputa e conciliação com cartão, 68 de 68 (27/12). **Ainda não provado com o Stripe real:** Pix nas vendas, entrega do aviso pelo próprio Stripe ao nosso endereço, repasse à conta bancária e a função publicada.
 
-**5.1 Ensaio antecipado: APROVADO em 27/12, 68 de 68 (execução 52185154490, `main` em `5b6e2ea`).** O saldo da conta da casa bateu com o livro, centavo a centavo. Repetir só se `payments` mudar antes da janela C. Workflow *Stripe TESTE - ensaio financeiro*, só manual e só da `main`. O código novo de `payments` e o banco completo rodam dentro do GitHub, contra a sandbox `V1 isolada`. São 68 conferências: venda, clique duplo, recusa, aviso repetido e perdido (inclusive com quem pagou e não voltou ao app), última vaga, cancelamento com queda de rede, reembolso aprovado, estornos parciais, disputa ganha e perdida, conciliação sem aviso e, no fim, o livro contra o saldo da conta, centavo a centavo. **Primeiro `conferir`** (só leitura, travada: a primeira escrita encerra tudo; prova que a conta é a `V1 isolada`, a chave de teste, o isolamento e o Connect); **depois `ensaiar`**. Parar se: qualquer FAIL (o ensaio para sozinho). Fica na sandbox: 1 conta e cerca de 12 cobranças de teste. Continua simulado: a entrega do aviso e a conclusão do cadastro da casa. **No simulador já achou um defeito nosso**, corrigido na 0252. Serve para achar defeito **antes** da janela C, sem esperar o B2. Não substitui a H2, que prova os avisos chegando ao sistema publicado.
+**5.1 Ensaio antecipado: APROVADO em 27/12, 68 de 68 (execução 52185154490, `main` em `5b6e2ea`).** O saldo da conta da casa bateu com o livro, centavo a centavo. Repetir só se `payments` mudar antes da janela C. **Mudou em 28/12** (segundo fator, #467): repetir antes da janela C. Workflow *Stripe TESTE - ensaio financeiro*, só manual e só da `main`. O código novo de `payments` e o banco completo rodam dentro do GitHub, contra a sandbox `V1 isolada`. São 68 conferências: venda, clique duplo, recusa, aviso repetido e perdido (inclusive com quem pagou e não voltou ao app), última vaga, cancelamento com queda de rede, reembolso aprovado, estornos parciais, disputa ganha e perdida, conciliação sem aviso e, no fim, o livro contra o saldo da conta, centavo a centavo. **Primeiro `conferir`** (só leitura, travada: a primeira escrita encerra tudo; prova que a conta é a `V1 isolada`, a chave de teste, o isolamento e o Connect); **depois `ensaiar`**. Parar se: qualquer FAIL (o ensaio para sozinho). Fica na sandbox: 1 conta e cerca de 12 cobranças de teste. Continua simulado: a entrega do aviso e a conclusão do cadastro da casa. **No simulador já achou um defeito nosso**, corrigido na 0252. Serve para achar defeito **antes** da janela C, sem esperar o B2. Não substitui a H2, que prova os avisos chegando ao sistema publicado.
 
 **5.2 H2.** Antes: ampliar os eventos dos dois endpoints TEST (lista no plano único §6.4) e pôr os segredos de assinatura.
 | Cenário | Esperado |
