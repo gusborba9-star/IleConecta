@@ -61,11 +61,12 @@ test("destinos: a equipe vai ao atendimento, a titular às telas próprias; tudo
 
 test("coerência com o SQL: todo tipo e toda aba emitidos pela migration existem na tela, e o contrário", () => {
   const sql = readFileSync(new URL("../supabase/migrations/0247_lacunas_do_blueprint.sql", import.meta.url), "utf8");
-  const from = sql.slice(sql.search(/function public\.house_pending_center/i)), body = from.slice(0, from.indexOf("$function$;"));
+  const from = sql.slice(sql.search(/function public\.house_pending_center/i)), base = from.slice(0, from.indexOf("$function$;"));
+  const s257 = readFileSync(new URL("../supabase/migrations/0257_contestacao_avisa_e_aparece.sql", import.meta.url), "utf8"), body = base + s257.slice(s257.indexOf("('public.house_pending_center()'"), s257.indexOf("('public.admin_pending_center()'"));
   const kinds = new Set([...body.matchAll(/select '([a-z_]+)'(?:::text)? kind|select '([a-z_]+)',/g)].map((m) => m[1] ?? m[2]));
   for (const k of kinds) assert.ok(k in HOUSE_KIND_LABELS, `tela não conhece '${k}'`);
   for (const k of Object.keys(HOUSE_KIND_LABELS)) assert.ok(kinds.has(k), `tela tem '${k}' que o SQL não emite`);
-  for (const tab of ["atendimento", "pedidos", "mensalidades", "avaliacoes", "moderacao", "suporte", "cobranca", "cadastro", "assistente", "tarefas"]) assert.ok(body.includes(`'${tab}'`), `SQL não usa a aba '${tab}'`);
+  for (const tab of ["atendimento", "pedidos", "mensalidades", "avaliacoes", "moderacao", "suporte", "cobranca", "cadastro", "assistente", "tarefas", "recebimentos"]) assert.ok(body.includes(`'${tab}'`), `SQL não usa a aba '${tab}'`);
 });
 
 test("filtros e prazos reaproveitam o mesmo comportamento da central da administração", () => {
@@ -117,4 +118,9 @@ test("readHousePending: person_id só é aceito se for UUID", () => {
   const mk = (pid) => readHousePending({ items: [{ kind: "conversa_sem_resposta", ref_id: "00000000-0000-0000-0000-000000000105", person_id: pid }] }).items[0].personId;
   assert.equal(mk("00000000-0000-0000-0000-000000000001"), "00000000-0000-0000-0000-000000000001");
   for (const bad of ["x", "../etc", 5, null, undefined, {}]) assert.equal(mk(bad), null);
+});
+
+test("contestação: titular vai a Recebimentos com o prazo; a equipe não tem destino", () => {
+  const v = readHousePending(raw([item({ kind: "contestacao", tab: "recebimentos", priority: "alta", title: "Contestação de R$ 199,00: responda no Stripe" })]));
+  assert.equal(v.items[0].tab, "recebimentos"); assert.equal(houseDestination(v.items[0], "titular", U(9)).path, "/recebimentos"); assert.equal(houseDestination(v.items[0], "equipe", U(9)), null);
 });

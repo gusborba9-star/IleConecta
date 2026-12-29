@@ -8,7 +8,7 @@ export default defineConfig({
   reporter: process.env.CI ? "list" : "line",
   use: { actionTimeout: 12_000, baseURL: "http://127.0.0.1:4175", locale: "pt-BR", timezoneId: "America/Sao_Paulo", trace: "retain-on-failure", screenshot: "only-on-failure", ...devices["Pixel 7"], locale: "pt-BR", ...(process.env.PW_CHROMIUM ? { launchOptions: { executablePath: process.env.PW_CHROMIUM } } : {}) },
   webServer: [
-    { command: "node tests/jornadas/pilha.mjs", url: "http://127.0.0.1:54339/", reuseExistingServer: !process.env.CI, timeout: 240_000, stderr: "pipe" },
-    { command: "npm run dev -- --host 127.0.0.1 --port 4175 --strictPort", url: "http://127.0.0.1:4175", env: { VITE_SUPABASE_URL: "http://127.0.0.1:54331", VITE_SUPABASE_ANON_KEY: ANON }, reuseExistingServer: !process.env.CI, timeout: 120_000 },
+    { command: "node tests/jornadas/pilha.mjs", url: "http://127.0.0.1:24339/", reuseExistingServer: !process.env.CI, timeout: 240_000, stderr: "pipe" },
+    { command: "npm run dev -- --host 127.0.0.1 --port 4175 --strictPort", url: "http://127.0.0.1:4175", env: { VITE_SUPABASE_URL: "http://127.0.0.1:24331", VITE_SUPABASE_ANON_KEY: ANON }, reuseExistingServer: !process.env.CI, timeout: 120_000 },
   ],
 });

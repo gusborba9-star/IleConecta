@@ -10,6 +10,7 @@ export const KIND_LABELS = {
   reembolso_plataforma: "Reembolso da plataforma",
   cobranca_travada: "Cobrança sem confirmação",
   pedido_reembolso: "Pedido preso em reembolso",
+  contestacao: "Contestação de compra",
 };
 export const PRIORITY_LABELS = { urgente: "Urgente", alta: "Alta", normal: "Normal" };
 // Onde a administração resolve cada tipo: módulo do painel (?s=), tela (?c=) e o nome do destino.
@@ -20,6 +21,7 @@ export const TAB_TARGET = {
   denuncias: { section: "moderacao", screen: "denuncias-chat", label: "Moderação › Denúncias do chat" },
   avaliacoes: { section: "moderacao", screen: "avaliacoes", label: "Moderação › Avaliações contestadas" },
   financeiro: { section: "reembolsos", screen: "reembolsos", label: "Reembolsos" },
+  recebimentos: { section: "dinheiro", screen: "financeiro", label: "Dinheiro › Painel financeiro" },
   cobranca: { section: "dinheiro", screen: "cobranca", label: "Dinheiro › Cobrança" },
 };
 const PRIORITIES = ["urgente", "alta", "normal"];

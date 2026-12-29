@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 /** Jornadas que o código publicado hoje ainda reprova (corrigidas no repositório; entram no ar com `payments` e `platform-billing`). Só são puladas no ensaio com as funções antigas (JORNADA_FUNCOES), para não esconder o resto. */
 export const antiga = (f) => !!process.env.JORNADA_FUNCOES && existsSync(`${process.env.JORNADA_FUNCOES}/${f}`);
 export const noAr = antiga("payments") ? test.skip : test, noArCartao = antiga("platform-billing") ? test.skip : test;
-export const API = "http://127.0.0.1:54331";
+export const API = "http://127.0.0.1:24331";
 export const ctl = async (a, corpo = {}) => { const r = await fetch(`${API}/ctl/${a}`, { method: "POST", body: JSON.stringify(corpo) }); const j = await r.json(); if (!r.ok) throw new Error(`ctl ${a}: ${JSON.stringify(j)}`); return j; };
 export const sql = (q, p = []) => ctl("sql", { sql: q, p });
 export const um = async (q, p = []) => (await sql(q, p))[0];

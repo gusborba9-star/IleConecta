@@ -11,7 +11,8 @@ import { criarSimulador, SEGREDOS } from "./simulador.mjs";
 import { criarIntermediario, mascarar } from "../ensaio/intermediario.mjs";
 
 pg.types.setTypeParser(20, Number); pg.types.setTypeParser(1700, Number);
-const DB = process.argv[2] ?? "jornadas", BASE = 54331, PORTAS = { gotrue: 54332, rest: 54333 }, BIN = process.env.JORNADA_BIN ?? "/tmp/jornada-bin", DENO = process.env.DENO_BIN ?? "deno";
+// Portas fora da faixa que o Linux distribui para conexões de saída (32768 a 60999): dentro dela, uma conexão qualquer podia ocupar a porta antes de o serviço subir (falha de 29/12/2026).
+const DB = process.argv[2] ?? "jornadas", BASE = 24331, PORTAS = { gotrue: 24332, rest: 24333 }, BIN = process.env.JORNADA_BIN ?? "/tmp/jornada-bin", DENO = process.env.DENO_BIN ?? "deno";
 const ATE = Number(process.env.JORNADA_ATE ?? 9999); // 230 = o banco como está hoje em produção
 // Estado entre janelas: JORNADA_FORA = migrations ainda não aplicadas ("0241,0242"); JORNADA_FUNCOES = pasta com o código das funções hospedadas hoje (a que faltar vem do repositório).
 const FORA = ["0233", ...(process.env.JORNADA_FORA ?? "").split(",").filter(Boolean)], ANTIGAS = process.env.JORNADA_FUNCOES;
@@ -78,7 +79,7 @@ async function banco() {
 const { c, env } = await banco();
 await filho("gotrue", `${BIN}/auth`, ["serve"], env, responde(`http://127.0.0.1:${PORTAS.gotrue}/health`));
 await filho("postgrest", `${BIN}/postgrest`, [], { PGRST_DB_URI: `postgres://authenticator@127.0.0.1:5544/${DB}`, PGRST_DB_SCHEMAS: "public", PGRST_DB_EXTRA_SEARCH_PATH: "public,extensions", PGRST_DB_ANON_ROLE: "anon", PGRST_JWT_SECRET: JWT, PGRST_SERVER_HOST: "127.0.0.1", PGRST_SERVER_PORT: String(PORTAS.rest), PGRST_DB_MAX_ROWS: "1000", PGRST_LOG_LEVEL: "error" }, responde(`http://127.0.0.1:${PORTAS.rest}/`));
-const portaFn = Object.fromEntries(FUNCOES.map((f, i) => [f, 54340 + i]));
+const portaFn = Object.fromEntries(FUNCOES.map((f, i) => [f, 24340 + i]));
 const sim = criarSimulador({ funcoes: Object.fromEntries(FUNCOES.map((f) => [f, `http://127.0.0.1:${portaFn[f]}`])) });
 const arquivos = new Map(); let perder = null;
 
@@ -161,5 +162,5 @@ await Promise.all(FUNCOES.map((f) => filho(f, DENO, ["run", "-A", "--node-module
   ...(existsSync(CA) ? { DENO_CERT: CA } : {}), SUPABASE_URL: URL_, SUPABASE_ANON_KEY: ANON, SUPABASE_SERVICE_ROLE_KEY: SERVICO, APP_URL: APP, SIMULADOR_URL: `${URL_}/sim`, PORT: String(portaFn[f]), INDEX_URL: ANTIGAS && existsSync(`${ANTIGAS}/${f}/index.ts`) ? new URL(`file://${ANTIGAS}/${f}/index.ts`).href : new URL(`../../supabase/functions/${f}/index.ts`, import.meta.url).href,
   STRIPE_SECRET_KEY: "sk_test_bancada", STRIPE_WEBHOOK_SECRET: SEGREDOS.payments, PLATFORM_STRIPE_SECRET_KEY: "sk_test_bancadapb", PLATFORM_STRIPE_WEBHOOK_SECRET: SEGREDOS["platform-billing"], OPENROUTER_API_KEY: "k", RESEND_API_KEY: "k", DAILY_API_KEY: "k",
 }, async (o) => o.includes("READY"))));
-const pronto = createServer((_q, r) => r.end("ok")); await new Promise((r) => pronto.listen(54339, "127.0.0.1", r));
+const pronto = createServer((_q, r) => r.end("ok")); await new Promise((r) => pronto.listen(24339, "127.0.0.1", r));
 console.log("BANCADA PRONTA", URL_);

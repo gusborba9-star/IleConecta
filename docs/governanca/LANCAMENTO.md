@@ -10,7 +10,7 @@ Estados: **código** pronto · **CI** testado, com fornecedores simulados · **e
 | 2. Segurança | isolamento entre casas, RLS, exclusão de conta e auditoria: código e CI | segundo fator do dono; senha vazada recusada (Pro); varredura de segredos | janelas; dono |
 | 3. Backup | **cópia real e restauração 49 de 49 (28/12)**; falta a cópia automática | ~~prova descartável → buckets → cópia real → restauração comprovada~~ (feitos) → cópia automática | autorização da cópia automática |
 | 4. Nivelamento | 23 migrations e 9 funções prontas; estados entre janelas ensaiados | janelas A, B e C; ajustes no GitHub e na Vercel | objetivo 3 |
-| 5. Financeiro | os dois defeitos (reembolso pendente e cartão automático): corrigidos em código e CI; cobrança automática: externo, 20/20; venda, comissão, reembolso e disputa: externo, 68/68 | publicado nas janelas B e C; falta H2 no ambiente publicado; cobrança real mínima | objetivo 4 |
+| 5. Financeiro | os dois defeitos (reembolso pendente e cartão automático): corrigidos em código e CI; cobrança automática: externo, 20/20; venda, comissão, reembolso e disputa: externo, 68/68 | publicado nas janelas B e C; H2 no publicado aprovado em 29/12 (falta aplicar a 0257); cobrança real mínima | objetivo 4 |
 | 6. Lançamento | desempenho remedido e no ar; custos projetados (`CUSTOS_E_MARGEM.md`); orçamento da IA em código e CI | Pro, Stripe LIVE, textos jurídicos, teto de IA | dono; advogado |
 
 **Caminho crítico:** ~~conta B2 → restauração comprovada → janela A → B → C~~ (feitos em 28 e 29/12) → H2 (Stripe TEST) → Pro e LIVE → abertura.

@@ -8,6 +8,7 @@ export const HOUSE_KIND_LABELS = {
   atendimento_passou: "Atendimento passou do horário",
   mensalidade_vencida: "Mensalidade vencida",
   reembolso_da_casa: "Reembolso esperando você",
+  contestacao: "Contestação no banco do cliente",
   avaliacao_sem_resposta: "Avaliação sem resposta",
   moderacao: "Ajuste pedido pela moderação",
   suporte: "Chamado esperando você",
@@ -32,6 +33,7 @@ export function houseTarget(tab, role) {
     case "tarefas": return { path: staff ? "/atendimento" : "/pessoas", label: "Tarefas" };
     case "cadastro": return { path: "/planos?aba=cobrancas", label: "Planos e cadastro" };
     case "assistente": return { path: "/planos", label: "Créditos da assistente" };
+    case "recebimentos": return staff ? null : { path: "/recebimentos", label: "Recebimentos" };
     case "avaliacoes": return { path: null, label: "Página da casa" }; // resolvido com o id da casa na tela
     default: return null;
   }
@@ -72,7 +74,7 @@ export function houseDestination(item, role, ownerUserId) {
   }
 }
 const PRIORITIES = ["alta", "normal"];
-const TABS = ["atendimento", "pedidos", "mensalidades", "moderacao", "suporte", "cobranca", "cadastro", "assistente", "avaliacoes", "tarefas"];
+const TABS = ["atendimento", "pedidos", "mensalidades", "moderacao", "suporte", "cobranca", "cadastro", "assistente", "avaliacoes", "tarefas", "recebimentos"];
 const str = (v) => (typeof v === "string" ? v : "");
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const int = (v) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : 0);

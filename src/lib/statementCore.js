@@ -1,6 +1,6 @@
 // Extrato de vendas da casa: leitura defensiva, totais, períodos e planilha. Valores sempre em centavos inteiros, vindos do livro-razão. Sem rede: testável.
 export const KIND_LABEL = { ritual: "Ritual", servico: "Serviço", mensalidade: "Mensalidade de membro", venda: "Venda" };
-export const STATUS_LABEL = { recebido: "Recebido", devolvido: "Devolvido", devolvido_em_parte: "Devolvido em parte" };
+export const STATUS_LABEL = { recebido: "Recebido", devolvido: "Devolvido", devolvido_em_parte: "Devolvido em parte", em_contestacao: "Em contestação no banco", contestacao_perdida: "Contestação perdida", contestacao_ganha: "Contestação ganha" };
 const int = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Math.round(Number(v)));
 
 export function readStatement(rows) {
