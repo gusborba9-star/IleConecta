@@ -142,7 +142,7 @@ export async function runDeletions(deps) {
 
 /**
  * Recuperação do segundo fator (a pessoa perdeu os aparelhos): só o DONO (já em aal2), só pedido APROVADO e depois das 24 h.
- * Remove os fatores da pessoa no Auth e fecha o pedido. Repetir é seguro (sem fatores = já feito). `deps`: { isOwner, actorId, authAdmin, getRequest, rpc }
+ * Remove os fatores da pessoa no Auth e fecha o pedido. Repetir é seguro (pedido executado não remove mais nada). `deps`: { isOwner, actorId, authAdmin, getRequest, rpc }
  */
 export async function runMfaRecovery(deps, input) {
   const { isOwner, actorId, authAdmin, getRequest, rpc } = deps;
@@ -154,6 +154,8 @@ export async function runMfaRecovery(deps, input) {
   if (rq.status !== "aprovado" && rq.status !== "executado") throw new SupportError("nao_aprovado", "O pedido ainda não foi aprovado.", 409);
   if (new Date(rq.eligible_at) > new Date()) throw new SupportError("prazo", "O prazo de 24 horas ainda não terminou.", 409);
   if (rq.user_id === actorId) throw new SupportError("proprio_pedido", "Ninguém executa a própria recuperação.", 403);
+  // Já executado: os fatores daquele pedido saíram. Repetir agora apagaria o fator NOVO que a pessoa cadastrou depois.
+  if (rq.status === "executado") return { fatores_removidos: 0 };
   const { data: list, error: listErr } = await authAdmin.mfa.listFactors({ userId: rq.user_id });
   if (listErr) throw new SupportError("falha_auth", "Não foi possível consultar os fatores agora.", 502);
   let removed = 0;

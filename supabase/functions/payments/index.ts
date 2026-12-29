@@ -64,9 +64,10 @@ async function isAdminUser(userId: string) {
 
 // Segundo fator (aal2) validado aqui, antes de qualquer chamada ao Stripe. Desligado até o dono ligar a chave no banco.
 async function mfaBlock(req: Request) {
-  const { data } = await admin.rpc("mfa_enforced");
-  const d = mfaDecision({ enforced: data === true, aal: aalOfToken((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "")) });
-  return d.ok ? null : json({ error: d.message, code: d.code }, 403);
+  const { data, error } = await admin.rpc("mfa_enforced");
+  if (error) console.error("mfa_enforced", error.message);
+  const d = mfaDecision({ enforced: data === true, error, aal: aalOfToken((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "")) });
+  return d.ok ? null : json({ error: d.message, code: d.code }, d.status);
 }
 
 // ---------- chamadas do app ----------
