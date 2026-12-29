@@ -77,9 +77,10 @@ Deno.serve(async (req) => {
     const input = (await req.json().catch(() => ({}))) as Obj;
     // Segundo fator (aal2) validado no servidor ANTES de qualquer chamada ao Stripe: cartão salvo e reembolsos são ações da casa com dinheiro. Compras ficam fora (decisão do dono).
     if (MFA_ACTIONS.includes(String(input.action))) {
-      const { data: enforced } = await admin.rpc("mfa_enforced");
-      const d = mfaDecision({ enforced: enforced === true, aal: aalOfToken((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "")) });
-      if (!d.ok) return fail(d.message, 403, d.code);
+      const { data: enforced, error: mfaErr } = await admin.rpc("mfa_enforced");
+      if (mfaErr) console.error("mfa_enforced", mfaErr.message);
+      const d = mfaDecision({ enforced: enforced === true, error: mfaErr, aal: aalOfToken((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "")) });
+      if (!d.ok) return fail(d.message, d.status, d.code);
     }
     // Interruptor de emergência: só começos de cobrança; reembolsos, conferência e ajustes do cartão salvo seguem funcionando.
     if (["pay", "buy_credits", "buy_promo", "card_setup", "reactivate", "subscribe", "upgrade", "seat"].includes(String(input.action))) {

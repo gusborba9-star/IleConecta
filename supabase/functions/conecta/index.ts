@@ -76,7 +76,7 @@ Deno.serve(async (req) => {
           conta.pedir(corpo);
           const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
             method: "POST", signal: ctrl.signal,
-            headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "HTTP-Referer": "https://ile-conecta.vercel.app", "X-Title": "Ile Conecta" },
+            headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "HTTP-Referer": "https://ileconecta.com.br", "X-Title": "Ile Conecta" },
             body: JSON.stringify(corpo),
           });
           conta.resultado("falha"); // até prova em contrário; a resposta lida troca por "ajuda"

@@ -11,6 +11,11 @@ test("aalOfToken lê só aal1/aal2 do token; lixo e campos forjados viram null",
   assert.equal(aalOfToken(jwt({ aal: "aal2" })), "aal2"); assert.equal(aalOfToken(jwt({ aal: "aal1" })), "aal1");
   for (const bad of [jwt({ aal: "aal3" }), jwt({ user_metadata: { aal: "aal2" } }), jwt({}), "x", "", null, undefined, "a.b.c", "a.%%%.c"]) assert.equal(aalOfToken(bad), null, String(bad));
 });
+test("mfaDecision: banco sem resposta não abre a porta; quem já provou o segundo fator segue", () => {
+  for (const aal of ["aal1", null]) { const d = mfaDecision({ enforced: false, error: { message: "x" }, aal }); assert.equal(d.ok, false); assert.equal(d.status, 503); assert.equal(d.code, "mfa_unavailable"); }
+  assert.equal(mfaDecision({ enforced: false, error: { message: "x" }, aal: "aal2" }).ok, true);
+  for (const f of ["payments", "platform-billing"]) assert.match(readFileSync(new URL(`../supabase/functions/${f}/index.ts`, import.meta.url), "utf8"), /mfaDecision\(\{ enforced: \w+ === true, error/, `${f} repassa o erro do banco`);
+});
 test("mfaDecision: desligada não muda nada; ligada só aal2 passa", () => {
   assert.equal(mfaDecision({ enforced: false, aal: null }).ok, true); assert.equal(mfaDecision({ enforced: undefined, aal: null }).ok, true);
   assert.equal(mfaDecision({ enforced: true, aal: "aal2" }).ok, true);

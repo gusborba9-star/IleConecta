@@ -92,7 +92,7 @@ Deno.serve(async (req) => {
         const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
           signal: ctrl.signal,
-          headers: { Authorization: `Bearer ${openrouterKey}`, "Content-Type": "application/json", "HTTP-Referer": "https://ile-conecta.vercel.app", "X-Title": "Ile Conecta (teste)" },
+          headers: { Authorization: `Bearer ${openrouterKey}`, "Content-Type": "application/json", "HTTP-Referer": "https://ileconecta.com.br", "X-Title": "Ile Conecta (teste)" },
           body: JSON.stringify(corpo),
         });
         if (!res.ok) { conta.recusado(); throw new Error(`openrouter_${res.status}`); }
@@ -327,7 +327,7 @@ Deno.serve(async (req) => {
         headers: {
           Authorization: `Bearer ${openrouterKey}`,
           "Content-Type": "application/json",
-          "HTTP-Referer": "https://ile-conecta.vercel.app",
+          "HTTP-Referer": "https://ileconecta.com.br",
           "X-Title": "Ile Conecta",
         },
         body: JSON.stringify(corpo),

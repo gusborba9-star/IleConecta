@@ -14,8 +14,9 @@ export function aalOfToken(token) {
   }
 }
 
-/** Com a exigência ligada, só aal2 passa. Desligada, tudo passa (nada muda até o dono ligar). */
-export function mfaDecision({ enforced, aal }) {
+/** Com a exigência ligada, só aal2 passa. Desligada, tudo passa (nada muda até o dono ligar). `error`: o banco não respondeu se é exigido; na dúvida, só passa quem já provou o segundo fator. */
+export function mfaDecision({ enforced, aal, error = null }) {
+  if (error && aal !== "aal2") return { ok: false, status: 503, code: "mfa_unavailable", message: "Não foi possível conferir a segurança da sua conta agora. Tente de novo em instantes." };
   if (enforced !== true) return { ok: true };
-  return aal === "aal2" ? { ok: true } : { ok: false, code: "mfa_required", message: "Confirme sua identidade com o segundo fator (código do aplicativo autenticador) para continuar." };
+  return aal === "aal2" ? { ok: true } : { ok: false, status: 403, code: "mfa_required", message: "Confirme sua identidade com o segundo fator (código do aplicativo autenticador) para continuar." };
 }

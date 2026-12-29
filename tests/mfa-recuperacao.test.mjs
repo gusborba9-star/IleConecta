@@ -26,6 +26,7 @@ test("não dono, pedido inválido/inexistente/não aprovado, prazo e auto-execu�
 });
 test("repetir é seguro e falha do Auth não fecha o pedido", async () => {
   const again = mk({ req: { id: RQ, user_id: USER, status: "executado", eligible_at: past }, factors: [] }); assert.deepEqual(await runMfaRecovery(again.deps, { request_id: RQ }), { fatores_removidos: 0 });
+  const tarde = mk({ req: { id: RQ, user_id: USER, status: "executado", eligible_at: past } }); assert.deepEqual(await runMfaRecovery(tarde.deps, { request_id: RQ }), { fatores_removidos: 0 }); assert.equal(tarde.deleted.length, 0, "o fator novo, cadastrado depois, fica");
   const bad = mk({ delErr: { message: "x" } }); assert.equal(await code(runMfaRecovery(bad.deps, { request_id: RQ })), "falha_auth"); assert.equal(bad.log.length, 0, "pedido segue aprovado para nova tentativa");
   assert.equal(await code(runMfaRecovery(mk({ listErr: { message: "x" } }).deps, { request_id: RQ })), "falha_auth");
 });
