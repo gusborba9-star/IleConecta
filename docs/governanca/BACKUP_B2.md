@@ -1,6 +1,6 @@
 # Backup no Backblaze B2 — 26/12/2026
 
-**Estado em 28/12: IMPLEMENTADO e TESTADO com B2 emulado; trava, leitura, bloqueio de exclusão e recuperação de dados fictícios PROVADOS no B2 real** (bucket descartável, execuções 52216683268 e 52216844526; falta a etapa depois das 24 h). **Nenhum backup do Ilê Conecta foi feito ainda:** os buckets, as chaves e os segredos definitivos não existem.
+**Estado em 28/12: IMPLEMENTADO e TESTADO com B2 emulado; trava, leitura, bloqueio de exclusão e recuperação de dados fictícios PROVADOS no B2 real** (bucket descartável, execuções 52216683268 e 52216844526; falta a etapa depois das 24 h). **Backup real FEITO em 28/12:** duas cópias da produção nos buckets definitivos (execuções 52404808267 e 52413811409, 23 de 23 arquivos) e **restauração 49 de 49** (52408570673). A cópia automática de hora em hora e a vigia ainda não estão ligadas.
 O bucket descartável fica, por decisão do proprietário, para provas futuras; a chave dele vence sozinha em 04/01/2027.
 Código: `scripts/backup/b2.mjs` (regras), `destino.mjs` (gravação), `storage_bytes.mjs` (arquivos), `nuvem/` (restauração, evidência, conferência), `infra/vigia/b2.js`. Emulador, só para testes: `scripts/backup/emulador_b2.mjs`.
 
