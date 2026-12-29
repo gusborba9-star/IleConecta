@@ -94,12 +94,12 @@ async function executar(env) {
     const dump = join(dir, "db.dump"), esq = join(dir, "schema.sql");
     run("pg_dump", ["-Fc", "--no-owner", "--schema=public", "--schema=auth", "--schema=storage", ...AUTH_SEM_DADOS.map((t) => `--exclude-table-data=auth.${t}`), "-f", dump, env.BACKUP_DB_URL]);
     if (statSync(dump).size < 10000) throw new Error("dump suspeitosamente pequeno: abortado");
-    esquemaDoDump(dump, esq);
     // complementos: o que um projeto novo não recebe do dump (gatilhos em auth.users, políticas do Storage, Realtime, rotinas, histórico) — ver complementos.sql
     const comp = join(dir, "complementos.out.sql");
     const linhas = run("psql", ["-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-f", new URL("./complementos.sql", import.meta.url).pathname, "-d", env.BACKUP_DB_URL]);
     conferirComplementos(linhas); writeFileSync(comp, linhas);
     bancoLido = true; encerrarJanela(env, true);   // o banco não é mais necessário: o acesso acaba aqui, antes de enviar qualquer coisa
+    esquemaDoDump(dump, esq);
     const man = { versao: 2, execucao, travado: true, prefixo: prefixoDoRemoto(remote), partes: {}, arquivos: null, quando: agora.toISOString(), dump_sha256: sha(dump), dump_bytes: statSync(dump).size, schema_sha256: sha(esq), complementos_sha256: sha(comp), versao_pg_dump: run("pg_dump", ["--version"]).trim() };
     for (const [arq, pref] of [[dump, "db"], [esq, "schema"], [comp, "complementos"]]) { const enc = join(dir, `${pref}.enc`); cifrar(arq, enc, env.BACKUP_AGE_RECIPIENT); const nome = nomeDaParte(pref, execucao), g = await d.enviar(nome, readFileSync(enc), { agora, primeiroDoDia }); man.partes[pref] = { nome, cifrado_sha256: sha(enc), versao_id: g.versao }; }
     // 3) bytes dos arquivos do Storage (cópia append-only com manifesto e verificação: scripts/backup/storage_bytes.mjs); falha aqui reprova a execução, mas depois do dump

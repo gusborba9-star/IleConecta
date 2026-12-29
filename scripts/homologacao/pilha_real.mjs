@@ -263,10 +263,10 @@ async function janela() {
 
   // ---- a cópia de verdade, com o script do workflow, falhando em cada etapa ----
   const bin = join(DIR, "bin-falha"); mkdirSync(bin, { recursive: true });
-  const real = Object.fromEntries(["pg_dump", "psql", "age"].map((x) => [x, cmd("sh", ["-c", `command -v ${x}`]).out.trim()]));
+  const real = Object.fromEntries(["pg_dump", "pg_restore", "psql", "age"].map((x) => [x, cmd("sh", ["-c", `command -v ${x}`]).out.trim()]));
   const envB = { ...E, BACKUP_JANELA: "true", BACKUP_EXIGIR_SOMENTE_LEITURA: "true", BACKUP_EXIGIR_COMPLETO: "true", BACKUP_DB_URL: url, BACKUP_RCLONE_REMOTE: "DEST:bkp/falhas", BACKUP_S3_ENDPOINT: E.PILHA_S3_URL, BACKUP_S3_ACCESS_KEY_ID: E.PILHA_S3_KEY, BACKUP_S3_SECRET_ACCESS_KEY: E.PILHA_S3_SECRET, BACKUP_S3_REGION: E.PILHA_S3_REGION };
   const copia = (extra = {}) => cmd("node", [join(raiz, "scripts/backup/backup_horario.mjs")], undefined, { ...envB, ...extra }), ctl = async (c) => (await fetch(`${E.BACKUP_DEST_ENDPOINT}/__ctl`, { method: "POST", body: JSON.stringify(c) })).json(), selos = async () => (await ctl({ visiveis: ["bkp", "falhas/manifest/"] })).length;
-  const falhas = [["trava de privilégio", "psql", '*pg_auth_members*'], ["dump do banco", "pg_dump", "*-Fc*"], ["dump do esquema", "pg_dump", "*-s\\ *"], ["complementos", "psql", "*complementos.sql*"], ["cifra", "age", "*db.enc*"], ["envio", null, "falhas/db/"], ["selo", null, "falhas/manifest/"]];
+  const falhas = [["trava de privilégio", "psql", '*pg_auth_members*'], ["dump do banco", "pg_dump", "*-Fc*"], ["índice do dump", "pg_restore", "*-l\\ *"], ["esquema tirado do dump", "pg_restore", "*-s\\ *"], ["complementos", "psql", "*complementos.sql*"], ["cifra", "age", "*db.enc*"], ["envio", null, "falhas/db/"], ["selo", null, "falhas/manifest/"]];
   for (const [nome, prog, padrao] of falhas) {
     for (const x of Object.keys(real)) writeFileSync(join(bin, x), `#!/bin/sh\n${x === prog ? `case "$*" in ${padrao}) echo falha-simulada >&2; exit 9;; esac\n` : ""}exec ${real[x]} "$@"\n`, { mode: 0o755 });
     if (!prog) await ctl({ falhas: [{ op: "PutObject", chave: padrao, status: 403, codigo: "AccessDenied" }] });
