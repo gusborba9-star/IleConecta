@@ -76,3 +76,14 @@ test("brand.ts e institutional.ts têm o mesmo nome da marca (o rodapé usa o ar
   const re = /export const BRAND = "([^"]+)"/;
   assert.equal(re.exec(readFileSync("src/content/brand.ts", "utf8"))[1], re.exec(readFileSync("src/content/institutional.ts", "utf8"))[1]);
 });
+
+test("sem sessão, a chamada que exige conta não sai do aparelho; com sessão, sai; as demais nunca são barradas", async () => {
+  const idas = []; const f = createCoalescingFetch(async (u) => { idas.push(u); return new Response("[]", { status: 200 }); }, "chave-publica");
+  const rpc = (n) => `https://x.supabase.co/rest/v1/rpc/${n}`, pede = (n, auth) => f(rpc(n), { method: "POST", body: "{}", headers: auth ? { Authorization: `Bearer ${auth}` } : {} });
+  for (const auth of ["chave-publica", null]) for (const n of ["touch_presence", "mark_delivered", "vitrine_hidden_house_ids", "house_follow_summary", "review_summary", "video_bank"]) {
+    const r = await pede(n, auth); assert.equal(r.status, 401); assert.equal((await r.json()).code, "42501");
+  }
+  assert.equal(idas.length, 0);
+  assert.equal((await pede("mark_delivered", "sessao-da-pessoa")).status, 200); assert.equal((await pede("house_calendar", "chave-publica")).status, 200); assert.equal(idas.length, 2);
+  const semChave = createCoalescingFetch(async () => new Response("[]"), undefined); assert.equal((await semChave(rpc("review_summary"), { method: "POST" })).status, 200);
+});

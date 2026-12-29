@@ -41,6 +41,7 @@ export default function StatementCard() {
               {t.refunded > 0 && <Line label="Devolvido a clientes" v={`− ${formatCents(t.refunded)}`} />}
               <Line label="Comissão da plataforma" v={`− ${formatCents(t.fee)}`} />
               <Line label="Tarifa do pagamento (Stripe)" v={`− ${formatCents(t.provider)}`} />
+              {t.adjust !== 0 && <Line label={t.adjust < 0 ? "Retirado por contestação no banco" : "Devolvido à casa pelo banco"} v={`${t.adjust < 0 ? "− " : ""}${formatCents(Math.abs(t.adjust))}`} />}
               <Line label="Líquido da casa" v={formatCents(t.net)} strong />
             </dl>
             {t.pending > 0 && <p className="text-xs text-muted-foreground">{t.pending === 1 ? "Uma venda ainda espera" : `${t.pending} vendas ainda esperam`} o Stripe informar a tarifa. O líquido pode baixar um pouco.</p>}
@@ -52,7 +53,7 @@ export default function StatementCard() {
                     <div className="shrink-0 text-right"><p className="font-semibold">{formatCents(r.net)}</p><p className="text-xs text-muted-foreground">de {formatCents(r.gross)}</p></div>
                   </div>
                   {r.status !== "recebido" && <Badge tone={r.status === "em_contestacao" || r.status === "contestacao_perdida" ? "danger" : "muted"} className="mt-1">{STATUS_LABEL[r.status]}</Badge>}
-                  {r.status === "em_contestacao" && <p className="mt-1 text-xs text-muted-foreground">O cliente contestou esta compra no banco. O valor e a tarifa da contestação ficam retidos até a decisão. <a className="font-semibold underline" href="https://dashboard.stripe.com/disputes" target="_blank" rel="noopener noreferrer">Responder no Stripe</a></p>}
+                  {r.status === "em_contestacao" && <p className="mt-1 text-xs text-muted-foreground">O cliente contestou esta compra no banco. {r.adjust < 0 ? `O Stripe retirou ${formatCents(-r.adjust)} (a compra e a tarifa da contestação) até a decisão.` : "O valor fica retido até a decisão."} <a className="font-semibold underline" href="https://dashboard.stripe.com/disputes" target="_blank" rel="noopener noreferrer">Responder no Stripe</a></p>}
                 </li>
               ))}
             </ul>

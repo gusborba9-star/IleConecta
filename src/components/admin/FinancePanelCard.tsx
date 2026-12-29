@@ -3,6 +3,8 @@ import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Button, Card } from "@/components/base";
 import { supabase } from "@/lib/supabase";
+import { fetchPendingCenter } from "@/lib/pendingCenter";
+import { dueText, type PendingItem } from "@/lib/pendingCenterCore.js";
 import { SEVERITY_LABELS, anomalyLabel, kindLabel, formatCents, readAnomalies, readSummary, severityTone, type FinanceAnomalies, type FinanceSummary } from "@/lib/financePanelCore";
 
 type Tab = "resumo" | "conferencia";
@@ -27,6 +29,10 @@ export default function FinancePanelCard() {
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
   const [anoms, setAnoms] = useState<FinanceAnomalies | null>(null);
 
+  // Contestações no banco: o aviso do dono traz para cá, e o "Tudo certo" da conferência não pode valer enquanto houver uma aberta.
+  const [disputes, setDisputes] = useState<PendingItem[] | null>(null);
+  const loadDisputes = useCallback(async () => { const v = await fetchPendingCenter(); setDisputes(typeof v === "string" ? null : v.items.filter((i) => i.kind === "contestacao")); }, []);
+
   const load = useCallback(async (which: Tab, d: number) => {
     if (!supabase) return;
     setBusy(true);
@@ -37,7 +43,7 @@ export default function FinancePanelCard() {
     else setAnoms(readAnomalies(res.data));
   }, []);
 
-  useEffect(() => { void load("resumo", 30); }, [load]);
+  useEffect(() => { void load("resumo", 30); void loadDisputes(); }, [load, loadDisputes]);
 
   const toggle = () => {
     const next = !open;
@@ -63,6 +69,17 @@ export default function FinancePanelCard() {
 
       {open && (
         <div className="mt-4 space-y-4">
+          {disputes && disputes.length > 0 && (
+            <section aria-label="Contestações abertas" className="space-y-2 rounded-2xl border border-border p-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2"><Badge tone="danger">{disputes.length}</Badge><h2 className="font-semibold">{disputes.length === 1 ? "Contestação esperando resposta" : "Contestações esperando resposta"}</h2></div>
+              <ul className="space-y-2">
+                {disputes.map((d) => (
+                  <li key={d.refId}><p className="break-words">{d.houseName ?? "Casa não identificada"} · {d.title}</p><p className={d.overdue ? "text-xs font-semibold text-destructive" : "text-xs text-muted-foreground"}>{d.dueAt ? `Prazo da casa: ${new Date(d.dueAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} (${dueText(d.dueAt)})` : "Sem prazo informado"}</p></li>
+                ))}
+              </ul>
+              <p className="text-xs text-muted-foreground">Quem responde é a casa, no painel Stripe dela. Sem resposta até o prazo, o banco decide a favor do cliente.</p>
+            </section>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-full bg-muted p-1" role="tablist">
               {([["resumo", "Resumo"], ["conferencia", "Conferência"]] as const).map(([k, l]) => (
@@ -74,7 +91,7 @@ export default function FinancePanelCard() {
                 {PERIODS.map((d) => <option key={d} value={d}>Últimos {d} dias</option>)}
               </select>
             )}
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => load(tab, days)}>{busy ? "Atualizando…" : "Atualizar"}</Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => { void load(tab, days); void loadDisputes(); }}>{busy ? "Atualizando…" : "Atualizar"}</Button>
           </div>
 
           {tab === "resumo" && summary && (
@@ -112,7 +129,7 @@ export default function FinancePanelCard() {
           {tab === "conferencia" && anoms && (
             <div className="space-y-3">
               {anoms.total === 0 ? (
-                <p className="rounded-2xl bg-forest/10 p-3 text-sm text-forest">Tudo certo: pagamentos, livro-razão, comissões e reembolsos conferem.</p>
+                <p className="rounded-2xl bg-forest/10 p-3 text-sm text-forest">Pagamentos, livro-razão, comissões e reembolsos conferem.{disputes?.length ? " Há contestação aberta acima." : ""}</p>
               ) : (
                 <>
                   <p className="text-sm">{anoms.total} item(ns) para revisar{anoms.total > anoms.shown ? ` (mostrando os ${anoms.shown} mais graves)` : ""}.</p>
