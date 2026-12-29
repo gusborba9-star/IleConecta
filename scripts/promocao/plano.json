@@ -46,7 +46,8 @@
       "etapa": "P8",
       "migrations": [
         "0241",
-        "0242"
+        "0242",
+        "0256"
       ],
       "exige": "P6, P7, segredo edge_base_url; publicar payments logo em seguida"
     },
@@ -83,6 +84,7 @@
     "0252": "f1de587d1e2eba5c7361f52a86711c2da0f525108b89726060afc5f97737d21e",
     "0253": "29157f96ef06ca2d2a48683b41d2f2cba6ba944b747dee1bb4d7ad6a15dcadfe",
     "0254": "7b8fdd08531a5cbde26fe3697579e3447a42e2476002d660cf0dec0391056b77",
-    "0255": "9a271860f976044bf0f97e3aa77992cf2d02593028a38524d0cda0b6aa868a3f"
+    "0255": "9a271860f976044bf0f97e3aa77992cf2d02593028a38524d0cda0b6aa868a3f",
+    "0256": "0fe585576b397aed0ad3bb33e93ceab1a0ecff6072d3a2fb1e0593a7cc706cbd"
   }
 }
