@@ -8,7 +8,7 @@
 | `deploy-functions.yml` | publicar Edge Functions | 99 execuções: 92 certas, 3 falhas, 4 canceladas; última em 25/11/2026 | só `main`; sem aprovação; instala dependências do npm no mesmo job |
 | `enable-auth-hook.yml` | ligar o gancho de cadastro | 1 execução, certa, em 24/11/2026 | só `main`; sem aprovação |
 
-O secret é do repositório: qualquer workflow que chegue à `main` consegue usá-lo.
+O secret é do repositório: qualquer workflow que chegue à `main` consegue usá-lo. Em 28/12/2026 o token antigo já não era aceito e o proprietário o trocou por um restrito a *Edge Functions* deste projeto, com validade; a janela B foi publicada por este fluxo. A troca para o Environment continua valendo.
 
 ## Por que um workflow novo, e não a edição dos atuais
 Segundo a documentação do GitHub, rodar um workflow que cita um Environment inexistente **cria** esse Environment, **sem regra nenhuma**. Editar os atuais agora teria um de dois efeitos: publicar por um ambiente vazio, ou parar a publicação. Por isso `publicar-funcoes.yml` é separado: enquanto o Environment não existir e não estiver protegido, ele recusa; `deploy-functions.yml` e `enable-auth-hook.yml` seguem idênticos. **O merge, sozinho, não muda nada no que funciona hoje.**
