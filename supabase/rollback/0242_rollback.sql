@@ -14,7 +14,8 @@ drop function if exists public.payments_reconcile_accounts(text, timestamptz, in
 drop function if exists public.payments_reconcile_accounts(text, int);
 drop function if exists public.payments_reconcile_claim(text, int, numeric);
 drop function if exists public.payments_reconcile_advance(text, text, int, jsonb, boolean, boolean);
-drop function if exists public.ledger_house_of_payment(uuid);
+-- a 0252 (pagamento atrasado) também usa esta função: se ela está ativa, a função fica (ver 0255)
+do $$ begin if to_regprocedure('public.ledger_open_late_payment(uuid)') is null then drop function if exists public.ledger_house_of_payment(uuid); end if; end $$;
 alter table if exists public.payment_disputes rename to payment_disputes_arquivo_0242;
 revoke all on public.payment_disputes_arquivo_0242 from public, anon, authenticated;
 alter table if exists public.payment_reconcile_state rename to payment_reconcile_state_arquivo_0242;

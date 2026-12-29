@@ -31,7 +31,7 @@ Hashes (16 primeiros hex do sha256; conferidos por `tests/plano-promocao-hashes.
 | 0239 | `4479c7336e7c654c` | `8415d8e4ec057a1e` |
 | 0240 | `3d1511096d4dfce1` | `a7eca88b17e595b6` |
 | 0241 | `bbe936baa60a82be` | `29e5d33b52c26da1` |
-| 0242 | `dc2163d8f7c85722` | `2e9413367c7f782b` |
+| 0242 | `dc2163d8f7c85722` | `d0c232b34af822ef` |
 | 0243 | `93928e01d5019298` | `f21baffe34bdc069` |
 | 0244 | `0f27e0e665762bb5` | `968ca175ce38b47b` |
 | 0245 | `b80002c897326323` | `f3d854dd075edcb1` |
@@ -44,6 +44,7 @@ Hashes (16 primeiros hex do sha256; conferidos por `tests/plano-promocao-hashes.
 | 0252 | `f1de587d1e2eba5c` | `48ef8ec095d8603c` |
 | 0253 | `29157f96ef06ca2d` | `350e29ca94bbb39d` |
 | 0254 | `7b8fdd08531a5cbd` | `a461730b798eb517` |
+| 0255 | `9a271860f976044b` | `b406490027ab12dc` |
 **0239 e 0242 corrigidas em 24/12/2026, antes de qualquer aplicação hospedada:** os identificadores reais do Stripe são `re_…`/`pyr_…` (reembolso de cartão / de Pix e outros meios) e `fr_…` (devolução de comissão). A versão anterior só aceitava `re_…` e `fre_…` (prefixo que não existe) e recusaria todo estorno parcial com comissão e todo estorno de Pix. Evidência: objetos reais do Stripe TEST. Use só os hashes acima.
 (O hash de 0235 que constava em `PACOTE_PROMOCAO_0234.md` estava defasado; corrigido.)
 
@@ -129,6 +130,7 @@ Aplicar/publicar; planos pagos (backup gerenciado, fim da pausa); pagamentos rea
 - **0252 (27/12/2026):** entra no P6, por último. Corrige o livro de quem paga depois do prazo e recebe tudo de volta: antes só a saída era lançada, e o extrato da casa ficava negativo. Muda duas funções de confirmação e cria uma; nenhuma tabela. Vale com a `payments` publicada hoje. Nenhum pagamento do banco publicado tinha o defeito em 27/12.
 - **0253 (27/12/2026):** entra no P6, depois da 0252; não depende dela. Data de criação e campos do servidor deixam de ser graváveis pelo app (mensagem com data falsa, publicação fora da conta do mês); limites contra envio em massa; a casa que muda data ou formato de ritual vendido avisa quem comprou, e não consegue jogar a data para o passado; lembretes de compromisso (1 dia e cerca de 1 hora antes) dentro da rotina de 15 minutos que já existe. Nenhuma tabela e nenhuma rotina nova. O site publicado funciona com e sem ela.
 - **0254 (27/12/2026):** entra no P6, por último; exige a 0251. Classifica cada uso da IA (conversa, venda, encaminhada, descartada, falha, ajuda, teste), guarda os tokens de cache e dá ao dono o relatório por casa, funcionalidade e modelo. Troca a assinatura de `ai_budget_close` com valores padrão: as funções antigas e as novas funcionam com ela, e as novas funcionam sem ela.
+- **0255 (28/12/2026):** entra no P6, por último. Correção de um defeito da ordem das janelas: a 0252 usa `ledger_house_of_payment`, que só nascia na 0242. Com a janela A aplicada e a C não, confirmar um pagamento depois do prazo dava erro e a devolução automática não acontecia. A 0255 cria a mesma função antes; a 0242 a recria igual, e a reversão da 0242 deixou de removê-la enquanto a 0252 estiver ativa. `verify_0255.mjs` percorre as etapas na ordem do plano e, em cada parada, procura referência a objeto que ainda não existe.
 - **0244 (26/12/2026):** independente das outras; entra no P6. O visitante sem conta deixa de receber sinais vazios do tempo real (sem pessoa nem conteúdo, mas revelavam o ritmo de uso e gastavam a cota). Prova: `verify_0244` 10/10 e a fase `tempo-real` contra o servidor real.
 - **Dependências entre migrations (testadas):** 0238, 0239, 0240 e 0231–0237 são independentes entre si; **0241 exige 0234; 0242 exige 0234, 0238 e a 0241** (a rotina da 0242 usa endereço relativo, resolvido só pela `cron_call_edge` da 0241). A 0242 **recusa aplicar sem a 0241** (mensagem clara, nada fica pela metade — `verify_0242`). Na reversão, o `0241_rollback.sql` **recusa** enquanto a rotina da 0242 estiver ativa (reverter 0242 primeiro — `verify_rollback_0238_0242`).
 - **Banco novo com função antiga é seguro:** 0238–0240 só acrescentam. A 0241 com função antiga só marca as execuções daquela função como `sem_conclusao` (visível, sem dano).
@@ -159,7 +161,7 @@ Nenhum dos dois substitui a **cobrança real mínima** exigida antes de ligar `p
 | P3 | **V1** (validador prévio) | P1 concluído; ambiente `stripe-teste` e segredo criados pelo proprietário | 20/20 PASS e modo TESTE confirmado | qualquer FAIL → parar aqui |
 | P4 | **0231 → 0232** (G1) | P2 | impressão digital = repositório até 0232 | diferença além das 2 funções → reverter 0232, 0231 |
 | P5 | **0238 → 0239 → 0240** (aditivas; cada uma aplica sozinha) | P4 estável | 57 e 49 linhas dos livros com checksum idêntico e `mode='desconhecido'`; UPDATE/DELETE/TRUNCATE nos livros recusados; `mfa_enforcement` desligada; dono continua admin **sem** aal2 | checksum/contagem mudou → reverter 0240, 0239, 0238 (arquivam, não apagam) |
-| P6 | **0234 → 0235 → 0243 → 0244 → 0245 → 0246 → 0247 → 0248 → 0249 → 0250 → 0251 → 0252 → 0253 → 0254** (mesma janela; **a 0233 não entra: foi substituída pela 0241**, ver `PREPARACAO_P2_JANELA_HOMOLOGACAO.md` §3.2a) | **P3 verde** | `comparar_cron.mjs` das 38 rotinas igual; `admin_cron_edge_status()` com 6 rotinas | nome/agenda diferente → reverter 0235, 0234 |
+| P6 | **0234 → 0235 → 0243 → 0244 → 0245 → 0246 → 0247 → 0248 → 0249 → 0250 → 0251 → 0252 → 0253 → 0254 → 0255** (mesma janela; **a 0233 não entra: foi substituída pela 0241**, ver `PREPARACAO_P2_JANELA_HOMOLOGACAO.md` §3.2a) | **P3 verde** | `comparar_cron.mjs` das 38 rotinas igual; `admin_cron_edge_status()` com 6 rotinas | nome/agenda diferente → reverter 0235, 0234 |
 | P7 | **Funções, uma por vez** (`deploy-functions`, a partir da `main`): `purge-files` → `account-recovery` → `support-admin` → `video` → `platform-billing`; esperar uma rodada das rotinas entre elas | P5 e P6 concluídos; fonte anterior salva; V1 verde (para `platform-billing`) | `comparar.mjs funcao` igual ao repositório; 401/403 sem segredo; sem anomalia nova em 1 rodada | 5xx novo ou anomalia → republicar a fonte salva |
 | P8 | **JANELA ÚNICA (um operador, sem esperar rotina entre os três):** **0241 → 0242 → publicar `payments`** | pré-checks abaixo | pós-checks abaixo | qualquer pós-check falho → reverter na ordem inversa (republicar o `payments` anterior, 0242, 0241) |
 | P9 | **H2** — registrar o endpoint Connect TEST e executar a tabela de cenários | P8 concluído e estável; chave TEST autorizada | todas as linhas da tabela com o esperado | lançamento sem `balance_transaction`, duplicado ou de outro modo → **bloqueia a abertura pública** |
