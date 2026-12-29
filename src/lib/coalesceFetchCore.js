@@ -9,6 +9,22 @@ export const READ_RPCS = new Set([
   "my_account_gate", "is_admin", "admin_my_access", "has_security_word",
 ]);
 
+/**
+ * Leituras e batidas automáticas que só valem para quem está logado. Ao sair da conta, um relógio ou carregamento já em curso ainda as chamava
+ * com a chave pública: o banco recusava (certo), mas registrava "permission denied", e ruído nos registros esconde erro de verdade.
+ */
+export const SESSION_RPCS = new Set([
+  "touch_presence", "mark_delivered", "vitrine_hidden_house_ids", "house_follow_summary", "review_summary", "video_bank",
+]);
+
+/** true quando a chamada exige conta e o pedido saiu sem sessão (sem Authorization, ou com a própria chave pública). */
+export function needsSession(url, headers, anonKey) {
+  const rpc = RPC.exec(url);
+  if (!anonKey || !rpc || !SESSION_RPCS.has(rpc[1])) return false;
+  const auth = new Headers(headers ?? {}).get("authorization");
+  return !auth || auth === `Bearer ${anonKey}`;
+}
+
 const RPC = /\/rest\/v1\/rpc\/([^/?]+)/;
 
 function headersKey(headers) {
@@ -27,10 +43,13 @@ export function isCoalescible(method, url) {
   return Boolean(rpc && READ_RPCS.has(rpc[1]));
 }
 
-export function createCoalescingFetch(baseFetch) {
+export function createCoalescingFetch(baseFetch, anonKey = "") {
   const inflight = new Map();
   return async function coalescingFetch(input, init) {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    // Sem sessão: responde aqui mesmo a recusa que o banco daria, sem ir à rede.
+    if (needsSession(url, init?.headers ?? (typeof input === "object" && "headers" in input ? input.headers : undefined), anonKey))
+      return new Response(JSON.stringify({ code: "42501", message: "Entre na sua conta.", details: null, hint: null }), { status: 401, headers: { "content-type": "application/json" } });
     const method = init?.method ?? (typeof input === "object" && "method" in input ? input.method : "GET");
     const body = init?.body;
     if (!isCoalescible(method, url) || (body != null && typeof body !== "string") || init?.signal) {

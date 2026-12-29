@@ -8,7 +8,7 @@ export function readStatement(rows) {
     id: String(r.payment_id), kind: r.kind in KIND_LABEL ? r.kind : "venda", title: r.title ? String(r.title) : "Venda pela plataforma", person: r.person ? String(r.person) : "", paidAt: String(r.paid_at ?? ""),
     gross: int(r.gross_cents), fee: int(r.platform_fee_cents) ?? 0, provider: int(r.provider_fee_cents), refunded: int(r.refunded_cents) ?? 0, net: int(r.net_cents) ?? 0, method: r.method === "pix" ? "Pix" : r.method === "card" ? "Cartão" : "",
     status: r.status in STATUS_LABEL ? r.status : "recebido",
-  }));
+  })).map((r) => ({ ...r, adjust: r.net - (r.gross - r.refunded - r.fee - (r.provider ?? 0)) })); // o que o livro tem além de venda, devolução e tarifas: retirada (ou volta) por contestação no banco
 }
 
 /** Enquanto o banco não tem a função própria (0246): as mesmas contas direto das linhas do livro que a casa já pode ler, sem o nome da venda. */
@@ -28,8 +28,8 @@ export function fromLedger(entries) {
 }
 
 export function totals(rows) {
-  const t = { count: rows.length, gross: 0, fee: 0, provider: 0, refunded: 0, net: 0, pending: 0 };
-  for (const r of rows) { t.gross += r.gross; t.fee += r.fee; t.provider += r.provider ?? 0; t.refunded += r.refunded; t.net += r.net; if (r.provider === null && r.status === "recebido") t.pending++; }
+  const t = { count: rows.length, gross: 0, fee: 0, provider: 0, refunded: 0, adjust: 0, net: 0, pending: 0 };
+  for (const r of rows) { t.gross += r.gross; t.fee += r.fee; t.provider += r.provider ?? 0; t.refunded += r.refunded; t.adjust += r.adjust; t.net += r.net; if (r.provider === null && r.status === "recebido") t.pending++; }
   return t;
 }
 
@@ -46,8 +46,8 @@ export const cell = (v) => { let s = String(v ?? ""); if (/^[=+\-@\t\r]/.test(s)
 const real = (c) => (c === null ? "" : (c / 100).toFixed(2).replace(".", ","));
 export const day = (iso) => (Number.isNaN(Date.parse(iso)) ? "" : new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }));
 export function statementCsv(rows) {
-  const head = ["Data", "Tipo", "Venda", "Cliente", "Forma", "Pago pelo cliente", "Comissão da plataforma", "Tarifa do pagamento", "Devolvido", "Líquido da casa", "Situação", "Código"];
-  const lines = rows.map((r) => [day(r.paidAt), KIND_LABEL[r.kind], r.title, r.person, r.method, real(r.gross), real(r.fee), r.provider === null ? "a confirmar" : real(r.provider), real(r.refunded), real(r.net), STATUS_LABEL[r.status], receiptCode(r.id)]);
+  const head = ["Data", "Tipo", "Venda", "Cliente", "Forma", "Pago pelo cliente", "Comissão da plataforma", "Tarifa do pagamento", "Devolvido", "Contestação no banco", "Líquido da casa", "Situação", "Código"];
+  const lines = rows.map((r) => [day(r.paidAt), KIND_LABEL[r.kind], r.title, r.person, r.method, real(r.gross), real(r.fee), r.provider === null ? "a confirmar" : real(r.provider), real(r.refunded), real(r.adjust), real(r.net), STATUS_LABEL[r.status], receiptCode(r.id)]);
   return "\uFEFF" + [head, ...lines].map((l) => l.map(cell).join(";")).join("\r\n") + "\r\n";
 }
 /** Código curto que casa e cliente veem igual, para achar a venda numa conversa ou no suporte. */

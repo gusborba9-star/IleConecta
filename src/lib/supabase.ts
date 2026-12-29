@@ -15,5 +15,5 @@ export const isSupabaseConfigured = Boolean(
  * Fica null enquanto as variaveis nao existem, para o app continuar funcionando em modo demo.
  */
 export const supabase: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(url as string, anonKey as string, { global: { fetch: createCoalescingFetch((i, o) => fetch(i, o)) } })
+  ? createClient(url as string, anonKey as string, { global: { fetch: createCoalescingFetch((i, o) => fetch(i, o), anonKey) } })
   : null;
