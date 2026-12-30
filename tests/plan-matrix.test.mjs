@@ -36,7 +36,10 @@ test("anti-divergência: o padrão do código é idêntico ao plan_matrix_defaul
   const sql = readFileSync(new URL("../supabase/migrations/0206_plano_plus.sql", import.meta.url), "utf8"); // definição vigente (a 0206 acrescentou o plano Plus)
   const m = sql.match(/select '(\{"caps".*?\})'::jsonb;/s);
   assert.ok(m, "semente não encontrada");
-  assert.deepEqual(JSON.parse(m[1]), DEFAULT_PLAN_MATRIX);
+  // a 0260 trocou uma frase por cima da 0206: aplica a mesma troca que o banco faz
+  const t = readFileSync(new URL("../supabase/migrations/0260_minutos_de_video_explicados.sql", import.meta.url), "utf8"), v = (n) => new RegExp(`${n} constant text := '(.*)';`).exec(t)[1];
+  assert.ok(m[1].includes(v("v_old")), "a frase trocada existia");
+  assert.deepEqual(JSON.parse(m[1].replace(v("v_old"), v("v_new"))), DEFAULT_PLAN_MATRIX);
 });
 
 test("anti-divergência: a assistente (constantes de reserva) bate com a matriz inicial", () => {
