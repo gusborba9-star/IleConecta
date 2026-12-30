@@ -39,7 +39,8 @@ export default function MfaPanel({ onVerified }: { onVerified?: () => void }) {
       setRequest((data?.[0] as Request | undefined) ?? null);
     } else setRequest(null);
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  const reload = useCallback(() => load().catch(() => setState("erro")), [load]); // acesso corrompido no aparelho faz a biblioteca lançar em vez de devolver erro
+  useEffect(() => { void reload(); }, [reload]);
 
   const st = mfaStep({ factors, aal, enforced });
 
@@ -103,13 +104,13 @@ export default function MfaPanel({ onVerified }: { onVerified?: () => void }) {
     <Card className="p-4 text-sm space-y-3">
       <div className="flex items-center justify-between gap-2">
         <p className="font-semibold">Segundo fator (aplicativo autenticador)</p>
-        {state === "pronto" && st.step === "ok" && <Badge>Ativo</Badge>}
+        {state === "pronto" && st.step === "ok" && <Badge className="shrink-0 whitespace-nowrap">Ativo</Badge>}
       </div>
       {state === "carregando" && <p className="text-muted-foreground">Carregando…</p>}
       {state === "erro" && (
         <>
           <p role="alert" className="text-muted-foreground">Não foi possível consultar o segundo fator agora.</p>
-          <Button size="sm" variant="outline" onClick={() => { setState("carregando"); void load(); }}>Tentar de novo</Button>
+          <Button size="sm" variant="outline" onClick={() => { setState("carregando"); void reload(); }}>Tentar de novo</Button>
         </>
       )}
       {state === "pronto" && (

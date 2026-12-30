@@ -71,7 +71,7 @@ export default function AdminMfaCard() {
     <Card className="p-4 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-display font-bold text-lg">Exigência na plataforma</h2>
-        {st && <Badge>{st.enforced ? "Exigido" : "Não exigido"}</Badge>}
+        {st && <Badge className="shrink-0 whitespace-nowrap">{st.enforced ? "Exigido" : "Não exigido"}</Badge>}
       </div>
       {failed && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">Não foi possível carregar tudo agora.</p><Button size="sm" variant="outline" onClick={() => void load()}>Tentar de novo</Button></div>}
       {st && (
