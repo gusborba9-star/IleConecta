@@ -2,7 +2,7 @@
 
 > **25/12/2026:** execução, segredos, restauração e agendamento passaram a seguir `RECUPERACAO_DE_DESASTRES_NUVEM.md` (sem computador pessoal). As seções substituídas foram retiradas; o restante continua válido.
 
-**Estado:** workflow e scripts **prontos e provados em ambiente descartável (PostgreSQL local + três servidores S3 emulados com assinatura SigV4 e cliente AWS reais); DESLIGADOS** (nada configurado, nada executado no hospedado). Capacidade **NÃO homologada**: faltam as credenciais externas (abaixo) e um ensaio contra o Supabase Storage e o destino reais. Ligar exige ações suas (abaixo). Meta **melhor esforço**: o plano Free não tem PITR nem backup diário baixável, e o GitHub Actions pode atrasar ou pular agendamentos.
+**Estado (29/12/2026): NO AR, de 3 em 3 horas**, com vigia externa na Cloudflare e segunda conferência no GitHub. Restauração real 53 de 53. Meta **melhor esforço**: o plano Free não tem PITR; o RPO contínuo só é declarado depois de 7 dias medidos.
 
 > **Destino: Backblaze B2** desde a adaptação de 25/12/2026. Trava, retenção, chaves e o que falta provar: `BACKUP_B2.md`.
 
@@ -92,4 +92,3 @@ Num projeto Supabase **novo e vazio** (os scripts recusam o de produção e recu
 - Provado na pilha real: `ListBuckets`, cópia e reenvio. Não verificado: paginação em projetos grandes e as cotas de saída; o primeiro ensaio real deve ser feito à mão (*Run workflow*) e conferido.
 - Arquivo apagado por engano na origem pode ser recuperado por cerca de 30 dias; depois, não.
 - O GitHub desliga agendamentos de repositório público sem atividade por 60 dias.
-- Restauração do backup de **produção** ainda **não foi ensaiada** (só a pilha real local, com dados sintéticos).

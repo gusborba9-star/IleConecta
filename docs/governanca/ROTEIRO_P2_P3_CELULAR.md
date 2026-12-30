@@ -61,5 +61,5 @@ Os segredos `EVIDENCIA_*` e o segundo bucket ficam para a fase C (cópia de hora
 | C7 🔒 | você | GitHub: tirar a aprovação do ambiente `backup` (a de `restauracao` fica) e criar a variável **do repositório** `BACKUP_ATIVO` = `true` | — |
 | C8 | Claude | acompanhar as primeiras cópias e os 7 dias de medição | `rpo/` dentro do limite |
 
-**Feito em 29/12/2026:** C1 a C5. A publicação é pelo conector, sem dar à Cloudflare acesso ao GitHub: **toda mudança em `infra/vigia` precisa ser publicada de novo** (e o ritmo, também no banco).
+**Feito em 29/12/2026:** C1 a C7; C8 em medição. A publicação é pelo conector, sem dar à Cloudflare acesso ao GitHub: **toda mudança em `infra/vigia` precisa ser publicada de novo** (e o ritmo, também no banco).
 A ordem importa: ligar a vigia antes de C2 geraria avisos falsos. **Desligar:** `LIGADA` = `nao`, `BACKUP_ATIVO` = `false` e os três comandos no fim de `backup_janela_agendar.sql`. A primeira cópia automática termina vermelha se a anterior for antiga: é o alarme de atraso, e a cópia vale.

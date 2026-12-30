@@ -2,7 +2,7 @@
 
 Junta os objetivos 3, 4 e 5 numa sequência só, do estado de hoje até o financeiro homologado. **Nada daqui foi executado no hospedado.** Cada linha com 🔒 pede uma autorização própria; autorizar uma não autoriza a seguinte.
 
-**Hoje (29/12):** `main` publicada; janelas A, B e C em produção; esperando, de propósito: 0236 e 0237 (depois da abertura). Prova do B2 encerrada; backup real feito e restaurado, ainda sem cópia automática.
+**Hoje (29/12):** `main` publicada; janelas A, B e C em produção; esperando, de propósito: 0236 e 0237 (depois da abertura). Prova do B2 encerrada; backup real feito, restaurado e automático de 3 em 3 h.
 **Dependência única que trava tudo:** backup real com restauração comprovada (3.2 a 3.4).
 
 ## Mapa
