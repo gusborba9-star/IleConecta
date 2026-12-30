@@ -1,6 +1,8 @@
-import { Video, CalendarDays, Newspaper, Home, Compass, Sparkles, MessageCircle, User, TrendingUp, Crown, Settings, LifeBuoy, Users, UsersRound, Headset, Megaphone, FileText, ClipboardList, Leaf, Landmark, Contact, type LucideIcon } from "lucide-react";
+import { Video, CalendarDays, Newspaper, Home, Compass, Sparkles, MessageCircle, User, TrendingUp, Crown, Settings, LifeBuoy, ShieldCheck, Users, UsersRound, Headset, Megaphone, FileText, ClipboardList, Leaf, Landmark, Contact, type LucideIcon } from "lucide-react";
 
 export interface NavEntry { to: string; icon: LucideIcon; label: string; tone?: "gold"; /** Número de pendências mostrado em bolinha (vem da central de pendências da casa). */ badge?: "mensagens" | "pedidos" | "membros" | "faturas" }
+/** Conta real: senha, avisos de acesso e segundo fator. Vale para casa, cliente e equipe. */
+const SEGURANCA: NavEntry = { to: "/seguranca", icon: ShieldCheck, label: "Segurança da conta" };
 export interface NavGroup { title?: string; items: NavEntry[] }
 
 /** Menu único: a lateral do computador e o menu "Mais" do celular mostram exatamente os mesmos grupos. */
@@ -29,7 +31,7 @@ export function navGroups({ isHouse, isRemoteAuth, userId, isStaff, hasVideo }: 
         { to: "/descobrir", icon: Compass, label: "Casas" },
         { to: "/rituais", icon: Sparkles, label: "Rituais" },
       ] },
-      { items: [{ to: "/termos", icon: FileText, label: "Termos e normas" }, { to: "/suporte", icon: LifeBuoy, label: "Suporte" }] },
+      { items: [...(isRemoteAuth ? [SEGURANCA] : []), { to: "/termos", icon: FileText, label: "Termos e normas" }, { to: "/suporte", icon: LifeBuoy, label: "Suporte" }] },
     ];
   }
   return [
@@ -43,6 +45,7 @@ export function navGroups({ isHouse, isRemoteAuth, userId, isStaff, hasVideo }: 
     { title: "Minha conta", items: [
       ...(isStaff ? [{ to: "/atendimento", icon: Headset, label: "Atendimento da casa", tone: "gold" as const }] : []),
       { to: "/perfil", icon: User, label: "Minha conta" },
+      ...(isRemoteAuth ? [SEGURANCA] : []),
     ] },
     { items: [{ to: "/termos", icon: FileText, label: "Termos e normas" }, { to: "/suporte", icon: LifeBuoy, label: "Suporte" }] },
   ];

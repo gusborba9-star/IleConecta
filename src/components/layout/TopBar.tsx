@@ -1,6 +1,6 @@
 import { Brand } from "@/components/brand/Logo";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { Bell, Home, MessageCircle, Search, Sparkles, Compass, User, LogOut, LifeBuoy, ShieldCheck } from "lucide-react";
+import { Bell, Home, MessageCircle, Search, Sparkles, Compass, User, LogOut, LifeBuoy, Lock, ShieldCheck } from "lucide-react";
 import { useApp } from "@/contexts/AppContext";
 import NotificationBell from "@/components/layout/NotificationBell";
 import { usePlatformConfig } from "@/contexts/PlatformConfigContext";
@@ -109,6 +109,7 @@ export default function TopBar() {
                 </div>
                 <div className="py-2">
                   <MenuItem onClick={() => { setMenu(false); nav(currentUser?.type === "commercial" ? `/casa/${currentUser.id}` : "/perfil"); }} icon={User} label="Meu perfil" />
+                  {isRemoteAuth && <MenuItem onClick={() => { setMenu(false); nav("/seguranca"); }} icon={Lock} label="Segurança da conta" />}
                   {isAdmin && <MenuItem onClick={() => { setMenu(false); nav("/admin"); }} icon={ShieldCheck} label="Painel administrativo" />}
                   <MenuItem onClick={() => { setMenu(false); nav("/suporte"); }} icon={LifeBuoy} label="Suporte" />
                   <MenuItem onClick={() => { logout(); nav("/login"); }} icon={LogOut} label="Sair" tone="danger" />
