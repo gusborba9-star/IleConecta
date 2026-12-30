@@ -103,5 +103,5 @@ Prazos de trabalho, não promessa. Feitos: conta B2, prova, backup real, restaur
 
 ## 7. Decisões que ficam abertas, sem travar
 - **Visitas e alcance da página da casa** (Blueprint §28.1): prontos e desligados; dependem do texto na Política (`RASCUNHO_POLITICA_VISITAS_E_INTENCOES.md`).
-- **Plus:** nome, preço e minutos.
+- **Plus:** preço decidido, R$ 499 por mês; o campo fica vazio até o teste de vídeo com 3 aparelhos, porque preencher já vende. Nome e minutos (3.000) podem mudar até lá.
 - **Desconto no Pix:** pronto e desligado.

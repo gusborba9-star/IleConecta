@@ -20,7 +20,7 @@ export const CAP_NUMBERS = {
   limit_posts_month: [0, 1000, "Publicações por mês (0 = sem limite)"],
   moments_per_day: [0, 50, "Momentos por dia (0 = a casa não publica momentos)"],
   // Banco mensal de minutos de vídeo (soma dos minutos de cada pessoa conectada). 0 = o plano não tem reunião nem consulta por vídeo.
-  video_minutes_month: [0, 100000, "Minutos de vídeo por mês (0 = sem vídeo)"],
+  video_minutes_month: [0, 100000, "Minutos de vídeo por mês, somando cada pessoa (0 = sem vídeo)"],
 };
 /** Ferramentas liga/desliga por plano: rótulo no painel. */
 export const CAP_FLAGS = {
@@ -105,7 +105,7 @@ export const DEFAULT_PLAN_MATRIX = {
       tagline: "A casa completa, com vídeo e atendimento ampliado.",
       benefits: [
         { text: "Tudo do Premium", feature: null },
-        { text: "Reuniões por vídeo com os membros e consultas individuais por vídeo, com até {video_minutes_month} minutos por mês", feature: null },
+        { text: "Reuniões por vídeo com os membros e consultas individuais: {video_minutes_month} minutos por mês, somando o tempo de cada pessoa na sala (1 hora com 10 pessoas usa 600)", feature: null },
         { text: "A assistente com até {assistant_replies} respostas por mês", feature: null },
         { text: "Até {campaign_links} links de divulgação e {quick_replies} respostas rápidas", feature: null },
         { text: "{included_seats} acessos de equipe inclusos", feature: null },
@@ -185,7 +185,7 @@ const COMPARE_NUMBERS = [
   ["limit_rituals", "Rituais ativos", "all"],
   ["limit_posts_month", "Publicações por mês", "all"],
   ["moments_per_day", "Momentos por dia (24 h no ar)", "none"],
-  ["video_minutes_month", "Minutos de vídeo por mês", "none"],
+  ["video_minutes_month", "Minutos de vídeo por mês (somando cada pessoa)", "none"],
   ["assistant_replies", "Respostas da assistente por mês", "none"],
   ["quick_replies", "Respostas rápidas", "none"],
   ["campaign_links", "Links de divulgação", "none"],

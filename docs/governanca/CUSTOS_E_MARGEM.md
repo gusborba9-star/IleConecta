@@ -27,6 +27,7 @@ Preços públicos lidos em 26/12/2026; dólar a R$ 5,65 (fechamento da semana). 
 | Essencial (100) | 89,90 | 3,98 | 0,50 | 1,34 | **85,42** | 84,58 |
 | Profissional (500) | 179,90 | 7,57 | 3,53 | 6,72 | **168,80** | 165,61 |
 | Premium (1.700) | 299,90 | 12,36 | 14,38 | 22,83 | **273,16** | 264,71 |
+| Plus (3.400, fora da venda; a tabela não inclui o vídeo) | 499,00 | 20,30 | 28,76 | 45,66 | **449,94** | 433,04 |
 
 Pior caso: casa com tudo no máximo (19 mil tokens por resposta). Pacotes de respostas: o de 500 custa até R$ 6,72 e é vendido a R$ 89,90.
 **Comissão:** 4% de um serviço de R$ 100 = R$ 4,00; 15% de um ritual de R$ 100 = R$ 15,00. A tarifa do Stripe não sai daí.
@@ -60,7 +61,7 @@ Comissões, créditos, destaque e impulsionamento ficam fora da receita: são ga
 - **Arquivos:** o Pro inclui 100 GB; com cerca de 1 MB por foto, são 100 mil fotos. Depois, US$ 0,0213 por GB.
 - **Tráfego:** o Pro inclui 250 GB saindo do Supabase. Estimativa com 5.400 contas, 20 visitas e 2 MB de fotos: 216 GB. É o primeiro limite que deve apertar; depois, US$ 0,09 por GB.
 - **E-mail:** o plano grátis do Resend para em **100 por dia**. Um dia de muitos cadastros e avisos de segurança o esgota: contratar o de US$ 20 na abertura pública ampla, não no convite às primeiras casas.
-- **Vídeo (só o Plus, ainda não vendido):** 3.000 minutos por casa. No LiveKit, o grátis cobre 5.000 minutos no total e **para de funcionar** ao acabar; o pago custa US$ 50 e inclui 150 mil. No Daily, 10 mil grátis e depois US$ 0,004 por minuto: até US$ 12 por casa. Com o Plus a R$ 499, o vídeo fica abaixo de 15% do preço. Ligar o plano pago **antes** de vender o primeiro Plus.
+- **Vídeo (só o Plus, ainda não vendido):** 3.000 minutos por casa. No LiveKit, o grátis cobre 5.000 minutos no total e **para de funcionar** ao acabar; o pago custa US$ 50 e inclui 150 mil. No Daily, 10 mil grátis e depois US$ 0,004 por minuto: até US$ 12 por casa. Com o Plus a R$ 499, o vídeo fica abaixo de 15% do preço: no pior caso sobram R$ 365 antes de impostos (cartão 20,30, assistente 45,66, vídeo 67,80). **O Daily já está cadastrado e testado (24/11), e o proprietário informou ter créditos nele.** Para começar, ele é o melhor principal: o LiveKit pago só compensa a partir de 7 ou 8 casas Plus no limite. Hoje o painel aponta para o LiveKit; trocar junto com o teste de 3 aparelhos.
 - **Monitoramento:** painel de saúde, alertas e vigia do backup já são nossos, sem custo.
 - **Imposto:** 6% ou 15,5% na primeira faixa do Simples, conforme a folha de pagamento; sobe acima de R$ 180 mil por ano. Como pessoa física a conta é outra. **Quem define é o contador**, junto com a escolha entre pessoa física e CNPJ.
 - **Contestação e inadimplência** na cobrança dos planos: a plataforma responde. Reservar 1% da receita até haver histórico.
