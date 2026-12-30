@@ -1,0 +1,28 @@
+// Verificação LOCAL da 0259 (segundo fator obrigatório só para a administração). Uso: node supabase/verify/verify_0259.mjs (PG em 127.0.0.1:5544)
+import { readFileSync } from "node:fs";
+import { freshDb, connect } from "./pgbase.mjs";
+let bad = 0, n = 0; const ok = (t, c, d = "") => { n++; console.log(`${c ? "PASS" : "FAIL"} ${t}${!c ? ` — ${JSON.stringify(d)?.slice(0, 400)}` : ""}`); if (!c) bad++; };
+const rd = (p) => readFileSync(new URL(p, import.meta.url), "utf8"), name = "vf0259", { c: su, failed } = await freshDb(name, { with64: true, supabaseDefaults: true, cronExtension: true, max: 258, vaultSecret: "segredo-local-0123456789" });
+ok("banco até a 0258", !failed.filter((f) => !f.startsWith("0068") && !f.startsWith("0233")).length, failed);
+await su.query(`create or replace function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('test.jwt', true),''),'{}')::jsonb $$;
+  create type auth.factor_status as enum ('unverified','verified'); create table auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid not null, status auth.factor_status not null)`);
+const q = (c, s, p) => c.query(s, p).then((r) => ({ rows: r.rows }), (e) => ({ err: e.message, code: e.code }));
+const as = async (role, uid, aal, s, p) => { const c = await connect(name); try { await c.query("select set_config('test.uid',$1,false), set_config('test.role',$2,false), set_config('test.jwt',$3,false)", [uid ?? "", role, aal ? JSON.stringify({ aal }) : ""]); await c.query(`set role ${role}`); return await q(c, s, p); } finally { await c.end(); } };
+const def = async () => (await su.query("select md5(prosrc) m, proacl::text a from pg_proc where proname='my_mfa_status'")).rows[0], antes = await def();
+const M = rd("../migrations/0259_segundo_fator_opcional_para_casas.sql"); await su.query(M); await su.query(M); ok("aplica e reaplica; permissões de my_mfa_status iguais", (await def()).a === antes.a);
+const id = (x) => `e0259000-0000-4000-8000-00000000000${x}`, OWN = id(1), SUP = id(2), CASA = id(3), PES = id(4);
+await su.query("set session_replication_role = replica"); for (const u of [OWN, SUP, CASA, PES]) await su.query("insert into auth.users(id,email) values ($1,$2)", [u, `${u}@x.com`]);
+await su.query("insert into admins(user_id,is_owner,perms) values ($1,true,'{}'),($2,false,'{suporte}')", [OWN, SUP]); await su.query("set session_replication_role = origin");
+const chave = (v) => su.query("update mfa_enforcement set enforced=$1", [v]), precisa = async (u) => (await as("service_role", "", null, "select mfa_required_for($1) r", [u])).rows?.[0].r, tela = async (u, aal = "aal1") => (await as("authenticated", u, aal, "select my_mfa_status() s")).rows[0].s;
+const quadro = async () => Object.fromEntries(await Promise.all(Object.entries({ OWN, SUP, CASA, PES }).map(async ([k, u]) => [k, await precisa(u)])));
+ok("desligada e sem aplicativo: ninguém precisa", JSON.stringify(await quadro()) === JSON.stringify({ OWN: false, SUP: false, CASA: false, PES: false }), await quadro());
+await chave(true); ok("LIGADA: só a administração precisa; casa e usuário seguem livres", JSON.stringify(await quadro()) === JSON.stringify({ OWN: true, SUP: true, CASA: false, PES: false }), await quadro());
+ok("a tela diz o mesmo: obrigatório para o dono, não para a casa", (await tela(OWN)).enforced === true && (await tela(CASA)).enforced === false && (await tela(PES)).enforced === false);
+await su.query("insert into auth.mfa_factors(user_id,status) values ($1,'unverified')", [CASA]); ok("cadastro começado e não confirmado não tranca a casa", (await precisa(CASA)) === false);
+await su.query("update auth.mfa_factors set status='verified' where user_id=$1", [CASA]); await chave(false); ok("quem escolheu ativar é protegido mesmo com a chave desligada, e só ela", JSON.stringify(await quadro()) === JSON.stringify({ OWN: false, SUP: false, CASA: true, PES: false }), await quadro());
+await su.query("delete from auth.mfa_factors"); ok("retirou o aplicativo: volta a não precisar", (await precisa(CASA)) === false);
+ok("sem pessoa identificada, exige (na dúvida, fecha)", (await precisa(null)) === true);
+for (const [r, u] of [["authenticated", PES], ["authenticated", OWN], ["anon", ""]]) ok(`${r} não consulta a situação dos outros`, (await as(r, u, "aal2", "select mfa_required_for($1)", [CASA])).code === "42501");
+await su.query(rd("../rollback/0259_rollback.sql")); const v = await def(); ok("a reversão devolve my_mfa_status exata e tira a função", v.m === antes.m && v.a === antes.a && !(await su.query("select to_regprocedure('mfa_required_for(uuid)') f")).rows[0].f, [antes, v]);
+await su.query(M); ok("reaplica depois da reversão", (await precisa(PES)) === false);
+await su.end(); console.log(`verify_0259: ${bad ? `${bad} FALHA(S)` : `${n}/${n} ok`}`); process.exit(bad ? 1 : 0);

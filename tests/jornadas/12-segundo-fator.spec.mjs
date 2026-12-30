@@ -2,7 +2,7 @@
 // casa que confirma sem perder a tela, aparelho perdido com liberação da administração e troca de senha protegida.
 import { test, expect, devices } from "@playwright/test";
 import { cadastrar, aceitar, entrar, vigiar, isolar, semRecusas, dispensarPalavra, sql, um, ctl, totp } from "./apoio.mjs";
-test.skip(Number(process.env.JORNADA_ATE ?? 9999) < 258, "precisa da 0258");
+test.skip(Number(process.env.JORNADA_ATE ?? 9999) < 259, "precisa da 0259");
 const t = Date.now().toString(36), CASA = `mfa${t}@x.test`, ADM = `dono${t}@x.test`, NOVA = "outra-senha-forte-9";
 let browser, casa, adm, dono, uid, s1, s2, sc; const erros = [];
 const nova = async () => { const c = await browser.newContext({ ...devices["Pixel 7"], locale: "pt-BR", timezoneId: "America/Sao_Paulo", baseURL: "http://127.0.0.1:4175" }); c.setDefaultTimeout(12_000); await isolar(c); const p = await c.newPage(); erros.push(vigiar(p)); return p; };
@@ -44,10 +44,18 @@ test("troca de aparelho pelo painel: cadastra o novo, retira o antigo e o últim
   const campo = adm.getByRole("textbox", { name: "Código de 6 números" }); await expect(campo.or(l).first()).toBeVisible(); if (await campo.isVisible()) await digita(adm, totp(s2, Date.now() + 30000));
   await expect(l.getByRole("listitem")).toHaveCount(1); await expect(adm.getByRole("button", { name: /^Retirar/ })).toHaveCount(0); await adm.getByRole("button", { name: "Adicionar outro aplicativo" }).click(); await digita(adm, totp(await segredo(adm))); await expect(l.getByRole("listitem")).toHaveCount(2); await expect(adm.getByText("Exigido", { exact: true })).toBeVisible(); await semRecusas();
 });
-test("casa sem segundo fator: a janela abre na própria tela, ela cadastra e repete a ação", async () => {
-  await casa.goto("/recebimentos"); await casa.getByRole("button", { name: /Cadastrar recebimento/ }).click(); const d = casa.getByRole("dialog", { name: "Confirme que é você" }); await expect(d).toBeVisible(); await d.getByRole("button", { name: "Ativar segundo fator" }).click(); sc = await segredo(casa);
-  expect(await casa.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true); await digita(casa, totp(sc)); await expect(d).toHaveCount(0); await expect(casa).toHaveURL(/recebimentos/);
-  await casa.getByRole("button", { name: /Cadastrar recebimento/ }).click(); await casa.waitForURL(/connect\.stripe\.com/); await semRecusas([/^403 POST .*\/payments/]);
+test("exigência ligada não obriga a casa: ela entra, cadastra o recebimento e nada pede código", async () => {
+  expect(await exige()).toBe(true); await casa.goto("/seguranca"); await expect(casa.getByText(/^Opcional\./)).toBeVisible();
+  await casa.goto("/recebimentos"); await casa.getByRole("button", { name: /Cadastrar recebimento/ }).click(); await casa.waitForURL(/connect\.stripe\.com/); await semRecusas();
+});
+test("casa que ESCOLHE ativar: entra só com a senha, e a ação com dinheiro pede o código na própria tela", async () => {
+  await casa.goto("/seguranca"); await casa.getByRole("button", { name: "Ativar segundo fator" }).click(); sc = await segredo(casa); await digita(casa, totp(sc)); await expect(casa.getByText("Ativo", { exact: true })).toBeVisible();
+  const p = await nova(); await entrar(p, CASA); await p.goto("/recebimentos"); const b = p.getByRole("button", { name: /recebimento|cadastro/i }).first(); await b.click(); const d = p.getByRole("dialog", { name: "Confirme que é você" }); await expect(d).toBeVisible();
+  expect(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true); await digita(p, totp(sc, Date.now() + 30000)); await expect(d).toHaveCount(0); await expect(p).toHaveURL(/recebimentos/); await b.click(); await p.waitForURL(/connect\.stripe\.com/); await p.context().close(); await semRecusas([/^403 POST .*\/payments/]);
+});
+test("dono sem o código abre Minha atividade: nenhuma janela aparece sozinha", async () => {
+  const p = await nova(); await entrar(p, ADM); const r = p.waitForResponse((x) => /functions\/v1\/payments/.test(x.url()) && /refund_pending/.test(x.request().postData() ?? ""), { timeout: 8000 }).catch(() => null); await p.goto("/perfil?aba=atividade"); const x = await r; if (x) expect(x.status()).toBe(200);
+  await expect(p.getByRole("dialog", { name: "Confirme que é você" })).toHaveCount(0); await p.context().close(); await semRecusas();
 });
 test("perdeu o aparelho: pede, cancela, pede de novo; o dono só libera depois das 24 horas e a casa cadastra outro", async () => {
   const p = await nova(); await entrar(p, CASA); await p.goto("/seguranca"); await p.getByRole("button", { name: "Perdi meu aplicativo do segundo fator" }).click(); await p.getByRole("button", { name: "Cancelar pedido" }).click(); await expect(p.getByText("Pedido cancelado.")).toBeVisible();

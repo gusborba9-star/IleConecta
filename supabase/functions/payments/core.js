@@ -456,6 +456,8 @@ export async function syncPayment({ registry, store, pay, log = console }) {
 }
 
 // ---------- reembolso ----------
+export const REFUND_PENDING = "Reembolso aceito, mas ainda não concluído no Stripe."; // normal no Pix e quando falta saldo na casa: a rotina conclui
+
 /**
  * Devolve ao pagador um pedido de reembolso aprovado e fecha o pedido. Devolve a mensagem de erro, ou null.
  * Se o provedor já devolveu numa tentativa anterior (queda entre a devolução e o registro), reaproveita a devolução existente.
@@ -476,7 +478,7 @@ export async function executeRefund({ registry, store, rr, log = console }) {
   // Só o reembolso CONCLUÍDO no Stripe fecha o pedido e lança no livro. Pendente (saldo da casa insuficiente) ou falho: o pedido segue "aprovado"
   // e a rotina/aviso conclui quando o Stripe confirmar.
   const mv = refundMovement(result.status);
-  if (mv !== "moved") return mv === "pending" ? "Reembolso aceito, mas ainda não concluído no Stripe." : mv === "failed" ? "O Stripe não concluiu o reembolso." : "Estado do reembolso desconhecido.";
+  if (mv !== "moved") return mv === "pending" ? REFUND_PENDING : mv === "failed" ? "O Stripe não concluiu o reembolso." : "Estado do reembolso desconhecido.";
   try {
     await store.completeRefund(rr.id);
   } catch (e) {
@@ -497,7 +499,7 @@ export async function settleSource({ registry, store, kind, sourceId, log = cons
       const rr = await store.approvedRefundRequest(pay.id);
       if (rr) {
         const err = await executeRefund({ registry, store, rr, log });
-        if (err) { log.error("settle_failed", pay.id, err); failed++; } else refunded++;
+        if (err) { if (err !== REFUND_PENDING) log.error("settle_failed", pay.id, err); failed++; } else refunded++;
         continue;
       }
       const r = await registry.forPayment(pay).refund({

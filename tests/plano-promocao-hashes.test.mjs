@@ -5,8 +5,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 const doc = readFileSync("docs/governanca/PLANO_PROMOCAO_UNICO_0231_0237.md", "utf8");
 const h = (p) => createHash("sha256").update(readFileSync(p)).digest("hex").slice(0, 16);
-test("hash de cada migration 0231–0258 e de cada reversão no plano único confere com o arquivo", () => {
-  for (const n of ["0231", "0232", "0233", "0234", "0235", "0236", "0237", "0238", "0239", "0240", "0241", "0242", "0243", "0244", "0245", "0246", "0247", "0248", "0249", "0250", "0251", "0252", "0253", "0254", "0255", "0256", "0257", "0258"]) {
+test("hash de cada migration 0231–0259 e de cada reversão no plano único confere com o arquivo", () => {
+  for (const n of ["0231", "0232", "0233", "0234", "0235", "0236", "0237", "0238", "0239", "0240", "0241", "0242", "0243", "0244", "0245", "0246", "0247", "0248", "0249", "0250", "0251", "0252", "0253", "0254", "0255", "0256", "0257", "0258", "0259"]) {
     const m = readdirSync("supabase/migrations").find((f) => f.startsWith(n + "_"));
     const r = readdirSync("supabase/rollback").find((f) => f.startsWith(n + "_"));
     const row = doc.split("\n").find((l) => new RegExp(`^\\| ${n} \\| \`[0-9a-f]{16}\` \\|`).test(l));
@@ -16,7 +16,7 @@ test("hash de cada migration 0231–0258 e de cada reversão no plano único con
   }
 });
 test("cada função citada tem o hash do conjunto de arquivos conferido", () => {
-  const fns = { payments: "9a58733b", video: "b30b4dcc", "account-recovery": "1aab49d9", "platform-billing": "3f6638f1", "purge-files": "cf92cf7e", "support-admin": "02c64f89", "push-notify": "98e7c324", "assistant-chat": "c1d90744", conecta: "40d520b7" };
+  const fns = { payments: "1ba491d2", video: "b30b4dcc", "account-recovery": "1aab49d9", "platform-billing": "39ea6da5", "purge-files": "cf92cf7e", "support-admin": "02c64f89", "push-notify": "98e7c324", "assistant-chat": "c1d90744", conecta: "40d520b7" };
   for (const [slug, pre] of Object.entries(fns)) {
     const files = []; const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) e.isDirectory() ? walk(`${d}/${e.name}`) : files.push(`${d}/${e.name}`); };
     walk(`supabase/functions/${slug}`);
@@ -28,7 +28,7 @@ test("cada função citada tem o hash do conjunto de arquivos conferido", () => 
 });
 test("a lista branca do pacote P2 traz o hash atual de cada migration e nunca a 0233", () => {
   const pac = readFileSync("docs/governanca/PACOTE_OPERACIONAL_P2.md", "utf8"), linhas = pac.split("\n").filter((l) => /^\| P\d+ \| `0\d{3}_/.test(l)), citadas = [...new Set(linhas.flatMap((l) => l.match(/0\d{3}(?=_[a-z0-9_]+\.sql)/g) ?? []))];
-  assert.deepEqual([...citadas].sort(), ["0231", "0232", "0234", "0235", "0236", "0237", "0238", "0239", "0240", "0241", "0242", "0243", "0244", "0245", "0246", "0247", "0248", "0249", "0250", "0251", "0252", "0253", "0254", "0255", "0256", "0257", "0258"]);
+  assert.deepEqual([...citadas].sort(), ["0231", "0232", "0234", "0235", "0236", "0237", "0238", "0239", "0240", "0241", "0242", "0243", "0244", "0245", "0246", "0247", "0248", "0249", "0250", "0251", "0252", "0253", "0254", "0255", "0256", "0257", "0258", "0259"]);
   for (const n of citadas) { const f = readdirSync("supabase/migrations").find((x) => x.startsWith(n + "_")); assert.ok(linhas.some((l) => l.includes(h(`supabase/migrations/${f}`))), `hash da ${n} defasado no pacote P2`); }
 });
 test("toda função de borda usa versão exata das bibliotecas (nada flutuante na publicação)", () => {
