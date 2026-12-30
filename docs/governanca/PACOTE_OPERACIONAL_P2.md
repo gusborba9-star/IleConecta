@@ -40,6 +40,7 @@ Hash = 16 primeiros hex do sha256 do arquivo na `main` (conferir antes de aplica
 | P8 | `0256_aviso_no_celular_espera_15s.sql` | `0fe585576b397aed` | `rollback/0256_rollback.sql` | — |
 | P8 | `0257_contestacao_avisa_e_aparece.sql` | `acc2b83e2b51f77d` | `rollback/0257_rollback.sql` (antes da 0242) | 0242 |
 | P8 | `0258_segundo_fator_fila_e_historico.sql` | `6ad2394167e68461` | `rollback/0258_rollback.sql` (antes da 0240) | 0240 |
+| P8 | `0259_segundo_fator_opcional_para_casas.sql` | `4bb9a6e85f9120b0` | `rollback/0259_rollback.sql` (antes, voltar `payments` e `platform-billing`) | 0240 |
 | P11 | `0236_indices_de_chaves_estrangeiras.sql` / `0237_politicas_de_leitura_unicas.sql` | `dd45822a6537ec1d` / `56c6e83489e8bdb9` | `rollback/0236…`, `0237…` | ~30 dias de tráfego |
 **Fora da lista, nunca aplicada: `0233_saude_cron_leve.sql` (`f5e5ca2b3ba779fb`).** Veja §7.
 Sequência completa (canônica, idêntica nos 5 documentos): P0 ✔ → P1 ✔ → **P2** → P3 (V1) → P4 → P5 → P6 → P7 (funções) → P8 (0241 → 0242 → `payments`) → P9 (H2) → P10 (MFA) → P11.

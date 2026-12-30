@@ -26,10 +26,11 @@ test("as duas cópias de aal.js são idênticas", () => assert.equal(F("payments
 test("payments: administrador delegado não decide dinheiro (só o dono) e as ações privilegiadas exigem aal2", () => {
   const s = F("payments/index.ts");
   assert.match(s, /from\("admins"\)\.select\("user_id"\)\.eq\("user_id", userId\)\.eq\("is_owner", true\)/, "isAdminUser = dono");
-  assert.match(s, /case "onboard": \{ const b = await mfaBlock\(req\)/);
-  assert.match(s, /if \(privileged\) \{ const b = await mfaBlock\(req\)/);
-  assert.match(s, /if \(all\) \{ const b = await mfaBlock\(req\)/);
-  assert.match(s, /if \(!\(await isAdminUser\(userId\)\)\) return fail\("Não autorizado\.", 403\);\s+const b = await mfaBlock\(req\)/);
+  assert.match(s, /case "onboard": \{ const b = await mfaBlock\(req, \w+(\.id)?\)/);
+  assert.match(s, /if \(privileged\) \{ const b = await mfaBlock\(req, \w+(\.id)?\)/);
+  assert.match(s, /const all = \(await isAdminUser\(userId\)\) && !\(await mfaBlock\(req, userId\)\);/, "sem o código, a conclusão automática cai para os próprios reembolsos");
+  assert.match(s, /rpc\("mfa_required_for", \{ p_user: userId \}\)/); assert.doesNotMatch(s, /mfa_enforced/);
+  assert.match(s, /if \(!\(await isAdminUser\(userId\)\)\) return fail\("Não autorizado\.", 403\);\s+const b = await mfaBlock\(req, \w+(\.id)?\)/);
   assert.match(s, /aalOfToken\(\(req\.headers\.get\("authorization"\)/);
   // a trava vem antes de qualquer chamada ao núcleo/Stripe nos caminhos privilegiados
   const refundFn = s.slice(s.indexOf("async function refund(req"), s.indexOf("core.executeRefund"));
@@ -41,5 +42,5 @@ test("platform-billing: cartão e reembolsos exigem aal2 antes de qualquer açã
   for (const a of ["card_setup", "card_sync", "card_auto", "card_remove", "credit_refund", "plan_refund", "seat_refund", "promo_refund"]) assert.ok(m.includes(`"${a}"`), a);
   for (const a of ["pay", "buy_credits", "buy_promo", "subscribe", "upgrade", "seat"]) assert.ok(!m.includes(`"${a}"`), a + " fora da trava");
   assert.ok(s.indexOf("MFA_ACTIONS.includes") < s.indexOf('input.action === "buy_credits"'), "trava antes de tratar a ação");
-  assert.match(s, /mfa_enforced/);
+  assert.match(s, /mfa_required_for", \{ p_user: user\.id \}/, "a exigência é da pessoa do token, nunca geral");
 });

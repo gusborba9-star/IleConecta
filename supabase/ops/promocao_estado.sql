@@ -28,7 +28,8 @@ m(ordem, num, etapa, aplicada) as (values
   (22, '0242', 'P8', to_regclass('public.payment_disputes') is not null),
   (23, '0256', 'P8', exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'notify_push' and prosrc ~ 'timeout_milliseconds')),
   (24, '0257', 'P8', exists (select 1 from f where nome = 'payment_dispute_notify')),
-  (25, '0258', 'P8', exists (select 1 from f where nome = 'admin_mfa_recovery_list'))),
+  (25, '0258', 'P8', exists (select 1 from f where nome = 'admin_mfa_recovery_list')),
+  (26, '0259', 'P8', exists (select 1 from f where nome = 'mfa_required_for'))),
 k as (select count(*) filter (where aplicada) q, coalesce(max(ordem) filter (where aplicada), 0) u from m),
 e as (select coalesce(string_agg(etapa, ', ' order by o) filter (where todas), 'nenhuma (0230)') feitas, coalesce(string_agg(etapa, ', ' order by o) filter (where alguma and not todas), '') meio
       from (select etapa, min(ordem) o, bool_and(aplicada) todas, bool_or(aplicada) alguma from m group by etapa) x),

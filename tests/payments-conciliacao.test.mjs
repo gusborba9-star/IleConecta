@@ -397,3 +397,10 @@ test("diária: sessão paga no Stripe sem confirmação aqui é confirmada; sem 
   r = await roda(S, null); assert.deepEqual(r.conf, []); assert.match(dv(r.w), /sessao_paga_sem_pagamento/);
   r = await roda(S, { ...P, provider_ref: "cs_outra" }); assert.deepEqual(r.conf, []); assert.match(dv(r.w), /sessao_paga_divergente/);
 });
+test("Pix devolvido e ainda não concluído é espera normal: conta como pendente, sem virar erro no registro; recusa de verdade continua registrada", async () => {
+  for (const [status, erros] of [["pending", 0], ["failed", 1]]) {
+    const w = world({ refund: { refundRef: "re_1", status, reused: false } }), vistos = []; w.store.confirmedPaymentsOf = async () => [PAY];
+    const log = { ...silent, error: (...a) => vistos.push(a[0]) };
+    assert.deepEqual(await settleSource({ registry: w.registry, store: w.store, kind: "reserva", sourceId: "r1", log }), { refunded: 0, failed: 1 }); assert.equal(vistos.filter((x) => x === "settle_failed").length, erros, status);
+  }
+});

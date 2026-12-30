@@ -32,8 +32,8 @@ export default function AdminMfaCard() {
     if (!supabase || !st || busy) return;
     const on = !st.enforced;
     const ok = await confirm(on
-      ? { title: "Exigir o segundo fator?", message: `A administração e as casas passam a precisar do código do aplicativo para mexer em dinheiro. Quem ainda não cadastrou será convidado a cadastrar na hora.${st.apps < MIN_FACTORS ? " Atenção: você tem só um aplicativo cadastrado. Se perder esse aparelho, só entra de novo pelo painel do Supabase." : ""}`, confirmLabel: "Exigir" }
-      : { title: "Deixar de exigir o segundo fator?", message: "O painel e as ações com dinheiro voltam a depender só da senha.", confirmLabel: "Deixar de exigir", danger: true });
+      ? { title: "Exigir o segundo fator?", message: `Toda a administração passa a precisar do código do aplicativo para abrir o painel. Casas e usuários não são obrigados: para eles continua opcional.${st.apps < MIN_FACTORS ? " Atenção: você tem só um aplicativo cadastrado. Se perder esse aparelho, só entra de novo pelo painel do Supabase." : ""}`, confirmLabel: "Exigir" }
+      : { title: "Deixar de exigir o segundo fator?", message: "O painel volta a depender só da senha.", confirmLabel: "Deixar de exigir", danger: true });
     if (!ok) return;
     setBusy("chave");
     const { error } = await supabase.rpc("admin_set_mfa_enforcement", { p_on: on });
@@ -76,7 +76,7 @@ export default function AdminMfaCard() {
       {failed && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">Não foi possível carregar tudo agora.</p><Button size="sm" variant="outline" onClick={() => void load()}>Tentar de novo</Button></div>}
       {st && (
         <section className="space-y-2 text-sm">
-          <p className="text-muted-foreground">Com a exigência ligada, a senha sozinha não abre este painel nem movimenta dinheiro.</p>
+          <p className="text-muted-foreground">Vale só para a administração: com a exigência ligada, a senha sozinha não abre este painel. Para casas e usuários o segundo fator é sempre opcional.</p>
           <p>Seus aplicativos cadastrados: <strong>{st.apps}</strong>{st.apps < MIN_FACTORS ? ` (o recomendado é ${MIN_FACTORS}, em aparelhos diferentes)` : ""}.</p>
           {st.aal2
             ? <Button size="sm" variant={st.enforced ? "outline" : undefined} disabled={busy !== ""} onClick={toggle}>{st.enforced ? "Deixar de exigir" : "Exigir o segundo fator"}</Button>

@@ -75,10 +75,10 @@ Deno.serve(async (req) => {
     const user = await userOf(req);
     if (!user) return fail("Entre na sua conta.", 401);
     const input = (await req.json().catch(() => ({}))) as Obj;
-    // Segundo fator (aal2) validado no servidor ANTES de qualquer chamada ao Stripe: cartão salvo e reembolsos são ações da casa com dinheiro. Compras ficam fora (decisão do dono).
+    // Segundo fator (aal2) validado no servidor ANTES de qualquer chamada ao Stripe: cartão salvo e reembolsos são ações da casa com dinheiro. Só para quem escolheu ativar (ou é da administração). Compras ficam fora (decisão do dono).
     if (MFA_ACTIONS.includes(String(input.action))) {
-      const { data: enforced, error: mfaErr } = await admin.rpc("mfa_enforced");
-      if (mfaErr) console.error("mfa_enforced", mfaErr.message);
+      const { data: enforced, error: mfaErr } = await admin.rpc("mfa_required_for", { p_user: user.id });
+      if (mfaErr) console.error("mfa_required_for", mfaErr.message);
       const d = mfaDecision({ enforced: enforced === true, error: mfaErr, aal: aalOfToken((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "")) });
       if (!d.ok) return fail(d.message, d.status, d.code);
     }

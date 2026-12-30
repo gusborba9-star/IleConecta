@@ -62,10 +62,10 @@ async function isAdminUser(userId: string) {
   return Boolean(data);
 }
 
-// Segundo fator (aal2) validado aqui, antes de qualquer chamada ao Stripe. Desligado até o dono ligar a chave no banco.
-async function mfaBlock(req: Request) {
-  const { data, error } = await admin.rpc("mfa_enforced");
-  if (error) console.error("mfa_enforced", error.message);
+// Segundo fator (aal2) validado aqui, antes de qualquer chamada ao Stripe. Obrigatório só para a administração; casa e cliente, só quem escolheu ativar.
+async function mfaBlock(req: Request, userId: string) {
+  const { data, error } = await admin.rpc("mfa_required_for", { p_user: userId });
+  if (error) console.error("mfa_required_for", error.message);
   const d = mfaDecision({ enforced: data === true, error, aal: aalOfToken((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "")) });
   return d.ok ? null : json({ error: d.message, code: d.code }, d.status);
 }
@@ -200,15 +200,15 @@ async function refundCancelled(req: Request, userId: string, kind: string, sourc
   if (kind !== "reserva" && kind !== "pedido") return fail("Tipo inválido.");
   const { ok, pending, privileged } = await mayRefundSource(userId, kind, sourceId);
   if (!ok) return fail("Não autorizado.", 403);
-  if (privileged) { const b = await mfaBlock(req); if (b) return b; }
+  if (privileged) { const b = await mfaBlock(req, userId); if (b) return b; }
   if (!pending) return json({ refunded: 0, failed: 0 });
   return json(await core.settleSource({ registry, store, kind, sourceId }));
 }
 
 /** Conclui os reembolsos pendentes da pessoa (ou de todos, para a administração). Roda ao abrir "Minha atividade" e a fila de reembolsos. */
 async function refundPending(req: Request, userId: string) {
-  const all = await isAdminUser(userId);
-  if (all) { const b = await mfaBlock(req); if (b) return b; }
+  // Roda sozinha ao abrir a tela: sem o código, o dono conclui só os próprios (a rotina agendada cuida do resto) em vez de receber uma recusa que não pediu.
+  const all = (await isAdminUser(userId)) && !(await mfaBlock(req, userId));
   return json(await core.settlePending({ registry, store, scope: all ? null : userId }));
 }
 
@@ -232,7 +232,7 @@ async function refund(req: Request, userId: string, refundId: string) {
   if (!rr) return fail("Pedido de reembolso não encontrado.", 404);
   if (rr.client_id !== userId) {
     if (!(await isAdminUser(userId))) return fail("Não autorizado.", 403);
-    const b = await mfaBlock(req); if (b) return b;
+    const b = await mfaBlock(req, userId); if (b) return b;
   }
   if (rr.status === "reembolsado") return json({ ok: true, already: true });
   if (rr.status !== "aprovado") return fail("Este reembolso ainda não foi aprovado.");
@@ -270,7 +270,7 @@ Deno.serve(async (req) => {
       if (m) return fail(m, 503);
     }
     switch (input.action) {
-      case "onboard": { const b = await mfaBlock(req); if (b) return b; return await onboard(user.id, user.email); }
+      case "onboard": { const b = await mfaBlock(req, user.id); if (b) return b; return await onboard(user.id, user.email); }
       case "status": return await refreshStatus(user.id);
       case "checkout": return await checkout(user.id, user.email, input);
       case "sync": return await syncPayment(user.id, String(input.payment_id ?? ""));

@@ -12,7 +12,7 @@ type Enroll = { id: string; qr: string; secret: string };
 type Request = { eligible_at: string; status: string };
 const fmt = (d: string) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
-/** Segundo fator (aplicativo autenticador). Obrigatório para administração e para quem recebe pagamentos; o servidor confere o nível (aal2) em cada ação com dinheiro. */
+/** Segundo fator (aplicativo autenticador). Obrigatório só para a administração; casas e usuários escolhem. Quem ativa tem o código pedido pelo servidor (aal2) nas ações com dinheiro. */
 export default function MfaPanel({ onVerified }: { onVerified?: () => void }) {
   const { access } = usePlatformConfig();
   const confirm = useConfirm();
@@ -117,7 +117,7 @@ export default function MfaPanel({ onVerified }: { onVerified?: () => void }) {
         <>
           {st.step === "enroll" && !enroll && (
             <>
-              <p className="text-muted-foreground">{enforced ? "Sua conta precisa do segundo fator para continuar." : "Recomendado para quem administra a plataforma ou recebe pagamentos."} Use um aplicativo como Google Authenticator, Authy ou 1Password.</p>
+              <p className="text-muted-foreground">{enforced ? "Sua conta precisa do segundo fator para continuar." : "Opcional. Protege o seu dinheiro mesmo que alguém descubra a sua senha: o código é pedido nas ações com dinheiro, não ao entrar."} Use um aplicativo como Google Authenticator, Authy ou 1Password.</p>
               <Button size="sm" onClick={start} disabled={busy}>Ativar segundo fator</Button>
             </>
           )}
