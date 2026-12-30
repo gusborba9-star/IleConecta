@@ -41,7 +41,7 @@ Correções sobre a versão anterior: a `main` **não** estava protegida em 25/1
 | 20 | Cobrança automática (V1) | **20/20** com Stripe TEST real | idem | — | — | — | — | — | — | execução 51878564317 |
 | 21 | Livros × Stripe TEST | valores e reembolsos batem; a tarifa de R$ 0,71 foi lançada pela função nova em 28/12; falta R$ 1,20 (tarifa de estorno antiga, fora da janela de 3 dias), explicada | sem furo novo | corrigido na 0243, aplicada em 28/12 | médio | feito | 11, 13 | feito | — | confronto sem furo novo |
 | 22 | Webhooks de TESTE | **ampliados em 29/12** (`we_1UVeHi…` e `we_1Ub8jX…`) | com eles | — | — | feito | 12 | eventos recebidos e processados | feito | 0 sem processar |
-| 23 | Estorno, disputa e comissão (H2) | **68/68 com Stripe TEST real**, código da `main` (execução 52185154490, `main` em `5b6e2ea`) | provado no ambiente publicado | cancelamento e abertura de disputa aprovados em 29/12; a casa não era avisada da disputa: **corrigido, 0257 no ar** | baixo | P9 | 12, 22 | ROADMAP 202 e 203 | conferir o confronto diário de 30/12 | toda linha com o esperado |
+| 23 | Estorno, disputa e comissão (H2) | **68/68 com Stripe TEST real**, código da `main` (execução 52185154490, `main` em `5b6e2ea`) | provado no ambiente publicado | cancelamento e abertura de disputa aprovados em 29/12; a casa não era avisada da disputa: **corrigido, 0257 no ar** | baixo | P9 | 12, 22 | ROADMAP 202, 203 e 213 | confronto diário de 30/12 conferido: sem divergência nova | toda linha com o esperado |
 | 24 | LIVE e planos | sem webhook LIVE; Supabase Free e Vercel Hobby | contas LIVE, Pro com PITR, plano comercial | não pode cobrar | **alto para abrir** | decisões de custo | 23 | — | contratar | cobrança real mínima conciliada |
 
 ### 2.1 Correções prontas para as divergências (nenhuma aplicada)
@@ -87,7 +87,7 @@ Releitura de 26/12: os mesmos 3 webhooks de teste, nenhum LIVE, nenhuma disputa 
 | Item | Estado | Por que não agora | Critério |
 |---|---|---|---|
 | V1 | **executado e aprovado: 20/20** em 25/12/2026 (execução 51878564317, `main` em `30b3d37`), sandbox isolada sem webhook | — | repetir só se o código de cobrança de `platform-billing` mudar antes do P7 |
-| H2 | ensaio antecipado **aprovado, 68/68** (27/12 e 29/12); no ambiente publicado, **cancelamento e disputa aprovados** (29/12) | 0257 no ar (29/12); conferir o confronto diário de 30/12 | cenários de `HOMOLOGACAO_API_REAL_LOCAL.md` + `h2_conferencia.sql` + confronto sem divergência nova |
+| H2 | ensaio antecipado **aprovado, 68/68** (27/12 e 29/12); no ambiente publicado, **cancelamento e disputa aprovados** (29/12) | 0257 no ar (29/12); **confronto diário de 30/12 completo e sem divergência nova** | cenários de `HOMOLOGACAO_API_REAL_LOCAL.md` + `h2_conferencia.sql` + confronto sem divergência nova |
 Resíduo: 2 clientes de teste sem cartão na sandbox (19/12 e 25/12, marca `idempotencia_0235`), criados ao testar o conector. O validador se recusa a rodar nessa conta, inclusive para limpar: apagar no painel ou deixar, são inofensivos.
 
 ## 4. Caminho crítico
