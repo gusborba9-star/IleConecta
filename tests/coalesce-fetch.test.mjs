@@ -87,3 +87,16 @@ test("sem sessão, a chamada que exige conta não sai do aparelho; com sessão, 
   assert.equal((await pede("mark_delivered", "sessao-da-pessoa")).status, 200); assert.equal((await pede("house_calendar", "chave-publica")).status, 200); assert.equal(idas.length, 2);
   const semChave = createCoalescingFetch(async () => new Response("[]"), undefined); assert.equal((await semChave(rpc("review_summary"), { method: "POST" })).status, 200);
 });
+test("leitura travada na rede não prende as próximas: passado o prazo de junção, o pedido igual vai de novo e responde", async () => {
+  const URL_ = "https://x.supabase.co/rest/v1/messages?select=id"; let n = 0;
+  const f = createCoalescingFetch(async () => (++n === 1 ? new Promise(() => {}) : new Response("[2]")), "", { shareMs: 30 });
+  void f(URL_); void f(URL_); assert.equal(n, 1, "ao mesmo tempo: um pedido só"); await new Promise((r) => setTimeout(r, 60));
+  assert.equal(await (await f(URL_)).text(), "[2]"); assert.equal(n, 2);
+});
+test("leitura que nunca responde vira falha no prazo; escrita não tem prazo", async () => {
+  const pendura = (i, o) => new Promise((_, no) => o?.signal?.addEventListener("abort", () => no(o.signal.reason))), f = createCoalescingFetch(pendura, "", { timeoutMs: 30 });
+  const vivo = setInterval(() => {}, 1000); try { // no Node o prazo do AbortSignal não segura o processo
+    await assert.rejects(f("https://x.supabase.co/rest/v1/posts?select=id"), { name: "TimeoutError" });
+    let sinal = "x"; await createCoalescingFetch(async (i, o) => { sinal = o?.signal; return new Response("{}"); })("https://x.supabase.co/rest/v1/posts", { method: "POST", body: "{}" }); assert.equal(sinal, undefined);
+  } finally { clearInterval(vivo); }
+});
