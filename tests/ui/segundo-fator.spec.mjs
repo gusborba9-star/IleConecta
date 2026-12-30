@@ -37,3 +37,7 @@ test("retirada que falha não some: o pedido vira Concluir", async ({ page }) =>
 test("sem resposta do serviço de login, a tela diz isso e não oferece cadastro novo", async ({ page }) => {
   await setup(page); await page.unroute("http://sb.test/auth/v1/user"); await page.route("http://sb.test/auth/v1/user", (r) => r.fulfill({ status: 500, headers: CORS, body: "{}" })); await page.goto("/seguranca"); await expect(page.getByText("Não foi possível consultar o segundo fator agora.")).toBeVisible(); await expect(page.getByRole("button", { name: "Ativar segundo fator" })).toHaveCount(0);
 });
+test("acesso corrompido no aparelho: a tela avisa e deixa tentar de novo, sem ficar carregando para sempre", async ({ page }) => {
+  const erros = []; page.on("pageerror", (e) => erros.push(e.message)); await setup(page); await page.addInitScript((s) => localStorage.setItem("sb-sb-auth-token", JSON.stringify(s)), { ...SESSION, access_token: "aaa.bbb.ccc" }); await page.goto("/seguranca");
+  await expect(page.getByText("Não foi possível consultar o segundo fator agora.")).toBeVisible(); await page.getByRole("button", { name: "Tentar de novo" }).click(); await expect(page.getByText("Não foi possível consultar o segundo fator agora.")).toBeVisible(); expect(erros).toEqual([]);
+});

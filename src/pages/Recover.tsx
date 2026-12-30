@@ -70,7 +70,7 @@ export function ResetPassword() {
   useEffect(() => {
     if (!ready || !supabase) return;
     let alive = true;
-    void supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => { if (alive && data?.nextLevel === "aal2" && data.currentLevel !== "aal2") setNeedCode(true); });
+    void supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => { if (alive && data?.nextLevel === "aal2" && data.currentLevel !== "aal2") setNeedCode(true); }).catch(() => {}); // sem leitura do nível, o próprio Auth recusa a troca e a tela pede o código
     return () => { alive = false; };
   }, [ready]);
 

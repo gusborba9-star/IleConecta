@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Badge, Button, Card } from "@/components/base";
 import { useConfirm } from "@/components/base/Confirm";
+import MfaPanel from "@/components/account/MfaPanel";
 import { MIN_FACTORS } from "@/lib/mfaCore.js";
 import { supabase } from "@/lib/supabase";
 
@@ -66,10 +66,12 @@ export default function AdminMfaCard() {
   };
 
   return (
+    <div className="space-y-4">
+    <MfaPanel onVerified={() => void load()} />
     <Card className="p-4 space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display font-bold text-lg">Segundo fator</h2>
-        {st && <Badge>{st.enforced ? "Exigido" : "Não exigido"}</Badge>}
+        <h2 className="font-display font-bold text-lg">Exigência na plataforma</h2>
+        {st && <Badge className="shrink-0 whitespace-nowrap">{st.enforced ? "Exigido" : "Não exigido"}</Badge>}
       </div>
       {failed && <div className="space-y-2"><p role="alert" className="text-sm text-destructive">Não foi possível carregar tudo agora.</p><Button size="sm" variant="outline" onClick={() => void load()}>Tentar de novo</Button></div>}
       {st && (
@@ -78,7 +80,7 @@ export default function AdminMfaCard() {
           <p>Seus aplicativos cadastrados: <strong>{st.apps}</strong>{st.apps < MIN_FACTORS ? ` (o recomendado é ${MIN_FACTORS}, em aparelhos diferentes)` : ""}.</p>
           {st.aal2
             ? <Button size="sm" variant={st.enforced ? "outline" : undefined} disabled={busy !== ""} onClick={toggle}>{st.enforced ? "Deixar de exigir" : "Exigir o segundo fator"}</Button>
-            : <p>Para mudar a exigência, primeiro <Link to="/seguranca" className="font-semibold text-primary underline">{st.apps === 0 ? "cadastre o seu aplicativo" : "confirme o seu código"}</Link>.</p>}
+            : <p>Para mudar a exigência, primeiro {st.apps === 0 ? "cadastre o seu aplicativo" : "confirme o seu código"} no quadro acima.</p>}
         </section>
       )}
       <section className="space-y-2">
@@ -103,5 +105,6 @@ export default function AdminMfaCard() {
         </ul>
       </section>
     </Card>
+    </div>
   );
 }

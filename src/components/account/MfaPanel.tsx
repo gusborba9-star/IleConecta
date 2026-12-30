@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, Card } from "@/components/base";
+import { useConfirm } from "@/components/base/Confirm";
 import MfaChallenge from "@/components/account/MfaChallenge";
 import { usePlatformConfig } from "@/contexts/PlatformConfigContext";
 import { supabase } from "@/lib/supabase";
 import { abandoned, mfaStep, nextFactorName } from "@/lib/mfaCore.js";
 
-type Factor = { id: string; status: string; friendly_name?: string; factor_type?: string };
+type Factor = { id: string; status: string; friendly_name?: string; factor_type?: string; created_at?: string };
 type Enroll = { id: string; qr: string; secret: string };
 type Request = { eligible_at: string; status: string };
 const fmt = (d: string) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -14,6 +15,7 @@ const fmt = (d: string) => new Date(d).toLocaleString("pt-BR", { dateStyle: "sho
 /** Segundo fator (aplicativo autenticador). Obrigatório para administração e para quem recebe pagamentos; o servidor confere o nível (aal2) em cada ação com dinheiro. */
 export default function MfaPanel({ onVerified }: { onVerified?: () => void }) {
   const { access } = usePlatformConfig();
+  const confirm = useConfirm();
   const [factors, setFactors] = useState<Factor[]>([]);
   const [aal, setAal] = useState<string | null>(null);
   const [enforced, setEnforced] = useState(false);
@@ -37,7 +39,8 @@ export default function MfaPanel({ onVerified }: { onVerified?: () => void }) {
       setRequest((data?.[0] as Request | undefined) ?? null);
     } else setRequest(null);
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  const reload = useCallback(() => load().catch(() => setState("erro")), [load]); // acesso corrompido no aparelho faz a biblioteca lançar em vez de devolver erro
+  useEffect(() => { void reload(); }, [reload]);
 
   const st = mfaStep({ factors, aal, enforced });
 
@@ -60,6 +63,19 @@ export default function MfaPanel({ onVerified }: { onVerified?: () => void }) {
   const done = async () => {
     toast.success("Segundo fator confirmado.");
     setEnroll(null);
+    await load();
+    onVerified?.();
+  };
+  // Troca de aparelho: cadastra o novo e retira o antigo. O último nunca sai por aqui (a conta ficaria só com a senha).
+  const remove = async (f: Factor) => {
+    if (!supabase || busy) return;
+    if (!(await confirm({ title: `Retirar ${f.friendly_name ?? "este aplicativo"}?`, message: "Os códigos dele deixam de valer nesta conta. Confira antes se o outro aplicativo está funcionando.", confirmLabel: "Retirar", danger: true }))) return;
+    setBusy(true);
+    const { error } = await supabase.auth.mfa.unenroll({ factorId: f.id });
+    if (!error) await supabase.auth.refreshSession(); // se era o aplicativo usado nesta entrada, o Auth volta a pedir o código
+    setBusy(false);
+    if (error) return void toast.error("Não foi possível retirar agora. Tente de novo.");
+    toast.success("Aplicativo retirado.");
     await load();
     onVerified?.();
   };
@@ -88,13 +104,13 @@ export default function MfaPanel({ onVerified }: { onVerified?: () => void }) {
     <Card className="p-4 text-sm space-y-3">
       <div className="flex items-center justify-between gap-2">
         <p className="font-semibold">Segundo fator (aplicativo autenticador)</p>
-        {state === "pronto" && st.step === "ok" && <Badge>Ativo</Badge>}
+        {state === "pronto" && st.step === "ok" && <Badge className="shrink-0 whitespace-nowrap">Ativo</Badge>}
       </div>
       {state === "carregando" && <p className="text-muted-foreground">Carregando…</p>}
       {state === "erro" && (
         <>
           <p role="alert" className="text-muted-foreground">Não foi possível consultar o segundo fator agora.</p>
-          <Button size="sm" variant="outline" onClick={() => { setState("carregando"); void load(); }}>Tentar de novo</Button>
+          <Button size="sm" variant="outline" onClick={() => { setState("carregando"); void reload(); }}>Tentar de novo</Button>
         </>
       )}
       {state === "pronto" && (
@@ -125,6 +141,16 @@ export default function MfaPanel({ onVerified }: { onVerified?: () => void }) {
               <p className="text-muted-foreground">Digite o código do aplicativo para liberar as ações com dinheiro e da administração nesta sessão.</p>
               <MfaChallenge onDone={done} />
             </div>
+          )}
+          {st.step === "ok" && !enroll && (
+            <ul aria-label="Aplicativos cadastrados" className="divide-y rounded-lg border">
+              {factors.filter((f) => f.status === "verified").map((f) => (
+                <li key={f.id} className="flex min-h-11 items-center justify-between gap-2 px-3 py-1">
+                  <span>{f.friendly_name ?? "Aplicativo"}{f.created_at && <span className="block text-xs text-muted-foreground">Cadastrado em {fmt(f.created_at)}</span>}</span>
+                  {st.verified > 1 && <Button size="sm" variant="outline" disabled={busy} aria-label={`Retirar ${f.friendly_name ?? "aplicativo"}`} onClick={() => void remove(f)}>Retirar</Button>}
+                </li>
+              ))}
+            </ul>
           )}
           {st.step === "ok" && st.needSecond && !enroll && (
             <>
