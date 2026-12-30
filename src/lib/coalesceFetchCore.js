@@ -43,7 +43,12 @@ export function isCoalescible(method, url) {
   return Boolean(rpc && READ_RPCS.has(rpc[1]));
 }
 
-export function createCoalescingFetch(baseFetch, anonKey = "") {
+/** Leitura travada na rede não segura as próximas: depois disto, um pedido igual vai de novo em vez de esperar o que parou. */
+export const SHARE_MS = 5_000;
+/** Nenhuma leitura fica pendurada para sempre (o banco desiste bem antes): vira falha, e a tela mostra que falhou ou tenta de novo. */
+export const READ_TIMEOUT_MS = 30_000;
+
+export function createCoalescingFetch(baseFetch, anonKey = "", { shareMs = SHARE_MS, timeoutMs = READ_TIMEOUT_MS } = {}) {
   const inflight = new Map();
   return async function coalescingFetch(input, init) {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -60,9 +65,11 @@ export function createCoalescingFetch(baseFetch, anonKey = "") {
     const key = `${String(method).toUpperCase()} ${url} ${body ?? ""} ${headersKey(headers)}`;
     let p = inflight.get(key);
     if (!p) {
-      p = baseFetch(input, init);
+      const signal = typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(timeoutMs) : undefined;
+      p = baseFetch(input, signal ? { ...init, signal } : init);
       inflight.set(key, p);
-      const clear = () => { if (inflight.get(key) === p) inflight.delete(key); };
+      const clear = () => { clearTimeout(stale); if (inflight.get(key) === p) inflight.delete(key); };
+      const stale = setTimeout(clear, shareMs);
       p.then(clear, clear);
     }
     const res = await p;

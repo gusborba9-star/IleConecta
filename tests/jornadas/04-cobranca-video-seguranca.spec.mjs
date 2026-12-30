@@ -1,10 +1,8 @@
 // Vida da casa ao longo do tempo: mensalidade que vence, bloqueio e volta ao pagar; vídeo com membro; Momento em foto; regra do plano Grátis; senha esquecida e segundo fator.
 import { test, expect, devices } from "@playwright/test";
-import { createHmac } from "node:crypto";
-import { cadastrar, aceitar, entrar, vigiar, isolar, semRecusas, pagar, dispensarPalavra, sql, um, estado, ctl, SENHA, API } from "./apoio.mjs";
+import { cadastrar, aceitar, entrar, vigiar, isolar, semRecusas, pagar, dispensarPalavra, sql, um, estado, ctl, SENHA, API, totp } from "./apoio.mjs";
 const t = Date.now().toString(36), CASA = `delta${t}@x.test`, CLI = `bia${t}@x.test`;
 let casa, cli, pg = {}, erros = {}, dono, hid, uid;
-const totp = (seg, quando = Date.now()) => { const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = ""; for (const c of seg.replace(/=+$/, "")) bits += abc.indexOf(c).toString(2).padStart(5, "0"); const k = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2))), m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(Math.floor(quando / 30000))); const h = createHmac("sha1", k).update(m).digest(), o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, "0"); };
 /** O banco recusa mudar vencimento de fatura (é regra); para "passar o tempo" a bancada desliga os gatilhos só durante o ajuste. */
 const tempo = (q) => sql(`set session_replication_role = replica; ${q.replaceAll("$1", `'${hid}'`)}; set session_replication_role = origin`);
 test.describe.configure({ mode: "serial" });
@@ -20,7 +18,8 @@ test("contas; no Grátis, contato externo em conteúdo público é recusado com 
 });
 test("mensalidade: vence, avisa, suspende, bloqueia tudo numa tela só e volta sozinha ao pagar", async () => {
   await casa.goto("/planos?aba=mudar"); await casa.getByRole("button", { name: "Assinar este plano" }).last().click(); await casa.getByLabel("CPF ou CNPJ da casa").fill("52998224725"); await casa.getByRole("button", { name: "Pagar com cartão" }).click(); await pagar(casa); await expect.poll(async () => (await um("select plan from houses where id=$1", [hid])).plan).toBe("maximo");
-  await sql("update house_billing_plan set started_on = started_on - 40 where house_id=$1", [hid]); await tempo("update platform_charges set due_date = due_date - 40, period_start = period_start - 40, paid_at = paid_at - interval '40 days', created_at = created_at - interval '40 days', idempotency_key = idempotency_key || ':antiga' where house_id=$1"); await sql("select platform_billing_tick()");
+  // Dia de vencimento a 3 dias de hoje (no máximo 28, como na regra): assim há sempre duas mensalidades na janela de emissão, rode a jornada em que dia do mês rodar.
+  await sql("update house_billing_plan set started_on = started_on - 40, billing_day = least(28, extract(day from (now() at time zone 'America/Sao_Paulo')::date + 3)::int) where house_id=$1", [hid]); await tempo("update platform_charges set due_date = due_date - 40, period_start = period_start - 40, paid_at = paid_at - interval '40 days', created_at = created_at - interval '40 days', idempotency_key = idempotency_key || ':antiga' where house_id=$1"); await sql("select platform_billing_tick()");
   await tempo("update platform_charges set due_date = (now() at time zone 'America/Sao_Paulo')::date - 10 where house_id=$1 and status in ('aberta','vencida')"); await sql("select platform_billing_tick()");
   expect(await um("select suspended, total from house_billing_state where house_id=$1", [hid])).toMatchObject({ suspended: true, total: false }); await casa.goto("/"); await expect(casa.getByText(/suspens|fatura vencida|em atraso/i).first()).toBeVisible();
   await tempo("update platform_charges set due_date = (now() at time zone 'America/Sao_Paulo')::date - 60 where house_id=$1 and status='vencida'"); await sql("select platform_billing_tick()"); expect((await um("select total from house_billing_state where house_id=$1", [hid])).total).toBe(true);

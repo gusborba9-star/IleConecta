@@ -35,7 +35,7 @@ Correções sobre a versão anterior: a `main` **não** estava protegida em 25/1
 | 15 | Backup | **cópia real no B2 e restauração 49 de 49** (28/12) | cópia automática | **no ar desde 29/12**, de 3 em 3 h | baixo | #441: conta B2, prova, chaves; depois P2 | conta B2 | feito | conta, chaves, janela, execução | restauração `aprovado: true` |
 | 16 | RLS e permissões | 153 tabelas com RLS; visitante não escreve em nenhuma | idem | — | — | — | — | — | — | linha da consulta |
 | 17 | Assessor de segurança | 83 informes (tabelas fechadas de propósito); 338 avisos de função privilegiada, todas com caminho fixo e checagem própria (auditadas em 25/12); senha vazada desligada | só a senha vazada pendente | exige plano Pro | baixo | ligar no Pro | item 24 | — | plano | aviso some |
-| 18 | Auth | 9 contas, 0 com segundo fator | dono em aal2 | conta do dono só com senha | médio | P10 | 11, 12, 13 | feito | cadastrar | sem o fator, ação sensível recusada |
+| 18 | Auth | 9 contas, 0 com segundo fator | dono em aal2 | conta do dono só com senha | médio | P10 | 11, 12, 13 | feito; telas do dono completas em 30/12 (0258) | cadastrar dois aplicativos e ligar | sem o fator, ação sensível recusada |
 | 19 | Storage e Realtime | 8 buckets com limite e tipos, 3 privados; 2 tabelas publicadas | idem | — | — | — | — | — | — | igual ao repositório |
 | **Stripe** | | | | | | | | | | |
 | 20 | Cobrança automática (V1) | **20/20** com Stripe TEST real | idem | — | — | — | — | — | — | execução 51878564317 |

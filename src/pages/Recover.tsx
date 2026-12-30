@@ -5,6 +5,8 @@ import { Button, Card, Input, Label } from "@/components/base";
 import PasswordInput from "@/components/base/PasswordInput";
 import { MIN_PASSWORD_LENGTH, translateAuthError } from "@/lib/remoteAuth";
 import { supabase } from "@/lib/supabase";
+import MfaChallenge from "@/components/account/MfaChallenge";
+import { isMfaRequired } from "@/lib/mfaCore.js";
 
 const COOLDOWN_MS = 60_000;
 
@@ -63,6 +65,15 @@ export function ResetPassword() {
     return () => { sub.subscription.unsubscribe(); clearTimeout(t); };
   }, []);
 
+  // Conta com segundo fator: o Auth só troca a senha depois do código (sem isso, tomar o e-mail bastaria para tomar a conta).
+  const [needCode, setNeedCode] = useState(false);
+  useEffect(() => {
+    if (!ready || !supabase) return;
+    let alive = true;
+    void supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => { if (alive && data?.nextLevel === "aal2" && data.currentLevel !== "aal2") setNeedCode(true); });
+    return () => { alive = false; };
+  }, [ready]);
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy || !supabase) return;
@@ -71,6 +82,7 @@ export function ResetPassword() {
     setBusy(true);
     const { error } = await supabase.auth.updateUser({ password: pw });
     setBusy(false);
+    if (isMfaRequired(error)) setNeedCode(true);
     if (error) return void toast.error(translateAuthError(error.message));
     toast.success("Senha alterada.");
     nav("/", { replace: true });
@@ -87,7 +99,14 @@ export function ResetPassword() {
             <Link to="/recuperar-senha" className="text-sm text-primary font-semibold hover:underline">Pedir novo link</Link>
           </>
         )}
-        {ready && (
+        {ready && needCode && (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">Sua conta usa o segundo fator. Digite o código do aplicativo autenticador para poder criar a nova senha.</p>
+            <MfaChallenge label="Continuar" onDone={() => setNeedCode(false)} />
+            <p className="text-xs text-muted-foreground">Perdeu o aplicativo? <Link to="/seguranca" className="text-primary font-semibold hover:underline">Pedir a recuperação do segundo fator</Link></p>
+          </div>
+        )}
+        {ready && !needCode && (
           <form onSubmit={submit} className="space-y-3">
             <div><Label htmlFor="rp-pw">Nova senha</Label><PasswordInput id="rp-pw" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} required /></div>
             <div><Label htmlFor="rp-pw2">Repita a senha</Label><PasswordInput id="rp-pw2" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} required /></div>

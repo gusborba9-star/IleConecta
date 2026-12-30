@@ -19,7 +19,8 @@ export default function TopBar() {
   const { currentUser, logout, isRemoteAuth } = useApp();
   const staff = useStaffLink(isRemoteAuth && currentUser?.type !== "commercial" ? currentUser?.id : undefined);
   const hasVideo = useVideoNav(isRemoteAuth ? currentUser?.id : undefined, currentUser?.type === "commercial");
-  const { isAdmin } = usePlatformConfig();
+  const { isAdmin: adminOk, mfaPending } = usePlatformConfig();
+  const isAdmin = adminOk || mfaPending; // falta só o segundo fator: o caminho continua no menu e o painel pede o código
   const nav = useNavigate();
   const onDiscover = useLocation().pathname.startsWith("/descobrir"); // lá a página tem a própria busca: um campo só
   const [menu, setMenu] = useState(false);

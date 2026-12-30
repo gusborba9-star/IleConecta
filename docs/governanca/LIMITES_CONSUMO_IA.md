@@ -10,7 +10,7 @@
 | Franquia oficial por plano | 100 / 500 / 1.700 / 3.400 mensagens | decisão do proprietário de 24/11/2026; contagem no banco | em produção |
 | Cache de prefixo (menos tokens repetidos) | #411 | `assistant-chat` v65 versionada | **não publicada** (autorização) |
 | **Orçamento da IA** | teto de US$ 15 no mês e US$ 1,50 no dia, com reserva antes de cada chamada | migration 0251, `aiBudget.js`, tela Orçamento da IA | **testado; entra com as janelas A e B** |
-| Limite da chave no provedor | aprovado para o piloto: US$ 30 por mês, na própria chave | painel do OpenRouter | **ação do proprietário**: vale já, antes das janelas |
+| Limite da chave no provedor | aprovado para o piloto: US$ 30 por mês, na própria chave | painel do OpenRouter | **feito em 29/12/2026** (US$ 30 por mês, conferido na tela da chave) |
 
 ## Orçamento da IA (0251)
 **O que estava errado:** a franquia contava só a resposta entregue. Resposta descartada, refeita, tempo esgotado, Conecta e teste do painel custavam e não apareciam em lugar nenhum. Não havia teto geral.

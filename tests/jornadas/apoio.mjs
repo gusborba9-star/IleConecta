@@ -1,4 +1,5 @@
 // Apoio das jornadas: contas, controle da bancada e vigilância (toda recusa da API ou erro na página que a jornada não esperava faz o teste falhar).
+import { createHmac } from "node:crypto";
 import { existsSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 /** Jornadas que o código publicado hoje ainda reprova (corrigidas no repositório; entram no ar com `payments` e `platform-billing`). Só são puladas no ensaio com as funções antigas (JORNADA_FUNCOES), para não esconder o resto. */
@@ -68,3 +69,5 @@ export async function confirmarContratacao(page, botao) {
   for (const i of await d.locator("input[id^=ans-]").all()) await i.fill("Resposta da pessoa");
   for (const c of await d.getByRole("checkbox").all()) await c.check(); await d.getByRole("button", { name: botao }).click();
 }
+/** Faz o papel do aplicativo autenticador: o código de 6 números daquele segredo naquele instante. */
+export const totp = (seg, quando = Date.now()) => { const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = ""; for (const c of seg.replace(/=+$/, "")) bits += abc.indexOf(c).toString(2).padStart(5, "0"); const k = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2))), m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(Math.floor(quando / 30000))); const h = createHmac("sha1", k).update(m).digest(), o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, "0"); };

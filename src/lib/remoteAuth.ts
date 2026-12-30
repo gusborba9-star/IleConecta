@@ -37,6 +37,7 @@ export function translateAuthError(message: string | undefined): string {
   if (m.includes("different from the old password") || m.includes("same_password")) {
     return "A nova senha precisa ser diferente da senha atual. Escolha outra.";
   }
+  if (m.includes("aal2 session")) return "Confirme o segundo fator (código do aplicativo) antes de trocar a senha.";
   if (m.includes("password") && (m.includes("least") || m.includes("weak") || m.includes("short"))) {
     return `A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`;
   }

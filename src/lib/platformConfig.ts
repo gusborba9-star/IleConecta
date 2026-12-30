@@ -21,6 +21,14 @@ export async function fetchIsAdmin(): Promise<boolean> {
   return !error && data === true;
 }
 
+/** true quando a exigência está ligada e esta sessão ainda não confirmou o segundo fator. */
+export async function fetchMfaPending(): Promise<boolean> {
+  if (!supabase) return false;
+  const { data, error } = await supabase.rpc("my_mfa_status");
+  const s = data as { enforced?: boolean; aal2?: boolean } | null;
+  return !error && s?.enforced === true && s.aal2 !== true;
+}
+
 /** O que esta conta pode na administração (dono, módulos). Quem decide de verdade é o banco; isto só ajusta a tela. */
 export async function fetchAdminAccess(): Promise<AdminAccess> {
   if (!supabase) return NO_ACCESS;

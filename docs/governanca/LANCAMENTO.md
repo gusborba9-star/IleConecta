@@ -1,4 +1,4 @@
-# Lançamento: o que está pronto, o que falta e em que ordem — 26/12/2026
+# Lançamento: o que está pronto, o que falta e em que ordem — 30/12/2026
 
 Documento de comando da reta final. O confronto requisito a requisito está em `CONFRONTO_BLUEPRINT.md`. A divergência item a item entre plataformas continua em `MATRIZ_NIVELAMENTO.md`.
 
@@ -6,21 +6,21 @@ Documento de comando da reta final. O confronto requisito a requisito está em `
 Estados: **código** pronto · **CI** testado, com fornecedores simulados · **externo** testado com o fornecedor real em teste · **no ar** publicado · **provado** em produção.
 | Objetivo | Feito | Falta | Depende de |
 |---|---|---|---|
-| 1. Produto | 25 de 25 critérios do Blueprint: código e CI; site no ar | pôr no ar as partes que esperam o banco e as funções | objetivo 4 |
-| 2. Segurança | isolamento entre casas, RLS, exclusão de conta e auditoria: código e CI | segundo fator do dono; senha vazada recusada (Pro); varredura de segredos | janelas; dono |
+| 1. Produto | 25 de 25 critérios do Blueprint: código e CI; site no ar | nada de construção; ~~pôr no ar as partes que esperavam o banco e as funções~~ (feito) | — |
+| 2. Segurança | isolamento entre casas, RLS, exclusão de conta e auditoria: código e CI | segundo fator do dono (telas prontas, falta cadastrar e ligar); senha vazada recusada (Pro); varredura de segredos | dono |
 | 3. Backup | **cópia real, restauração 53 de 53 e cópia automática no ar (29/12)**; 7 dias de medição | ~~prova descartável → buckets → cópia real → restauração comprovada~~ (feitos) → ~~cópia automática~~ (feita) | nada; medição até 06/01 |
-| 4. Nivelamento | 23 migrations e 9 funções prontas; estados entre janelas ensaiados | janelas A, B e C; ajustes no GitHub e na Vercel | objetivo 3 |
-| 5. Financeiro | os dois defeitos (reembolso pendente e cartão automático): corrigidos em código e CI; cobrança automática: externo, 20/20; venda, comissão, reembolso e disputa: externo, 68/68 | publicado nas janelas B e C; H2 no publicado aprovado em 29/12 (0257 aplicada); cobrança real mínima | objetivo 4 |
-| 6. Lançamento | desempenho remedido e no ar; custos projetados (`CUSTOS_E_MARGEM.md`); orçamento da IA em código e CI | Pro, Stripe LIVE, textos jurídicos, teto de IA | dono; advogado |
+| 4. Nivelamento | **janelas A, B e C feitas (28 e 29/12)**: banco, 10 funções e site iguais ao repositório | ajustes no GitHub e na Vercel (`MATRIZ_NIVELAMENTO.md` §2.1) | dono |
+| 5. Financeiro | os dois defeitos (reembolso pendente e cartão automático): corrigidos em código e CI; cobrança automática: externo, 20/20; venda, comissão, reembolso e disputa: externo, 68/68 | ~~publicar; H2~~ (feitos em 29/12, com a 0257); cobrança real mínima | conta LIVE |
+| 6. Lançamento | desempenho remedido e no ar; custos projetados (`CUSTOS_E_MARGEM.md`); orçamento da IA em código e CI | Pro, Stripe LIVE, textos jurídicos; ~~teto de IA~~ (US$ 30 por mês, feito em 29/12) | dono; advogado |
 
-**Caminho crítico:** ~~conta B2 → restauração comprovada → janela A → B → C~~ (feitos em 28 e 29/12) → H2 (Stripe TEST) → Pro e LIVE → abertura.
+**Caminho crítico:** ~~conta B2 → restauração comprovada → janela A → B → C → H2 (Stripe TEST)~~ (feitos em 28 e 29/12) → **segundo fator do dono** → Pro e LIVE → abertura.
 
 **Sequência executável dos objetivos 3, 4 e 5:** `ROTEIRO_OPERACIONAL_3_4_5.md`.
 
 ## 1. As cinco categorias
 **Produto implementado.** Todos os módulos do Blueprint previstos para a abertura: contas, casas, descoberta, comunidade, serviços, rituais, agenda, proposta no chat, pagamentos, reembolsos, comissões, planos, créditos, equipe, membros, assistente, Conecta, destaque, suporte, moderação, recuperação de acesso, exclusão de conta, vídeo e administração.
 
-**Produto validado.** 76 jornadas no navegador, com login, API, banco e funções reais; Stripe, IA, e-mail e vídeo simulados (seção 2). Repetidas com o banco como está hoje em produção (0230), onde o segundo fator ainda não existe. Com Stripe TEST real: cobrança automática, 20/20; venda, comissão, reembolso, disputa e conciliação, 68/68.
+**Produto validado.** Jornadas no navegador (12 arquivos), com login, API, banco e funções reais; Stripe, IA, e-mail e vídeo simulados (seção 2). Com Stripe TEST real: cobrança automática, 20/20; venda, comissão, reembolso, disputa e conciliação, 68/68.
 
 **Código pronto e onde ele está.**
 | O quê | Onde entra |
@@ -51,42 +51,37 @@ Estados: **código** pronto · **CI** testado, com fornecedores simulados · **e
 | Vídeo | casa e membro entram na sala (fornecedor simulado) |
 | Tempo real | mensagem e aviso chegam na hora a quem deve e a mais ninguém (servidor real do Supabase, no CI) |
 | Moderação | promessa garantida: orientação, advertência, contestação, só aquele anúncio sai e volta ao corrigir; publicação e comentário denunciados saem com motivo e a casa contesta |
-| Segurança | segundo fator, bloqueio por senha errada, contato externo recusado no Grátis, sem envio a terceiros |
+| Segurança | segundo fator completo (dois aplicativos, exigência, aparelho perdido, troca de senha), bloqueio por senha errada, contato externo recusado no Grátis, sem envio a terceiros |
 
-Provas: `npm run test:jornadas` 62/62 · unitários 1377/1377 · Connect 128/128 · rotina completa do banco, funções, financeiro e backup 192/192.
+Provas: jornadas, unitários e telas nos 10 checks do GitHub a cada PR · Connect 128/128 · rotina completa do banco, funções, financeiro e backup 192/192.
 
 ## 3. O que falta testar, e só dá com o serviço real
 | Teste | Depende de | Aceite |
 |---|---|---|
-| Vendas, reembolso, disputa e comissão no Stripe TEST (H2) | janela C | toda linha do roteiro com o esperado e confronto sem divergência nova |
 | Vídeo com 3 aparelhos e contagem de minutos | proprietário | `ROTEIRO_TESTE_VIDEO.md`; só trava a venda do Plus |
-| Resposta da IA real em 20 perguntas típicas | teto de gasto (J9) | nenhuma resposta inventada sobre preço ou regra |
+| Resposta da IA real em 20 perguntas típicas | nada (teto feito em 29/12) | nenhuma resposta inventada sobre preço ou regra |
 | Uma cobrança real mínima, devolvida | conta LIVE | conciliada nos dois livros |
 
 ## 4. Bloqueadores reais
 1. Backup real restaurado com sucesso. **Feito em 28/12/2026.**
-2. Janelas A, B e C executadas.
-3. H2 aprovada.
-4. Conta Stripe LIVE no nome do operador definitivo (PF ou CNPJ) e webhooks.
+2. Janelas A, B e C executadas. **Feito em 28 e 29/12/2026.**
+3. H2 aprovada. **Feito em 29/12/2026** (cancelamento e abertura de contestação).
+4. Conta Stripe LIVE no nome do operador definitivo e webhooks. A conta real existe no CPF; a abertura do CNPJ começou em 29/12 (falta o contador confirmar as atividades).
 5. Supabase Pro e Vercel Pro.
 6. Termos, Política e preços aprovados (`docs/legal/ABERTURA_JURIDICA.md`: J1 a J6, J9, J10).
-7. Conta do dono com segundo fator.
+7. Conta do dono com segundo fator (dois aplicativos e exigência ligada).
 
 ## 5. Cronograma integrado
-D0 = dia em que a conta de backup existir. Prazos de trabalho, não promessa: dependem das suas janelas.
+Prazos de trabalho, não promessa. Feitos: conta B2, prova, backup real, restauração, janelas A, B e C, H2, cópia automática e teto de IA (28 e 29/12).
 | Quando | Operação (caminho crítico) | Em paralelo |
 |---|---|---|
-| agora | conta B2 | advogado; decisões J1 a J9; Vercel Authentication; varredura de segredos; checks obrigatórios |
-| D0 a D1 | prova sintética, backup real, restauração | abertura do CNPJ, se for o caso; conta Stripe LIVE |
-| D2 | janela A | minutas viram texto final |
-| D3 | janela B | teste de vídeo com 3 aparelhos |
-| D4 | janela C | teto de IA; 20 perguntas à assistente |
-| D5 a D6 | H2 e segundo fator do dono | material de divulgação |
-| D7 a D8 | **transição única** (abaixo) | — |
-| D9 | abertura para casas convidadas | acompanhamento diário |
-| D9 + 30 | 0236 e 0237 | desconto no Pix, Plus |
+| agora | segundo fator do dono | contador e CNPJ; advogado (Termos, Política, marca); preços finais; 20 perguntas à assistente; vídeo com 3 aparelhos |
+| até 06/01 | 7 dias de cópia automática dentro de 3h30 | contestação de teste vence em 06/01 |
+| com CNPJ, textos e preços prontos | **transição única** (abaixo) | material de divulgação |
+| dia seguinte | abertura para casas convidadas | acompanhamento diário |
+| 30 dias depois | 0236 e 0237 | desconto no Pix, Plus |
 
-**Caminho crítico:** conta B2 → restauração provada → A → B → C → H2 → transição. O advogado e a conta LIVE correm em paralelo e podem virar o gargalo se começarem tarde.
+**O gargalo agora é externo:** CNPJ, textos do advogado, preços e conta LIVE.
 
 ### Transição única (um dia, nesta ordem; qualquer falha para e volta)
 1. Backup novo e restauração conferida.
