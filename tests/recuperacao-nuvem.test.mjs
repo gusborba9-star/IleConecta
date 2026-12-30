@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import vm from "node:vm";
 import { spawnSync } from "node:child_process";
-import vigia, { decidir, rpoDoDia, rodar, INTERVALO_H, LIMITE_MIN } from "../infra/vigia/vigia.js";
+import vigia, { decidir, rpoDoDia, rodar, INTERVALO_H, LIMITE_MIN, sinalDeVida } from "../infra/vigia/vigia.js";
 import { retratoDoTexto, objetosDoEsquema, aplainar, travasDosLivros } from "../scripts/backup/ensaio_restauracao.mjs";
 import { destinatarios } from "../scripts/backup/destinatarios.mjs";
 const semComentario = (f) => readFileSync(f, "utf8").replace(/^\s*#.*$/gm, ""), bk = semComentario(".github/workflows/backup-horario.yml"), rs = semComentario(".github/workflows/restauracao-nuvem.yml");
@@ -92,4 +92,18 @@ test("livros: exige na restauração as travas da origem, sem desculpa para trav
   const depois = travasDosLivros(plat + g(L, "DELETE OR UPDATE", "ledger_imutavel") + g(L, "TRUNCATE", "ledger_imutavel") + g(P, "TRUNCATE", "ledger_imutavel"), h("0230") + h("0238")); assert.deepEqual(depois, { travas: { [L]: ["update", "delete", "truncate"], [P]: ["update", "delete", "truncate"] }, faltas: [], avisos: [] });
   assert.equal(travasDosLivros(plat, h("0238")).faltas.length, 4, "migration aplicada e trava sumida: reprova"); assert.equal(travasDosLivros("", h("0230")).faltas.length, 2, "o livro da plataforma nunca pode voltar sem trava");
   assert.deepEqual(travasDosLivros(plat + g(L, "DELETE OR UPDATE", "outra_funcao"), h("0230")).travas[L], [], "gatilho de outra função não conta como trava");
+});
+
+test("vigia: sinal de vida uma vez por semana, com a situação real; e-mail que falha é tentado de novo", async () => {
+  const a = T("2027-01-04T12:07:00Z"), DIA = 86400000, u = { quando: new Date(a - 5 * 60000).toISOString() }, r = { quando: new Date(a - 3 * DIA).toISOString(), aprovado: true };
+  assert.match(sinalDeVida({ agora: a, ultimo: u, restauracao: r }), /há 5 minutos.*há 3 dia\(s\): aprovada[^]*Se ele parar de chegar/); assert.equal(sinalDeVida({ agora: a, ultimo: u, restauracao: r, anterior: a - 6 * DIA }), null); assert.ok(sinalDeVida({ agora: a, ultimo: u, restauracao: r, anterior: a - 7 * DIA }));
+  assert.match(sinalDeVida({ agora: a, ultimo: null, restauracao: { ...r, aprovado: false } }), /Nenhuma cópia.*REPROVADA/);
+});
+test("vigia: prova aprovada há pouco dispensa o pedido do mês; antiga ou reprovada, não", async () => {
+  const real = globalThis.fetch; try { for (const [dias, aprovado, pede] of [[3, true, 0], [24, true, 0], [26, true, 1], [3, false, 1], [null, null, 1]]) {
+    const t = T("2027-01-04T12:07:00Z"), m = new Map(dias === null ? [] : [["estado/restauracao.json", JSON.stringify({ quando: new Date(t - dias * 86400000).toISOString(), aprovado })]]), idas = []; let email = 500;
+    const b = { get: async (k) => (m.has(k) ? { text: async () => m.get(k) } : null), put: async (k, v) => void m.set(k, v), list: async () => ({ objects: [] }) }, env = { EVIDENCIAS: b, REPOSITORIO: "x/y", LIGADA: "sim" };
+    globalThis.fetch = async (x, o) => { idas.push([x, o.body]); return new Response(null, { status: x.includes("resend") ? email : 204 }); };
+    await rodar(env, t); assert.equal(idas.filter(([x]) => x.includes("restauracao-nuvem")).length, pede, `${dias} ${aprovado}`); assert.equal(JSON.parse(m.get("estado/vigia.json")).vivo_em, null, "não entregue: não conta");
+    email = 200; const vivos = () => idas.filter(([, c]) => /vigia está ativa/.test(c)).length, n = vivos(); await rodar(env, t + 8 * 60000); assert.equal(vivos(), n + 1); await rodar(env, t + 23 * 60000); assert.equal(vivos(), n + 1); } } finally { globalThis.fetch = real; }
 });
