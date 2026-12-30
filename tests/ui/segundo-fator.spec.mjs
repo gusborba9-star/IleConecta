@@ -41,3 +41,8 @@ test("acesso corrompido no aparelho: a tela avisa e deixa tentar de novo, sem fi
   const erros = []; page.on("pageerror", (e) => erros.push(e.message)); await setup(page); await page.addInitScript((s) => localStorage.setItem("sb-sb-auth-token", JSON.stringify(s)), { ...SESSION, access_token: "aaa.bbb.ccc" }); await page.goto("/seguranca");
   await expect(page.getByText("Não foi possível consultar o segundo fator agora.")).toBeVisible(); await page.getByRole("button", { name: "Tentar de novo" }).click(); await expect(page.getByText("Não foi possível consultar o segundo fator agora.")).toBeVisible(); expect(erros).toEqual([]);
 });
+test("todo mundo chega à Segurança pelo menu, sem saber o endereço: cliente e casa no celular, e no computador", async ({ page }) => {
+  await setup(page, { extra: { admin_my_access: { admin: false, owner: false, perms: [] } } }); await page.goto("/"); await page.getByRole("button", { name: "Menu da conta" }).click(); const m = page.getByRole("dialog", { name: "Menu" }); await expect(m.getByRole("link", { name: "Segurança da conta" })).toHaveCount(1); await noHScroll(page);
+  await m.getByRole("link", { name: "Segurança da conta" }).click(); await expect(page).toHaveURL(/\/seguranca$/); await expect(page.getByText("Segundo fator (aplicativo autenticador)")).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 }); await page.goto("/"); await page.getByRole("button", { name: "Menu da conta" }).click(); await page.getByRole("button", { name: "Segurança da conta" }).click(); await expect(page).toHaveURL(/\/seguranca$/);
+});
