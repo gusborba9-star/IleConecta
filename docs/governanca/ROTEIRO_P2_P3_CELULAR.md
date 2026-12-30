@@ -56,9 +56,10 @@ Os segredos `EVIDENCIA_*` e o segundo bucket ficam para a fase C (cópia de hora
 | C2 🔒 | você | GitHub, ambientes `backup` **e** `restauracao`: `EVIDENCIA_ACCESS_KEY_ID` e `EVIDENCIA_SECRET_ACCESS_KEY` (a chave de C1) | *Conferir segredos do P2* verde nos dois |
 | C3 | Claude | uma cópia manual, para provar que a evidência é gravada | "evidência da cópia gravada" |
 | C4 🔒 | você | GitHub: token granular, só `IleConecta`, só *Actions: Read and write*, 90 dias. Resend: chave *Sending access* | — |
-| C5 🔒 | você | Cloudflare (plano grátis): Workers, importar o repositório, pasta `infra/vigia`; seis *Secrets*, com `LIGADA` por último | publicação verde |
+| C5 🔒 | você | Cloudflare (plano grátis): conta com segundo fator e o conector no Claude, que publica `infra/vigia` conferindo a assinatura de cada arquivo; cinco *Secrets* e, só em C7, `LIGADA` | nomes conferidos |
 | C6 🔒 | Claude | `backup_janela_agendar.sql` no banco | duas rotinas ativas |
 | C7 🔒 | você | GitHub: tirar a aprovação do ambiente `backup` (a de `restauracao` fica) e criar a variável **do repositório** `BACKUP_ATIVO` = `true` | — |
 | C8 | Claude | acompanhar as primeiras cópias e os 7 dias de medição | `rpo/` dentro do limite |
 
+**Feito em 29/12/2026:** C1 a C5. A publicação é pelo conector, sem dar à Cloudflare acesso ao GitHub: **toda mudança em `infra/vigia` precisa ser publicada de novo** (e o ritmo, também no banco).
 A ordem importa: ligar a vigia antes de C2 geraria avisos falsos. **Desligar:** `LIGADA` = `nao`, `BACKUP_ATIVO` = `false` e os três comandos no fim de `backup_janela_agendar.sql`. A primeira cópia automática termina vermelha se a anterior for antiga: é o alarme de atraso, e a cópia vale.

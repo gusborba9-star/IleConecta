@@ -65,6 +65,7 @@ jobs:
           BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
           BACKUP_S3_REGION: us-east-1
           BACKUP_RESUMO_FILE: /tmp/resumo-backup.json
+          BACKUP_ORIGEM: ${{ inputs.origem }}
           BACKUP_LIBERAR_LIMPEZA: ${{ inputs.liberar_limpeza && 'true' || 'false' }}
         run: node scripts/backup/backup_horario.mjs
       - name: Encerrar a janela do banco (também em falha ou cancelamento)

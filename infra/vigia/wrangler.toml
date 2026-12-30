@@ -1,4 +1,4 @@
-# Vigia do backup. Publicada só pelo proprietário, depois de autorizada. Roteiro pelo celular: docs/governanca/ROTEIRO_P2_P3_CELULAR.md, fase C.
+# Vigia do backup. Publicada em 29/12/2026 pelo conector da Cloudflare, com autorização: mudou algo nesta pasta, publicar de novo. Roteiro pelo celular: docs/governanca/ROTEIRO_P2_P3_CELULAR.md, fase C.
 # Nenhum segredo aqui. No painel da Cloudflare, tipo "Secret": LIGADA, TOKEN_GITHUB, CHAVE_EMAIL, AVISO_PARA, EVIDENCIA_ACCESS_KEY_ID, EVIDENCIA_SECRET_ACCESS_KEY.
 # LIGADA fica fora deste arquivo de propósito: toda publicação reescreve as variáveis daqui, e a vigia seria desligada em silêncio a cada atualização da main. Sem ela, a vigia não age.
 name = "ileconecta-vigia-backup"
