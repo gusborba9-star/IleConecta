@@ -20,6 +20,8 @@ import PromoLimitsCard from "@/components/admin/PromoLimitsCard";
 import VideoCard from "@/components/admin/VideoCard";
 import AdminRecoveryCard from "@/components/admin/AdminRecoveryCard";
 import AdminSecurityCard from "@/components/admin/AdminSecurityCard";
+import AdminMfaCard from "@/components/admin/AdminMfaCard";
+import MfaPanel from "@/components/account/MfaPanel";
 import StaffAuditCard from "@/components/admin/StaffAuditCard";
 import ReturningAccountsCard from "@/components/admin/ReturningAccountsCard";
 import SharedEmailAccountsCard from "@/components/admin/SharedEmailAccountsCard";
@@ -52,7 +54,7 @@ const INLINE = new Set<string>(["cadastros", "cidades", "funcionalidades", "alca
 const CARDS: Record<string, ReactNode> = {
   pendencias: <PendingCenterCard />, indicadores: <AdminIndicatorsCard />, equilibrio: <AdminEquityCard />, saude: <PlatformHealthCard />, emergencia: <MaintenanceCard />,
   suporte: <AdminSupport />, reembolsos: <AdminRefunds />, casas: <AdminHouseTimelineCard />, contas: <AdminUsers />, verificacao: <VerifyHouseCard />,
-  operador: <OperatorCard />, planos: <PlanMatrixCard />, "plano-das-casas": <HousePlansCard />, "vagas-destaque": <PromoLimitsCard />, video: <VideoCard />, recuperacao: <AdminRecoveryCard />, seguranca: <AdminSecurityCard />,
+  operador: <OperatorCard />, planos: <PlanMatrixCard />, "plano-das-casas": <HousePlansCard />, "vagas-destaque": <PromoLimitsCard />, video: <VideoCard />, recuperacao: <AdminRecoveryCard />, seguranca: <AdminSecurityCard />, "segundo-fator": <AdminMfaCard />,
   "equipe-da-casa": <StaffAuditCard />, "contas-voltaram": <ReturningAccountsCard />, "emails-em-comum": <SharedEmailAccountsCard />, "mesma-pessoa": <SamePersonSignalsCard />,
   avaliacoes: <ReportedReviewsCard />, "denuncias-chat": <ChatReportsCard />, moderacao: <AdminModerationCard />, "denuncias-conteudo": <ContentReportsCard />, momentos: <MomentReportsCard />, musicas: <MusicLibraryCard />,
   avisos: <AdminAnnounceCard />, "cpf-cnpj": <AdminTaxIdCard />,
@@ -134,7 +136,7 @@ function Home({ access }: { access: ReturnType<typeof usePlatformConfig>["access
 
 /** Painel admin estilo CRM: menu lateral (computador), barra de ícones embaixo (celular), tela inicial com caminho para tudo e uma tela por assunto, sempre com Voltar. */
 export default function AdminShell() {
-  const { isAdmin, access } = usePlatformConfig();
+  const { isAdmin, access, mfaPending } = usePlatformConfig();
   const [params] = useSearchParams();
   const nav = resolveNav(access, params.get("s"), params.get("c"));
   const headRef = useRef<HTMLDivElement>(null);
@@ -149,6 +151,14 @@ export default function AdminShell() {
     headRef.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
   }, [key, hasFocus]);
 
+  if (!isAdmin && mfaPending)
+    return (
+      <div className="mx-auto max-w-lg space-y-3">
+        <h1 className="flex items-center gap-2 font-display text-2xl font-bold"><ShieldCheck className="h-6 w-6 text-primary" aria-hidden /> Confirme o segundo fator</h1>
+        <p className="text-sm text-muted-foreground">O painel da administração exige o código do aplicativo autenticador nesta entrada.</p>
+        <MfaPanel />
+      </div>
+    );
   if (!isAdmin) return <Admin screen="historico" />;
   const currentModule = nav.kind === "module" || nav.kind === "screen" ? nav.module.id : null;
   const back = nav.kind === "screen" && !nav.single ? adminTo(nav.module.id) : adminTo();

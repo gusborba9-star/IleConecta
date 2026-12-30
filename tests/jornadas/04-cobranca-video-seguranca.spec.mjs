@@ -1,10 +1,8 @@
 // Vida da casa ao longo do tempo: mensalidade que vence, bloqueio e volta ao pagar; vídeo com membro; Momento em foto; regra do plano Grátis; senha esquecida e segundo fator.
 import { test, expect, devices } from "@playwright/test";
-import { createHmac } from "node:crypto";
-import { cadastrar, aceitar, entrar, vigiar, isolar, semRecusas, pagar, dispensarPalavra, sql, um, estado, ctl, SENHA, API } from "./apoio.mjs";
+import { cadastrar, aceitar, entrar, vigiar, isolar, semRecusas, pagar, dispensarPalavra, sql, um, estado, ctl, SENHA, API, totp } from "./apoio.mjs";
 const t = Date.now().toString(36), CASA = `delta${t}@x.test`, CLI = `bia${t}@x.test`;
 let casa, cli, pg = {}, erros = {}, dono, hid, uid;
-const totp = (seg, quando = Date.now()) => { const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"; let bits = ""; for (const c of seg.replace(/=+$/, "")) bits += abc.indexOf(c).toString(2).padStart(5, "0"); const k = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2))), m = Buffer.alloc(8); m.writeBigUInt64BE(BigInt(Math.floor(quando / 30000))); const h = createHmac("sha1", k).update(m).digest(), o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, "0"); };
 /** O banco recusa mudar vencimento de fatura (é regra); para "passar o tempo" a bancada desliga os gatilhos só durante o ajuste. */
 const tempo = (q) => sql(`set session_replication_role = replica; ${q.replaceAll("$1", `'${hid}'`)}; set session_replication_role = origin`);
 test.describe.configure({ mode: "serial" });

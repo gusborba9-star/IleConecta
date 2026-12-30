@@ -1,3 +1,4 @@
+import MfaDialog from "@/components/account/MfaDialog";
 import RouteTitle from "@/components/layout/RouteTitle";
 import { Suspense, lazy, useEffect } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
@@ -170,6 +171,7 @@ export default function App() {
       <Route path="*" element={<NotFound />} />
     </Routes>
     </Suspense>
+    <MfaDialog />
     </TelaComErro>
     </ConfirmProvider>
   );
