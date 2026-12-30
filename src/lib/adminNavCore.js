@@ -29,7 +29,7 @@ export const ADMIN_SCREENS = [
   { id: "video", module: "plataforma", title: "Reuniões por vídeo", desc: "Limites, minutos e estado do vídeo.", keys: "video reuniao sala minutos plus", need: "dono" },
   { id: "recuperacao", module: "plataforma", title: "Recuperação de acesso", desc: "Trocar o e-mail de quem perdeu o acesso.", keys: "email senha acesso conta perdi", need: "dono" },
   { id: "seguranca", module: "plataforma", title: "Segurança: \"Não fui eu\"", desc: "Avisos de alteração que a pessoa não reconhece.", keys: "nao fui eu invasao alerta", need: "dono" },
-  { id: "segundo-fator", module: "plataforma", title: "Segundo fator", desc: "Exigir o código do aplicativo e liberar quem perdeu o aparelho.", keys: "mfa 2fa autenticador codigo seguranca recuperacao aplicativo", need: "dono" },
+  { id: "segundo-fator", module: "plataforma", title: "Segundo fator", desc: "Seu aplicativo, a exigência na plataforma e quem perdeu o aparelho.", keys: "mfa 2fa autenticador codigo seguranca recuperacao aplicativo", need: "dono" },
   // Equipe e contas
   { id: "equipe-da-casa", module: "equipe", title: "Histórico da equipe de uma casa", desc: "Quem entrou e saiu da equipe de uma casa.", keys: "colaborador auditoria", need: "indicadores" },
   { id: "contas-voltaram", module: "equipe", title: "Contas que voltaram após exclusão", desc: "Cadastros novos de quem já tinha excluído a conta.", keys: "reutilizada recadastro", need: "comunicacao" },

@@ -22,7 +22,7 @@ test("contas e dono da plataforma", async () => {
 });
 test("sem aplicativo o dono não liga a exigência; desistir do cadastro no meio não atrapalha o próximo", async () => {
   await adm.goto("/admin?s=plataforma&c=segundo-fator"); await expect(adm.getByText("Não exigido")).toBeVisible(); await expect(adm.getByRole("button", { name: "Exigir o segundo fator" })).toHaveCount(0);
-  await adm.getByRole("link", { name: "cadastre o seu aplicativo" }).click(); await expect(adm).toHaveURL(/seguranca/);
+  await expect(adm.getByText(/primeiro cadastre o seu aplicativo no quadro acima/)).toBeVisible();
   await adm.getByRole("button", { name: "Ativar segundo fator" }).click(); await expect(adm.getByAltText("QR code do segundo fator")).toBeVisible(); await adm.getByRole("button", { name: "Cancelar", exact: true }).click(); await expect(adm.getByRole("button", { name: "Ativar segundo fator" })).toBeVisible(); expect((await fatores(dono)).n).toBe(0);
   await adm.getByRole("button", { name: "Ativar segundo fator" }).click(); await expect(adm.getByAltText("QR code do segundo fator")).toBeVisible(); await adm.reload(); // fechou o app no meio: sobra um cadastro sem confirmar
   await adm.getByRole("button", { name: "Ativar segundo fator" }).click(); s1 = await segredo(adm); await digita(adm, totp(s1)); await expect(adm.getByText("Ativo", { exact: true })).toBeVisible(); expect(await fatores(dono)).toEqual({ v: 1, n: 1 });
@@ -37,6 +37,12 @@ test("entrada nova: o painel pede o código, recusa o errado e abre com o SEGUND
   const certo = totp(s2), errado = String((Number(certo) + 1) % 1e6).padStart(6, "0"); await digita(p, errado); await expect(p.getByText(/Código incorreto/)).toBeVisible();
   await digita(p, totp(s2)); await expect(p.getByRole("heading", { name: "Painel da administração" })).toBeVisible(); await p.reload(); await expect(p.getByRole("heading", { name: "Painel da administração" })).toBeVisible();
   await p.context().close(); await semRecusas([/^4\d\d POST .*\/factors\/.*\/verify/]);
+});
+test("troca de aparelho pelo painel: cadastra o novo, retira o antigo e o último nunca sai", async () => {
+  await adm.goto("/admin?s=plataforma&c=segundo-fator"); const l = adm.getByRole("list", { name: "Aplicativos cadastrados" }); await expect(l.getByRole("listitem")).toHaveCount(2); await adm.getByRole("button", { name: "Retirar Aplicativo 1" }).click(); await adm.getByRole("dialog").getByRole("button", { name: "Retirar", exact: true }).click(); await expect(adm.getByText("Aplicativo retirado.")).toBeVisible(); await expect.poll(async () => (await fatores(dono)).v).toBe(1);
+  // Se a entrada tinha sido feita com o aplicativo retirado, o painel pede o código do que ficou.
+  const campo = adm.getByRole("textbox", { name: "Código de 6 números" }); await expect(campo.or(l).first()).toBeVisible(); if (await campo.isVisible()) await digita(adm, totp(s2, Date.now() + 30000));
+  await expect(l.getByRole("listitem")).toHaveCount(1); await expect(adm.getByRole("button", { name: /^Retirar/ })).toHaveCount(0); await adm.getByRole("button", { name: "Adicionar outro aplicativo" }).click(); await digita(adm, totp(await segredo(adm))); await expect(l.getByRole("listitem")).toHaveCount(2); await expect(adm.getByText("Exigido", { exact: true })).toBeVisible(); await semRecusas();
 });
 test("casa sem segundo fator: a janela abre na própria tela, ela cadastra e repete a ação", async () => {
   await casa.goto("/recebimentos"); await casa.getByRole("button", { name: /Cadastrar recebimento/ }).click(); const d = casa.getByRole("dialog", { name: "Confirme que é você" }); await expect(d).toBeVisible(); await d.getByRole("button", { name: "Ativar segundo fator" }).click(); sc = await segredo(casa);
