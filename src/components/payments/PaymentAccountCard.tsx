@@ -1,8 +1,9 @@
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, Card } from "@/components/base";
 import { paymentsEnabledFor } from "@/lib/consents";
+import { useTermsRenewal } from "@/hooks/useTermsRenewal";
 import { fetchAccountStatus, startOnboarding, type AccountStatus } from "@/lib/payments";
 
 interface Props { ownerId: string; termsOk: boolean; /** Plano Grátis: sem a conta de recebimento a casa não publica serviço ou ritual com valor. */ required?: boolean; /** Início da casa: só mostra o cartão enquanto falta cadastrar (depois, fica em Recebimentos). */ hideWhenReady?: boolean; /** Tela Recebimentos: se os pagamentos ainda não foram liberados para a casa, explica em vez de ficar vazia. */ explainWhenOff?: boolean }
@@ -13,6 +14,8 @@ export default function PaymentAccountCard({ ownerId, termsOk, required = false,
   const [checked, setChecked] = useState(false);
   const [status, setStatus] = useState<AccountStatus | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const terms = useTermsRenewal(ownerId, "termos_casa", "Para cadastrar o seu recebimento, aceite os Termos de Uso da Casa.");
 
   const refresh = useCallback(async () => {
     const s = await fetchAccountStatus();
@@ -44,6 +47,8 @@ export default function PaymentAccountCard({ ownerId, termsOk, required = false,
 
   const go = async () => {
     setBusy(true);
+    // Só confere de novo quando a tela não achou o aceite: se ele existe, segue direto; se falta, a janela abre aqui mesmo.
+    if (!termsOk && !(await terms.ensure())) return setBusy(false);
     const error = await startOnboarding();
     if (error) {
       setBusy(false);
@@ -66,10 +71,10 @@ export default function PaymentAccountCard({ ownerId, termsOk, required = false,
           : "Para vender pela plataforma, cadastre a sua conta de recebimento no Stripe (dados e conta bancária). O dinheiro vai direto para você; a plataforma só retém a comissão."}
       </p>
       {required && !ready && <p className="text-sm font-medium mt-2">No plano Grátis, ative a sua conta de pagamento antes de publicar serviços ou rituais com valor.</p>}
-      {!termsOk && <p className="text-sm text-[hsl(var(--danger))] mt-2">Aceite antes os Termos de Uso da Casa, em <Link to="/termos" className="underline">Termos e normas</Link>.</p>}
-      {!ready && <Button className="mt-3" disabled={busy || !termsOk} onClick={() => void go()}>{busy ? "Abrindo…" : status?.registered ? "Continuar cadastro" : "Cadastrar recebimento"}</Button>}
+      {!ready && <Button className="mt-3" disabled={busy} onClick={() => void go()}>{busy ? "Abrindo…" : status?.registered ? "Continuar cadastro" : "Cadastrar recebimento"}</Button>}
       {status?.registered && !ready && <Button className="mt-3 ml-2" variant="outline" onClick={() => void refresh()}>Atualizar situação</Button>}
     </Card>
+    {terms.modal}
     </div>
   );
 }

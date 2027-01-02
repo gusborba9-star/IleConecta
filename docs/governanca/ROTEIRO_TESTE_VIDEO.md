@@ -7,7 +7,7 @@ Com 2 aparelhos reais o proprietário já tinha testado, e deu certo. Sem um ter
 
 - **Provado:** os três se veem e se ouvem; chat; destaque de quem fala; sair e voltar sem novo aceite; queda de conexão com retorno sozinho; expulsão; moderador e coanfitrião; sala de espera; ingresso pago, não pago e reembolsado; minutos, presença e planilha.
 - **Não provado, só com gente e aparelho de verdade:** eco, qualidade da imagem, 4G, bateria, iPhone/Safari, e a conta da LiveKit Cloud com três pessoas. O Daily também não foi testado aqui. No teste 5, a vaga paga foi gravada direto no banco: o pagamento em si é provado nas jornadas e no ensaio com a Stripe.
-- **Defeitos achados e corrigidos:** ROADMAP 218. A sala de espera depende da migration 0262.
+- **Defeitos achados e corrigidos:** ROADMAP 218. A sala de espera dependia da migration 0262, aplicada no mesmo dia.
 
 ## Antes de começar
 - Uma casa de teste no plano Plus (ou a casa de teste atual) e 3 contas: a da casa (titular) e dois convidados (contas de cliente de teste).

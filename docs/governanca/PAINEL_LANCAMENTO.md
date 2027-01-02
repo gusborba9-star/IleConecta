@@ -8,7 +8,7 @@ Estados: **testado** = provado localmente ou no CI · **pilha real** = provado n
 | Site | **no ar** sempre no SHA da `main` (cada integração publica sozinha; confira em `version.json`); domínio principal e `www` | Vercel, `version.json` |
 | Banco hospedado | **no ar** com as janelas A e C completas e a 0257; igual ao repositório, menos 0236 e 0237 (de propósito) e a 0233 (proibida) | impressão digital de tabelas, políticas, gatilhos, índices, restrições, permissões e 737 funções, 29/12; 105 migrations registradas (02/01) |
 | Migration 0261 (uma conversa só por par de pessoas) | testado com pedidos simultâneos · **no ar** desde 02/01/2027 | `verify_0261`; ROADMAP 214 |
-| Migration 0262 (sala de espera do vídeo) | testado · **pendente** de autorização; sem ela, convidado não passa do aviso quando a sala de espera está ligada | `verify_0262`; ROADMAP 218 |
+| Migration 0262 (sala de espera do vídeo) | testado · **no ar** desde 02/01/2027, função idêntica à testada | `verify_0262`; ROADMAP 218 |
 | Vídeo com 3 pessoas | **simulado** com o servidor LiveKit de verdade e três navegadores: 6 de 6 testes do roteiro | `tests/video/`; `ROTEIRO_TESTE_VIDEO.md` |
 | Migrations pendentes: 0236 e 0237 (cerca de 30 dias depois da abertura) | testado e ensaiado do estado do hospedado até o P11 · **pendente** de propósito: precisam de tráfego real | `verify_promocao`, `verify_0236_0237` |
 | Migration 0233 | **proibida** (substituída pela 0241) | lista branca do `PACOTE_OPERACIONAL_P2.md`; testes |
