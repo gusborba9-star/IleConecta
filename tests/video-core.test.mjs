@@ -41,7 +41,7 @@ test("Daily: cria sala privada com validade e lotação; trata sala já existent
   assert.deepEqual(r, { ref: "ic-1", url: "https://x.daily.co/ic-1", hostUrl: null });
   const sent = JSON.parse(calls[0].init.body);
   assert.equal(sent.privacy, "private");
-  assert.equal(sent.properties.max_participants, 50);
+  assert.equal(sent.properties.max_participants, 60); // 50 da reunião + folga de 10 (o limite por pessoa é do banco)
   assert.equal(sent.properties.geo, "sa-east-1");
   assert.equal(calls[0].init.headers.Authorization, "Bearer KEY");
 
@@ -119,6 +119,7 @@ test("eventos do Daily são normalizados; desconhecidos viram null", () => {
   assert.equal(j.kind, "joined"); assert.equal(j.userId, UID); assert.equal(j.joinedAt, 1799999990000);
   const l = normalizeDailyEvent({ type: "participant.left", event_ts: 1800000600, payload: { room: "ic-1", session_id: "s1", duration: 600 } });
   assert.equal(l.kind, "left"); assert.equal(l.joinedAt, 1800000000000); assert.equal(l.userId, null);
+  assert.equal(normalizeDailyEvent({ type: "participant.left", event_ts: 1800009999, payload: { room: "ic-1", session_id: "s1", joined_at: 1800000000, duration: 600 } }).at, 1800000600_000, "aviso reenviado depois: vale a hora da saída, não a do envio");
   assert.equal(normalizeDailyEvent({ type: "meeting.ended", payload: { room: "ic-1" } }).kind, "ended");
   assert.equal(normalizeDailyEvent({ type: "outro", payload: {} }), null);
   assert.equal(normalizeDailyEvent(null), null);

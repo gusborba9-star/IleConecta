@@ -272,6 +272,18 @@ test("a checagem do aceite demorando não deixa a tela parada: o aviso aparece",
   await page.goto(`/reunioes/${MID}`); await expect(page.getByTestId("video-aceitar")).toBeVisible({ timeout: 8000 });
 });
 
+test("casa na sala do Daily em celular pequeno: cabeçalho cabe, com Pessoas e Encerrar; remover pede confirmação", async ({ page }, info) => {
+  await page.setViewportSize({ width: 360, height: 640 }); await page.route("https://ileconecta.daily.co/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<body style='background:#234'>" }));
+  const quem = (n, nome, o = {}) => ({ user_id: n, name: nome, role: "participante", expected: true, first_in: new Date().toISOString(), last_out: null, minutes: 1, sessions: 1, removed: false, waited: null, ...o });
+  const calls = await api(page, { rest: { profiles: profile("casa"), legal_consents: consentsCasa, houses: [house], stories: [], services: [], events: [], posts: [], service_orders: [] },
+    rpc: { video_acked: true, video_request_entry: { ok: true }, video_waiting_list: [{ user_id: U(33), name: "Rita", requested_at: new Date().toISOString() }], video_presence: [quem(ME, "Minha Casa", { role: "dono" }), quem(U(31), "Joana Alves de Oliveira Santos"), quem(U(32), "Pedro Reis", { role: "moderador" }), quem(U(34), "Já Saiu", { last_out: new Date().toISOString() })], report_client_error: true, moments_feed: [], moments_published_today: 0 },
+    fn: { video: { ok: true, provider: "daily", url: "https://ileconecta.daily.co/ic-1", token: "T", is_host: true, title: "Encontro de membros da casa", kind: "reuniao", ends_at: new Date(Date.now() + 3600_000).toISOString() } } });
+  await page.goto(`/reunioes/${MID}`); await expect(page.getByTestId("video-end")).toBeVisible(); await expect(page.getByTestId("video-waiting-count")).toHaveText("1"); await noHScroll(page);
+  for (const t of ["video-people-toggle", "video-waiting-toggle", "video-end"]) { const b = await page.getByTestId(t).boundingBox(); expect(b.x + b.width, t).toBeLessThanOrEqual(360); expect(b.height, t).toBeGreaterThanOrEqual(44); }
+  await page.getByTestId("video-people-toggle").click(); await expect(page.getByTestId("video-person")).toHaveCount(2); await expect(page.getByText("Já Saiu")).toHaveCount(0); await expect(page.getByTestId("video-remove")).toHaveCount(1); await page.screenshot({ path: info.outputPath("casa-daily.png") });
+  await page.getByTestId("video-remove").click(); await page.getByTestId("video-remove-confirm").click(); await expect.poll(() => calls.some((c) => c.name === "video" && c.body?.action === "remove" && c.body.user_id === U(31))).toBe(true);
+});
+
 test("quem já aceitou esta reunião entra direto, sem ver o aviso nem aceitar de novo", async ({ page }) => {
   await page.route("https://ileconecta.daily.co/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>sala</p>" }));
   const calls = await api(page, {

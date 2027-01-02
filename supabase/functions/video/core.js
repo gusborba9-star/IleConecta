@@ -52,7 +52,8 @@ export function dailyAdapter(fetchImpl, apiKey, base = "https://api.daily.co/v1"
     name: "daily",
     async ensureRoom({ roomName, startsAt, durationMin, maxParticipants }) {
       const w = roomWindow(startsAt, durationMin);
-      const props = { exp: sec(w.closes), nbf: sec(w.opens), max_participants: Math.min(Math.max(Number(maxParticipants) || 2, 2), 100), enable_prejoin_ui: true, enable_chat: true, enable_knocking: false, eject_at_room_exp: true, lang: "pt-BR" };
+      // a lotação de verdade (por pessoa) é a do banco; aqui vai folga, porque a conexão de quem saiu demora a cair e quem volta encontraria a sala cheia
+      const props = { exp: sec(w.closes), nbf: sec(w.opens), max_participants: Math.min(Math.max(Number(maxParticipants) || 2, 2) + 10, 100), enable_prejoin_ui: true, enable_chat: true, enable_knocking: false, eject_at_room_exp: true, lang: "pt-BR" };
       const make = (withGeo) => fetchImpl(`${base}/rooms`, { method: "POST", headers, body: JSON.stringify({ name: roomName, privacy: "private", properties: withGeo ? { ...props, geo: "sa-east-1" } : props }) });
       let res = await make(true);
       if (res.status === 400) {
@@ -223,7 +224,7 @@ export function normalizeDailyEvent(evt) {
   if (type === "participant.left" && p.room && p.session_id) {
     const joinedAt = toMs(p.joined_at);
     const dur = typeof p.duration === "number" ? p.duration * 1000 : null;
-    const at = evAt;
+    const at = joinedAt !== null && dur !== null ? joinedAt + dur : evAt; // a hora do envio pode ser bem depois da saída (reenvio)
     return { kind: "left", room: String(p.room), session: String(p.session_id), userId: uid, at, joinedAt: joinedAt ?? (dur !== null ? at - dur : at) };
   }
   if (type === "meeting.ended" && p.room) return { kind: "ended", room: String(p.room), at: evAt };

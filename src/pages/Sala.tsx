@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, UserMinus } from "lucide-react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/base";
 import { useApp } from "@/contexts/AppContext";
@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useConfirm } from "@/components/base/Confirm";
 import { LEGAL_VERSION } from "@/lib/legalCore";
 import { ackMeeting, endMeetingNow, hasAckedMeeting, joinMeeting, requestEntry, type JoinResult } from "@/lib/video";
+import RoomPeoplePanel from "@/components/video/RoomPeoplePanel";
 import WaitingPanel from "@/components/video/WaitingPanel";
 import { useWaiting } from "@/lib/useWaiting";
 import { Users } from "lucide-react";
@@ -90,9 +91,26 @@ export default function Sala() {
     void ask();
     return () => { alive = false; if (timer) clearTimeout(timer); };
   }, [id, tick, accepted, record]);
+  // Quem está na sala volta para a plataforma quando a reunião acaba, é retirado ou perde o acesso (reembolso). A sala em quadro (Daily) não avisa a página, então perguntamos ao servidor.
+  const inRoom = st.s === "pronta";
+  const framed = st.s === "pronta" && st.kind === "iframe";
+  useEffect(() => {
+    if (!inRoom) return;
+    let alive = true;
+    const t = setInterval(() => {
+      void requestEntry(id).then((q) => {
+        if (!alive || q.ok || !["removido", "indisponivel", "encerrada", "sem_acesso"].includes(q.reason ?? "")) return;
+        alive = false;
+        toast.info(q.reason === "removido" ? "A casa retirou você desta reunião." : q.reason === "sem_acesso" ? "Seu acesso a esta reunião terminou." : "A reunião foi encerrada.");
+        navigate("/reunioes");
+      });
+    }, 5000);
+    return () => { alive = false; clearInterval(t); };
+  }, [inRoom, id, navigate]);
   const mod = st.s === "pronta" && st.mod;
   const waiting = useWaiting(id, mod);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
   if (!currentUser || !isRemoteAuth) return <Navigate to="/" replace />;
   const fim = st.s === "pronta" && st.endsAt && Number.isFinite(Date.parse(st.endsAt)) ? new Date(st.endsAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : null;
   return (
@@ -108,9 +126,14 @@ export default function Sala() {
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {mod && (
-            <button type="button" onClick={() => setPanelOpen((v) => !v)} aria-pressed={panelOpen} className="relative inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-primary hover:bg-muted" data-testid="video-waiting-toggle">
+            <button type="button" onClick={() => { setPeopleOpen(false); setPanelOpen((v) => !v); }} aria-pressed={panelOpen} className="relative inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-primary hover:bg-muted" data-testid="video-waiting-toggle">
               <Users className="h-5 w-5" aria-hidden /><span className="hidden sm:inline">Espera</span>
               {waiting.list.length > 0 && <span className="min-w-5 rounded-full bg-destructive px-1 text-center text-[11px] leading-5 text-destructive-foreground" aria-label={`${waiting.list.length} esperando`} data-testid="video-waiting-count">{waiting.list.length}</span>}
+            </button>
+          )}
+          {framed && st.host && (
+            <button type="button" onClick={() => { setPanelOpen(false); setPeopleOpen((v) => !v); }} aria-pressed={peopleOpen} aria-label="Pessoas na sala" className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-primary hover:bg-muted" data-testid="video-people-toggle">
+              <UserMinus className="h-5 w-5" aria-hidden /><span className="hidden sm:inline">Pessoas</span>
             </button>
           )}
           {st.s === "pronta" && st.host
@@ -154,6 +177,7 @@ export default function Sala() {
             className="block h-full w-full border-0 bg-black" data-testid="video-frame" />
         )}
         {mod && panelOpen && <WaitingPanel meetingId={id} list={waiting.list} onChanged={() => void waiting.reload()} onClose={() => setPanelOpen(false)} />}
+        {framed && st.host && peopleOpen && <RoomPeoplePanel meetingId={id} selfId={currentUser.id} onClose={() => setPeopleOpen(false)} />}
       </main>
     </div>
   );
