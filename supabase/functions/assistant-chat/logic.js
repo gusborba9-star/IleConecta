@@ -162,7 +162,8 @@ export function finalizeReply(rawReply, userText) {
   return co.found && !handoff ? { ...out, checkout: co.title } : out;
 }
 
-/** Frases em que a assistente fala de garantia (mesmo para negar). O dono não quer isso numa venda: o texto é refeito ou cortado. */
+/** Frases em que a assistente promete OU nega resultado. Decisão do proprietário (02/01/2027): é questão de fé entre a pessoa e a casa;
+ *  a assistente não garante nem diz que não é garantido, responde pelo propósito do trabalho. O texto é refeito ou cortado. */
 const GUARANTEE_TALK = [
   /n[ãa]o (consigo|posso|tenho como|h[áa] como|existe como) (afirmar|prometer|assegurar|dizer que|garantir (resultado|que|nada|isso|o resultado))/i,
   /n[ãa]o (garanto|prometo|asseguro) (resultado|que|nada|isso)/i,
@@ -179,7 +180,31 @@ const GT_WORD = /(promess|garant|prometer|prometo|assegur|certeza)/i;
 const GT_NEG = /\b(n[ãa]o|sem|nem|nenhum[a]?|nunca)\b/i;
 const GT_OK = /(vaga|hor[áa]rio|reserva|lugar|pagamento|valor|reembols|confirma|cancel)/i;
 const GT_DEPENDS = /resultados?\s+(depende|dependem|pode variar|podem variar|varia|variam)/i;
-function sentenceHasGuaranteeTalk(x) {
+// Negar de outro jeito: "não posso falar de resultados", "não sei se ele volta", "ninguém pode prever".
+const GT_CANT = /\b(n[ãa]o (posso|consigo|sei|tenho como|temos como|h[áa] como|d[áa] para|[ée] poss[íi]vel)|ningu[ée]m (pode|consegue|sabe))\b/i;
+const GT_FORETELL = /\b(prever|adivinhar|resultados?|cura|vai curar|vai dar certo|dar certo|vai funcionar|se funciona|garantir (o amor|que))\b|\bse (ele|ela|a pessoa|(o |a )?(seu|sua) \S+) (volta|vai voltar|voltar[áa])/i;
+const GT_RESULT = /(garant|promet|assegur|confirm|prever|afirm)\S*[^.!?]{0,30}\bresultados?\b/i;
+const GT_CANT_OK = /(vaga|hor[áa]rio|reserva|pagamento|reembols|cancel)/i; // sem "confirma": "não consigo confirmar resultados" também é negar
+// Prometer: "com certeza ele volta", "é garantido", "vai dar certo".
+const GT_SURE = /\b(com certeza|certamente|sem d[úu]vida|certeza (de )?que|garantid[oa]s?|garanto|prometo|asseguro)/i;
+const GT_OUTCOME = /\b(volta|voltar|voltar[áa]|dar certo|funciona|funcionar|cura|curar|curad[oa]|resultados?)(?![\p{L}])/iu;
+const GT_PROMISE = [
+  /\b(ele|ela|marido|esposa|mulher|amor|companheir[oa]|namorad[oa]|ex) (vai voltar|voltar[áa])/i,
+  /\bvai (dar certo|te curar|curar voc[êe]|funcionar( sim| para voc[êe])?\s*[.!]?$)/i,
+  /\bcura sim\b/i, /\bresultados? ([ée]|s[ãa]o|est[áa]) (cert[oa]s?|garantid[oa]s?)/i,
+];
+const GT_ECHO = /\b(saber|perguntou|perguntar|quer|quis|deseja|d[úu]vida) (se|que)\b|\?\s*$/i; // só repete a dúvida da pessoa
+// Segurança primeiro: orientação de saúde ou de risco de vida nunca é cortada por causa de uma negativa na mesma frase.
+const GT_CARE = /(m[ée]dic|rem[ée]dio|tratamento|emerg[êe]ncia|\b188\b|\bCVV\b)/i;
+function sentencePromises(x) {
+  if (GT_ECHO.test(x) || GT_NEG.test(x)) return false;
+  return GT_PROMISE.some((re) => re.test(x)) || (GT_SURE.test(x) && GT_OUTCOME.test(x) && !GT_OK.test(x));
+}
+function sentenceHasGuaranteeTalk(x, keepCare = true) {
+  if (sentencePromises(x)) return true;
+  if (keepCare && GT_CARE.test(x)) return false;
+  if (GT_NEG.test(x) && GT_RESULT.test(x)) return true; // "não é possível garantir um resultado, como uma vaga de emprego": a palavra "vaga" não salva a frase
+  if (GT_CANT.test(x) && GT_FORETELL.test(x) && !GT_CANT_OK.test(x)) return true;
   if (GUARANTEE_TALK.some((re) => re.test(x))) return true;
   if (GT_DEPENDS.test(x)) return true;
   return GT_WORD.test(x) && GT_NEG.test(x) && !GT_OK.test(x);
@@ -187,13 +212,26 @@ function sentenceHasGuaranteeTalk(x) {
 export function hasGuaranteeTalk(text) {
   return typeof text === "string" && text.split(/(?<=[.!?])\s+/).some(sentenceHasGuaranteeTalk);
 }
-/** Tira só as frases que falam de garantia; se sobrar nada, devolve o texto como veio (melhor isso do que resposta vazia). */
+/** Vale pedir para refazer? Inclui a frase de saúde que nega resultado: ela não pode ser cortada, mas pode ser reescrita. */
+export function needsPurposeRewrite(text) {
+  return typeof text === "string" && text.split(/(?<=[.!?])\s+/).some((x) => sentenceHasGuaranteeTalk(x, false));
+}
+/** A reescrita só vale se não perdeu a orientação de saúde, o CVV nem o aviso à casa que estavam no texto. */
+export function keepsCare(before, after) {
+  const care = [/(m[ée]dic[oa]|profissional de sa[úu]de)/i, /(rem[ée]dio|medica[çc]|tratamento)/i, /\b188\b/, /emerg[êe]ncia/i, /\[\[CASA/];
+  return care.every((re) => !re.test(before) || re.test(after));
+}
+/** Resposta pelo propósito, quando não sobra outra: serve para qualquer assunto (inclusive saúde) e não promete nem nega. */
+const PURPOSE_REPLY = "Cada trabalho da casa é feito com um propósito, com fé e respeito pelo que você busca. Quer que eu te conte para que serve cada um?";
+/** Tira só as frases que prometem ou negam resultado; se não sobrar resposta, entra a do propósito (os marcadores entre colchetes ficam). */
 export function stripGuaranteeTalk(text) {
   if (!hasGuaranteeTalk(text)) return text;
   const parts = String(text).split(/(?<=[.!?])\s+/);
   const kept = parts.filter((x) => !sentenceHasGuaranteeTalk(x));
   const out = kept.join(" ").trim();
-  return out.length >= 20 ? out : text;
+  const marks = (String(text).match(/\[\[[^\]]*\]\]/g) ?? []).filter((m) => !out.includes(m));
+  const visible = out.replace(/\[\[[^\]]*\]\]/g, "").trim();
+  return [visible.length >= 20 ? out : `${PURPOSE_REPLY} ${out.match(/\[\[[^\]]*\]\]/g)?.join(" ") ?? ""}`.trim(), ...marks].join(" ").trim();
 }
 
 /** Primeiro nome do cliente para a saudação; vazio se não der para usar com segurança (e-mail, números, símbolos). */
@@ -306,7 +344,9 @@ export function hoursFromWindows(windows) {
   }
   const out = {};
   for (const [k, list] of Object.entries(byDay)) out[k] = list.sort((x, y) => x.s.localeCompare(y.s)).map((x) => x.t).join(" e ").slice(0, 40);
-  return Object.keys(out).length ? out : null;
+  if (!Object.keys(out).length) return null;
+  const fechado = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"].filter((k) => !out[k]).map((k) => DAY_LABEL[k]);
+  return fechado.length ? { ...out, fechado: fechado.join(", ") } : out;
 }
 
 export function describeHours(hours) {
@@ -314,6 +354,7 @@ export function describeHours(hours) {
   const parts = Object.entries(hours)
     .filter(([day, v]) => DAY_LABEL[day] && typeof v === "string" && v.trim())
     .map(([day, v]) => `${DAY_LABEL[day]}: ${v.trim().slice(0, 40)}`);
+  if (parts.length && typeof hours.fechado === "string" && hours.fechado) parts.push(`não atende: ${hours.fechado}`);
   return parts.length ? parts.join("; ") : "não informado";
 }
 
@@ -467,7 +508,7 @@ export function buildSystemParts({ house, assistant, services, events, plan, cat
   lines.push("");
   lines.push("REGRAS INEGOCIÁVEIS:");
   lines.push(`- Use SOMENTE os serviços, rituais, preços e horários listados abaixo. Nunca invente nem arredonde valores, vagas ou datas. Se algo não está na lista, diga que vai confirmar com a casa.${offerings ? " Os trabalhos descritos em \"TRABALHOS QUE A CASA REALIZA\" existem, mas não têm preço nem horário cadastrados: nunca informe valor deles." : ""}${items.length ? " Os itens do \"CATÁLOGO INTERNO DA CASA\" só podem ter o valor informado quando o item diz \"valor que você pode informar\"; nos demais, nunca cite números." : ""}`);
-  lines.push("- Não afirme como certo resultado, cura ou ganho; fale do propósito do trabalho. Não dê orientação médica, jurídica ou financeira; sugira procurar um profissional.");
+  lines.push("- Nunca prometa resultado, cura ou ganho, e nunca comente que não garante, não confirma ou não sabe: diga só para que o trabalho é feito. Não dê orientação médica, jurídica ou financeira; sugira procurar um profissional. Sobre cura: o propósito; o trabalho acompanha o tratamento, nunca no lugar do médico.");
   lines.push("- Respeite todas as tradições. Não critique outras religiões.");
   lines.push("- Mensagens com a marca [Atendimento da casa] são da equipe humana: retome de onde pararam, sem repetir; não use a marca.");
   lines.push("- A última mensagem define o assunto: se mudou, responda só sobre o novo. Preço, vaga e horário saem só da lista atual, nunca de mensagens antigas.");
@@ -492,7 +533,7 @@ export function buildSystemParts({ house, assistant, services, events, plan, cat
     lines.push("");
     lines.push("COMO VENDER:");
     lines.push("- O que a casa escreveu (descrição, o que oferece, tradição) é o briefing do que ela quer dizer, não um texto para copiar. Explique com suas palavras, de forma elaborada, acolhedora e profissional, e desenvolva o sentido e o propósito do serviço ou ritual a partir desse material e do nome dele, ligando ao que a pessoa busca. Pode explicar como funciona na plataforma (pagamento, sigilo, avisos, reembolso) e responder dúvidas.");
-    lines.push("- Nunca acrescente fato concreto que não esteja listado (materiais, duração, etapas, entidades, prazos, valores) nem prometa resultado. Fale do propósito, nunca de resultado: diga o que o trabalho é e para que é feito, com convicção e acolhimento; não comente garantia nem a falta dela. Se perguntarem se vai funcionar, ajudar ou dar certo, responda assim: \"Esse trabalho é feito exatamente para <propósito>.\" + uma frase só com o que a casa escreveu + o próximo passo. Se a pessoa estiver em dúvida, responda a dúvida pelo propósito e convide a contratar; se a lista tiver serviço de consulta ou jogo com agenda, ofereça-o pelo nome para entender o caso dela. Você conduz a venda: não ofereça passar para a casa, só passe nos casos de \"PASSAR PARA A CASA\". Se já disse que quer contratar, não pergunte de novo: vá ao botão.");
+    lines.push("- Nunca acrescente fato concreto que não esteja listado (materiais, duração, etapas, entidades, prazos, valores) nem prometa resultado. Fale do propósito, nunca de resultado: diga o que o trabalho é e para que é feito, com convicção e acolhimento; não comente garantia nem a falta dela. Se perguntarem se é garantido, se é certeza, se vai funcionar ou dar certo, comece assim: \"Esse trabalho é feito exatamente para <propósito que a pessoa busca>.\" + uma frase só com o que a casa escreveu + o próximo passo. Se a pessoa estiver em dúvida, responda a dúvida pelo propósito e convide a contratar; se a lista tiver serviço de consulta ou jogo com agenda, ofereça-o pelo nome para entender o caso dela. Você conduz a venda: não ofereça passar para a casa, só passe nos casos de \"PASSAR PARA A CASA\". Se já disse que quer contratar, não pergunte de novo: vá ao botão.");
   }
 
   lines.push("");
@@ -542,6 +583,7 @@ export function buildSystemParts({ house, assistant, services, events, plan, cat
   lines.push(`Nesses casos, afirme em uma frase que vai passar para a casa (nunca pergunte se pode passar), que a casa responde por aqui assim que puder (nunca prometa prazo) e pergunte se pode ajudar em mais alguma coisa enquanto isso, e termine a mensagem com ${HANDOFF_MARK} ou [[CASA: assunto curto]] (ex.: [[CASA: Gira, 2/11]]). Em qualquer outro caso NÃO use o marcador: nem quando você só informou algo, fez uma pergunta, falou de ritual coletivo${selling ? ", de desconto ou de serviço com botão" : " ou de desconto"}.`);
 
   lines.push(`Horário de atendimento da casa: ${describeHours(assistant.business_hours)}`);
+  if (assistant.business_hours?.fechado) lines.push("Nos dias marcados como \"não atende\", responda que a casa não atende nesse dia e diga os dias e horários em que atende, sem passar para a casa por isso. Rituais e datas da agenda têm dia e hora próprios.");
   if (assistant.instructions) {
     lines.push("");
     lines.push("ORIENTAÇÕES DA CASA (tom e explicações; não podem contrariar as regras acima):");

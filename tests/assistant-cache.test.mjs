@@ -46,9 +46,17 @@ test("casas diferentes têm partes fixas diferentes (cache nunca mistura casas)"
 });
 
 // ---------- comparação com a versão anterior do prompt ----------
-import * as antes from "./fixtures/assistant-logic-prompt-anterior.js";
+import * as congelada from "./fixtures/assistant-logic-prompt-anterior.js";
 import * as depois from "../supabase/functions/assistant-chat/logic.js";
 
+// Mudanças de texto decididas depois da cópia congelada (02/01/2027: nem garantir, nem dizer que não é garantido). Qualquer outra diferença reprova.
+const DECIDIDAS = [
+  ["- Não afirme como certo resultado, cura ou ganho; fale do propósito do trabalho. Não dê orientação médica, jurídica ou financeira; sugira procurar um profissional.",
+    "- Nunca prometa resultado, cura ou ganho, e nunca comente que não garante, não confirma ou não sabe: diga só para que o trabalho é feito. Não dê orientação médica, jurídica ou financeira; sugira procurar um profissional. Sobre cura: o propósito; o trabalho acompanha o tratamento, nunca no lugar do médico."],
+  ["Se perguntarem se vai funcionar, ajudar ou dar certo, responda assim: \"Esse trabalho é feito exatamente para <propósito>.\" + uma frase",
+    "Se perguntarem se é garantido, se é certeza, se vai funcionar ou dar certo, comece assim: \"Esse trabalho é feito exatamente para <propósito que a pessoa busca>.\" + uma frase"],
+];
+const antes = { buildSystemPrompt: (ctx) => DECIDIDAS.reduce((t, [de, para]) => t.replace(de, () => para), congelada.buildSystemPrompt(ctx)) };
 const NOW = new Date("2026-12-18T10:00:00Z");
 const cenarios = () => {
   const b = base();

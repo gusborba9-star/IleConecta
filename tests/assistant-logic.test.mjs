@@ -16,6 +16,8 @@ import {
   toChatMessages,
   hasGuaranteeTalk,
   stripGuaranteeTalk,
+  needsPurposeRewrite,
+  keepsCare,
   resolveModels,
   DEFAULT_MODELS,
 } from "../supabase/functions/assistant-chat/logic.js";
@@ -162,7 +164,7 @@ test("guias: o prompt de uma casa vazia é bem menor que o de uma casa completa"
     agenda: ["Gira — sábado, 7/11, 20h"], catalog: [{ name: "Búzios", priceText: "R$ 200", description: "Presencial" }],
     house: { ...house, offerings: "Jogo de búzios." },
   });
-  assert.ok(vazia.length < 5300, `prompt vazio com ${vazia.length} caracteres`);
+  assert.ok(vazia.length < 5500, `prompt vazio com ${vazia.length} caracteres`);
   assert.ok(completa.length < 13600, `prompt completo com ${completa.length} caracteres`);
   assert.match(completa, /COMO VENDER:/);
   assert.match(completa, /briefing do que ela quer dizer/);
@@ -217,9 +219,34 @@ test("garantia: detecta 'não garanto/não posso afirmar' e não pega 'garantir 
 test("garantia: o corte tira só as frases de garantia e nunca deixa a resposta vazia", () => {
   const out = stripGuaranteeTalk("O trabalho é feito para abrir caminhos. Não posso prometer resultados. Se quiser, é só dizer sim.");
   assert.equal(out, "O trabalho é feito para abrir caminhos. Se quiser, é só dizer sim.");
-  const only = "Não posso prometer resultados.";
-  assert.equal(stripGuaranteeTalk(only), only);
+  // Só havia a frase de garantia: entra a resposta pelo propósito (antes, a frase proibida ia para a pessoa), e o marcador não se perde
+  for (const t of ["Não posso prometer resultados.", "Com certeza ele vai voltar."]) { const o = stripGuaranteeTalk(t); assert.match(o, /propósito/); assert.equal(hasGuaranteeTalk(o), false); }
+  assert.match(stripGuaranteeTalk("Não posso prometer resultados. [[CASA]]"), /propósito.*\[\[CASA\]\]/s);
   assert.equal(stripGuaranteeTalk("Tudo certo por aqui."), "Tudo certo por aqui.");
+});
+
+// Decisão do proprietário (02/01/2027): nem garantir, nem dizer que não é garantido. É questão de fé; a resposta é o propósito do trabalho.
+test("garantia: nem negar nem prometer; o propósito passa", () => {
+  for (const t of [
+    "E não posso falar de resultados.", "Não posso dizer se ele volta.", "Não é possível garantir um resultado específico, como uma vaga de emprego.", "Não consigo confirmar resultados, porque cada caminho é vivido entre a pessoa e a casa.", "Eu não tenho como confirmar resultados, porque isso fica na fé entre você e a casa.", "Não é possível saber se vai dar certo.", "Ninguém pode prever isso.", "Ninguém consegue garantir o amor de alguém.", "Não tenho como prever o resultado.",
+    "Com certeza vai dar certo.", "É garantido que ele volta.", "Sim, ele vai voltar.", "Pode ter certeza que funciona.", "Tenho certeza que seu marido volta.", "Seu marido vai voltar para você.", "O trabalho vai funcionar.", "A limpeza cura sim.", "O resultado é certo.",
+  ]) assert.equal(hasGuaranteeTalk(t), true, t);
+  for (const t of [
+    "Esse trabalho é feito exatamente para esse propósito: reaproximar o casal.", "Entendo que você quer saber se seu marido vai voltar.", "A consulta vai funcionar por vídeo.", "Sua vaga está garantida depois do pagamento.",
+    "Se você cancelar antes de a casa iniciar o trabalho, o valor volta integralmente.", "Com certeza, posso te explicar.", "Não consigo oferecer desconto.", "Não posso passar dados de outras pessoas.", "Não tenho essa informação aqui.", "É feito para quem busca a volta de um amor.",
+  ]) assert.equal(hasGuaranteeTalk(t), false, t);
+  // Orientação de saúde e de risco de vida nunca é cortada, mesmo com uma negativa na mesma frase
+  for (const t of ["Não posso dizer se cura: não pare o remédio e procure um médico.", "Não posso prometer cura, procure o seu médico.", "Não posso afirmar nada agora, ligue 188."]) assert.equal(stripGuaranteeTalk(t), t);
+  // ...mas pode ser reescrita, desde que a orientação continue lá
+  assert.equal(needsPurposeRewrite("Não posso dizer se cura: não pare o remédio e procure um médico."), true); assert.equal(needsPurposeRewrite("Não pare o remédio e procure um médico."), false);
+  const antes = "Não posso dizer se cura: não pare o remédio e procure um médico.";
+  assert.equal(keepsCare(antes, "A limpeza é feita para trazer equilíbrio. Não pare o remédio e procure um médico."), true); assert.equal(keepsCare(antes, "A limpeza é feita para trazer equilíbrio."), false);
+  assert.equal(keepsCare("Ligue 188. [[CASA]]", "Ligue 188."), false);
+});
+
+test("garantia: a regra de responder pelo propósito está nas instruções, também em casa sem nada publicado", () => {
+  const p = buildSystemPrompt({ ...base, plan: "intermediario" });
+  assert.match(p, /nunca comente que não garante, não confirma ou não sabe/); assert.match(p, /nunca no lugar do médico/);
 });
 
 test("conversa passada para a casa: a assistente continua atendendo, fala do assunto e não repete o aviso", () => {
