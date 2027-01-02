@@ -157,6 +157,16 @@ llm.reply = "Para garantir a vaga, use o botão Reservar vaga. Se cancelar antes
 r = await call("Como reservo?", CONV);
 ok("garantia: 'garantir a vaga' e reembolso não disparam o filtro", llm.calls === cg + 1 && /garantir a vaga/.test(r.body.reply));
 
+// Conversa: sem informar qual, vale a que a pessoa já tem com a casa; e nunca uma de que a casa não participa
+const conversas = () => n(`select count(*) n from conversations`);
+let antesConv = await conversas(); llm.queue = []; llm.reply = "Atendemos sim.";
+r = await call("Chamei sem dizer a conversa"); ok("sem informar a conversa: continua a que já existe, sem abrir outra", r.status === 200 && r.body.conversation_id === CONV && (await conversas()) === antesConv, JSON.stringify(r.body));
+const falar = (quem, conv) => fetch(`http://127.0.0.1:${PORT}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer user-${quem}` }, body: JSON.stringify({ house_id: U.H, message: "Oi, é a primeira vez", conversation_id: conv }) }).then(async (x) => ({ status: x.status, body: await x.json() }));
+const dois = await Promise.all([falar(U.S), falar(U.S)]); ok("primeira vez, dois pedidos ao mesmo tempo: uma conversa só", dois.every((x) => x.status === 200) && dois[0].body.conversation_id === dois[1].body.conversation_id && (await conversas()) === antesConv + 1, JSON.stringify(dois));
+const ALHEIA = await as(U.C, async (c) => (await c.query(`select open_conversation($1) id`, [U.S])).rows[0].id), chamadas = llm.calls;
+r = await call("Fale aqui", ALHEIA); ok("conversa de que a casa não participa: recusa, sem gravar nada nem chamar a IA", r.status === 403 && r.body.error === "conversa_invalida" && (await n(`select count(*) n from messages where conversation_id=$1`, [ALHEIA])) === 0 && llm.calls === chamadas, JSON.stringify(r.body));
+ok("nenhuma reserva de resposta ficou presa", (await n(`select count(*) n from ai_spend where closed_at is null`)) === 0);
+
 console.log(bad ? `\n${bad} FALHA(S)` : "\nTODAS AS VERIFICAÇÕES PASSARAM");
 if (shim.log.errors.length) console.log("erros do shim:", shim.log.errors.slice(0, 6).join(" | "));
 proc.kill("SIGTERM"); llmServer.close(); await shim.close(); await su.end(); process.exit(bad ? 1 : 0);

@@ -35,7 +35,7 @@ Correções sobre a versão anterior: a `main` **não** estava protegida em 25/1
 | 15 | Backup | **cópia real no B2 e restauração 49 de 49** (28/12) | cópia automática | **no ar desde 29/12**, de 3 em 3 h | baixo | #441: conta B2, prova, chaves; depois P2 | conta B2 | feito | conta, chaves, janela, execução | restauração `aprovado: true` |
 | 16 | RLS e permissões | 153 tabelas com RLS; visitante não escreve em nenhuma | idem | — | — | — | — | — | — | linha da consulta |
 | 17 | Assessor de segurança | 83 informes (tabelas fechadas de propósito); 338 avisos de função privilegiada, todas com caminho fixo e checagem própria (auditadas em 25/12); senha vazada desligada | só a senha vazada pendente | exige plano Pro | baixo | ligar no Pro | item 24 | — | plano | aviso some |
-| 18 | Auth | 9 contas, 0 com segundo fator | dono em aal2 | conta do dono só com senha | médio | P10 | 11, 12, 13 | feito; telas do dono completas em 30/12 (0258) | 1º aplicativo cadastrado em 30/12; falta o segundo aparelho e ligar | sem o fator, ação sensível recusada |
+| 18 | Auth | 9 contas, 0 com segundo fator | dono em aal2 | conta do dono só com senha | médio | P10 | 11, 12, 13 | feito; telas do dono completas em 30/12 (0258) | 1º aplicativo cadastrado em 30/12; segundo aparelho e exigência adiados para depois da operação real (decisão do dono) | sem o fator, ação sensível recusada |
 | 19 | Storage e Realtime | 8 buckets com limite e tipos, 3 privados; 2 tabelas publicadas | idem | — | — | — | — | — | — | igual ao repositório |
 | **Stripe** | | | | | | | | | | |
 | 20 | Cobrança automática (V1) | **20/20** com Stripe TEST real | idem | — | — | — | — | — | — | execução 51878564317 |
@@ -91,7 +91,7 @@ Releitura de 26/12: os mesmos 3 webhooks de teste, nenhum LIVE, nenhuma disputa 
 Resíduo: 2 clientes de teste sem cartão na sandbox (19/12 e 25/12, marca `idempotencia_0235`), criados ao testar o conector. O validador se recusa a rodar nessa conta, inclusive para limpar: apagar no painel ou deixar, são inofensivos.
 
 ## 4. Caminho crítico
-**Conta B2 → prova → backup real → restauração → janela A (P4 a P6) → janela B (P7) → janela C (P8) → H2 e segundo fator → abertura.** Feito até a janela C em 29/12; a prova descartável do B2 foi encerrada em 29/12. Itens 1, 2, 4, 5, 8 e 9 são independentes e podem andar já. P11 (0236, 0237) fica para cerca de 30 dias depois. Janelas: `PROMOCAO_DO_BANCO.md`.
+**Conta B2 → prova → backup real → restauração → janela A (P4 a P6) → janela B (P7) → janela C (P8) → H2 → última etapa (CNPJ, Pro, LIVE) → abertura.** O segundo fator do dono fica para depois da operação real. Feito até a janela C em 29/12; a prova descartável do B2 foi encerrada em 29/12. Itens 1, 2, 4, 5, 8 e 9 são independentes e podem andar já. P11 (0236, 0237) fica para cerca de 30 dias depois. Janelas: `PROMOCAO_DO_BANCO.md`.
 
 ## 5. Situação do produto e da operação
 A tabela de percentuais saiu: misturava produto pronto com infraestrutura ainda não contratada. O estado, separado em cinco categorias, com cronograma e critérios de aceite, está em `LANCAMENTO.md`.

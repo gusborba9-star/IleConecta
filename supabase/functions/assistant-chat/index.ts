@@ -200,19 +200,20 @@ Deno.serve(async (req) => {
   conta = await abrirOrcamento(admin, { op: "assistente", house: house.id, user: user.id });
   if (!conta.ok && (conta.reason === "pessoa" || conta.reason === "ritmo")) return json(429, { error: "muitas_mensagens", message: MESSAGES.muitas_mensagens });
 
-  // 4) Conversa (cria se não existir) — o usuário precisa ser membro.
+  // 4) Conversa. Informada: a pessoa E a casa precisam estar nela (senão a assistente escreveria, em nome da casa, numa conversa alheia).
+  // Sem informar: a que os dois já têm, ou uma nova, pela mesma função do app e como a própria pessoa (trava por par, 0261).
   let conversationId = typeof body.conversation_id === "string" ? body.conversation_id : null;
   if (conversationId) {
-    const { data: member } = await admin.from("conversation_members").select("user_id")
-      .eq("conversation_id", conversationId).eq("user_id", user.id).maybeSingle();
-    if (!member) return json(403, { error: "conversa_invalida" });
+    const both = Array.from(new Set([user.id, house.owner_id as string]));
+    const { data: members } = await admin.from("conversation_members").select("user_id").eq("conversation_id", conversationId).in("user_id", both);
+    if ((members ?? []).length !== both.length) return json(403, { error: "conversa_invalida" });
   } else {
-    const { data: conv, error: convErr } = await admin.from("conversations").insert({}).select("id").single();
-    if (convErr || !conv) return json(500, { error: "falha_conversa" });
-    conversationId = conv.id as string;
-    const members = Array.from(new Set([user.id, house.owner_id])).map((uid) => ({ conversation_id: conversationId, user_id: uid }));
-    const { error: memErr } = await admin.from("conversation_members").insert(members);
-    if (memErr) return json(500, { error: "falha_conversa" });
+    const { data: opened, error: openErr } = await userClient.rpc("open_conversation", { p_other: house.owner_id });
+    if (openErr || typeof opened !== "string") {
+      console.error("open_conversation", openErr?.message);
+      return json(500, { error: "falha_conversa" });
+    }
+    conversationId = opened;
   }
 
   // 5) Grava a mensagem do cliente e carrega o histórico.
