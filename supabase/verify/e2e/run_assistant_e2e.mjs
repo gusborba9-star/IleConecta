@@ -157,6 +157,15 @@ llm.reply = "Para garantir a vaga, use o botão Reservar vaga. Se cancelar antes
 r = await call("Como reservo?", CONV);
 ok("garantia: 'garantir a vaga' e reembolso não disparam o filtro", llm.calls === cg + 1 && /garantir a vaga/.test(r.body.reply));
 
+// Saúde: a frase que nega resultado é refeita, mas a reescrita que perde a orientação médica é descartada
+const SAUDE = "Não posso dizer se a limpeza cura, então não pare o remédio e procure seu médico. Posso explicar como funciona.";
+llm.queue = [SAUDE, "A limpeza é feita para trazer equilíbrio. Não pare o remédio e procure seu médico."]; r = await call("A limpeza cura?", CONV);
+ok("saúde: a reescrita pelo propósito, com a orientação médica, é a que vai", /feita para trazer equilíbrio/.test(r.body.reply) && /médico/.test(r.body.reply) && !/Não posso dizer/.test(r.body.reply), r.body.reply);
+llm.queue = [SAUDE, "A limpeza é feita para trazer equilíbrio."]; r = await call("Mas cura mesmo?", CONV);
+ok("saúde: se a reescrita perder a orientação médica, fica o texto com ela", /não pare o remédio e procure seu médico/.test(r.body.reply), r.body.reply);
+llm.queue = ["Com certeza ele vai voltar.", "Com certeza ele vai voltar."]; r = await call("É garantido?", CONV);
+ok("promessa: se a IA insistir, vai a resposta pelo propósito", /propósito/.test(r.body.reply) && !/vai voltar/.test(r.body.reply), r.body.reply);
+
 // Conversa: sem informar qual, vale a que a pessoa já tem com a casa; e nunca uma de que a casa não participa
 const conversas = () => n(`select count(*) n from conversations`);
 let antesConv = await conversas(); llm.queue = []; llm.reply = "Atendemos sim.";

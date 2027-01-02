@@ -116,7 +116,8 @@ test("horário de atendimento sai da agenda real (janelas por dia da semana)", (
     { weekday: 1, start_time: "09:00:00", end_time: "12:30:00" },
     { weekday: 0, start_time: "10:00:00", end_time: "11:00:00" },
   ]);
-  assert.deepEqual(h, { seg: "9h às 12h30 e 14h às 18h", dom: "10h às 11h" });
+  assert.deepEqual(h, { seg: "9h às 12h30 e 14h às 18h", dom: "10h às 11h", fechado: "terça, quarta, quinta, sexta, sábado" });
+  assert.match(describeHours(h), /não atende: terça, quarta, quinta, sexta, sábado$/); assert.doesNotMatch(describeHours({ seg: "9h às 18h" }), /não atende/); // texto antigo: dia em branco é só não informado
   assert.match(describeHours(h), /segunda: 9h às 12h30 e 14h às 18h/);
 });
 
