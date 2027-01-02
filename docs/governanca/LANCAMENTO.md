@@ -61,7 +61,7 @@ Provas: jornadas, unitários e telas nos 10 checks do GitHub a cada PR · Connec
 | Teste | Depende de | Aceite |
 |---|---|---|
 | Vídeo com 3 aparelhos e contagem de minutos | proprietário | `ROTEIRO_TESTE_VIDEO.md`; só trava a venda do Plus |
-| Resposta da IA real em 20 perguntas típicas | nada (teto feito em 29/12) | nenhuma resposta inventada sobre preço ou regra |
+| ~~Resposta da IA real em 20 perguntas típicas~~ **feita em 02/01/2027** (ROADMAP 216) | — | nenhuma resposta inventada sobre preço ou regra |
 | Uma cobrança real mínima, devolvida | conta LIVE | conciliada nos dois livros |
 
 ## 4. Bloqueadores reais
@@ -77,7 +77,7 @@ Provas: jornadas, unitários e telas nos 10 checks do GitHub a cada PR · Connec
 Prazos de trabalho, não promessa. Feitos: conta B2, prova, backup real, restauração, janelas A, B e C, H2, cópia automática e teto de IA (28 e 29/12).
 | Quando | Operação (caminho crítico) | Em paralelo |
 |---|---|---|
-| agora, sem custo fixo | 20 perguntas à assistente; advogado (Termos, Política, marca); preços finais | vídeo com 3 aparelhos |
+| agora, sem custo fixo | advogado (Termos, Política, marca); preços finais | vídeo com 3 aparelhos |
 | até 06/01 | 7 dias de cópia automática dentro de 3h30 | contestação de teste vence em 06/01 |
 | última etapa, com textos e preços prontos | CNPJ e conta LIVE; depois a **transição única** (abaixo) | material de divulgação |
 | dia seguinte | abertura para casas convidadas | acompanhamento diário |
