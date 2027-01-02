@@ -30,7 +30,8 @@ m(ordem, num, etapa, aplicada) as (values
   (24, '0257', 'P8', exists (select 1 from f where nome = 'payment_dispute_notify')),
   (25, '0258', 'P8', exists (select 1 from f where nome = 'admin_mfa_recovery_list')),
   (26, '0259', 'P8', exists (select 1 from f where nome = 'mfa_required_for')),
-  (27, '0260', 'P8', position('somando o tempo de cada pessoa' in public.plan_matrix_default()::text) > 0)),
+  (27, '0260', 'P8', position('somando o tempo de cada pessoa' in public.plan_matrix_default()::text) > 0),
+  (28, '0261', 'P8', exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname = 'open_conversation' and prosrc ~ 'pg_advisory_xact_lock'))),
 k as (select count(*) filter (where aplicada) q, coalesce(max(ordem) filter (where aplicada), 0) u from m),
 e as (select coalesce(string_agg(etapa, ', ' order by o) filter (where todas), 'nenhuma (0230)') feitas, coalesce(string_agg(etapa, ', ' order by o) filter (where alguma and not todas), '') meio
       from (select etapa, min(ordem) o, bool_and(aplicada) todas, bool_or(aplicada) alguma from m group by etapa) x),

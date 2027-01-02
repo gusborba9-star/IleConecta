@@ -1,42 +1,47 @@
 # Ilê Conecta
 
-Rede social das casas espirituais e seus clientes: páginas das casas, feed, rituais/eventos, jogos de búzios, mensagens, assistente virtual por casa e impulsionamento.
+Rede social e plataforma de atendimento das casas espirituais e de seus clientes: página da casa, comunidade, serviços, rituais, agenda, mensagens com assistente virtual, pagamentos, membros, equipe e divulgação.
 
-- **Contas:** `casa` e `cliente`
-- **Planos da casa:** base · intermediário (assistente limitada) · máximo (assistente completa)
-- **Comissão:** 0% em búzios e trabalhos; **17% em eventos/rituais** (casa recebe 83%; repasse após fim do evento + 72h)
-- Documentação de produto: `docs/BLUEPRINT.md`, `docs/ROADMAP.md`, `docs/FINANCIAL_RULES.md`
+No ar em [ileconecta.com.br](https://ileconecta.com.br).
 
-## Stack
-Vite · React 18 · TypeScript · Tailwind · shadcn/ui · React Router · Supabase · Vercel
+## Por onde começar
+| Para | Leia |
+|---|---|
+| Entender o produto | [`docs/BLUEPRINT_DEFINITIVO.md`](docs/BLUEPRINT_DEFINITIVO.md) |
+| Entender o sistema e saber onde mexer | [`docs/governanca/MAPA_TECNICO.md`](docs/governanca/MAPA_TECNICO.md) |
+| Ver o que falta para abrir | [`docs/governanca/LANCAMENTO.md`](docs/governanca/LANCAMENTO.md) |
+| Ver o estado de cada camada | [`docs/governanca/PAINEL_LANCAMENTO.md`](docs/governanca/PAINEL_LANCAMENTO.md) |
+| Preços e comissões (15% em rituais coletivos, 4% nas demais vendas) | [`docs/comercial/REGRAS_FINANCEIRAS.md`](docs/comercial/REGRAS_FINANCEIRAS.md) |
+| Regras para quem executa | [`docs/governanca/REGRAS_DE_TRABALHO_DO_EXECUTOR.md`](docs/governanca/REGRAS_DE_TRABALHO_DO_EXECUTOR.md) |
+
+## Tecnologia
+- **Site:** Vite, React 18, TypeScript, Tailwind e React Router, na Vercel.
+- **Banco, login e funções:** Supabase (PostgreSQL com RLS em todas as tabelas públicas; funções de borda em Deno).
+- **Fornecedores:** Stripe (Connect para as vendas das casas; cobrança dos planos da plataforma), OpenRouter (assistente), Daily e LiveKit (vídeo), Backblaze B2 (cópias).
 
 ## Rodar localmente
 ```bash
 npm ci
-cp .env.example .env.local   # preencha com a URL e a chave PUBLICA (anon) do Supabase
+cp .env.example .env.local   # URL e chave PÚBLICA (anon) do Supabase
 npm run dev                  # http://localhost:8080
 ```
-Sem as variáveis do Supabase o app roda em **modo demonstração** (dados locais, sem backend).
+Sem essas variáveis o app abre em **modo demonstração**: dados fictícios, só neste navegador. O Supabase de produção é recusado fora do site oficial.
 
-## Scripts
+## Conferir
 | Comando | O que faz |
 |---|---|
-| `npm run build` | build de produção (`dist/`) |
-| `npm run lint` | ESLint |
-| `npx tsc -b` | checagem de tipos |
-| `npm test` | testes de domínio |
-| `npm run test:e2e` | testes de navegador (Playwright) |
+| `npm run build` | versão de produção em `dist/` |
+| `npm run lint` e `npx tsc -b` | estilo e tipos |
+| `npm test` | testes unitários |
+| `npm run test:ui` | telas, com a API simulada |
+| `npm run test:jornadas` | ponta a ponta, com login, API, banco e funções reais |
+| `node scripts/local/rotina_completa.mjs` | banco, funções, financeiro e backup |
+| `node scripts/carga/orcamento.mjs` | peso da entrada do app (limite do CI) |
 
-## Deploy (Vercel)
-`vercel.json` já define build, saída (`dist`), instalação (`npm ci`) e reescrita SPA (rotas como `/casa/1` funcionam ao atualizar a página).
-Variáveis em *Project Settings → Environment Variables*: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+Os testes de tela e as jornadas usam o Playwright, que não fica no `package.json`; a versão e os programas de apoio estão em `.github/workflows/ui-tests.yml`. Todo PR para a `main` roda tudo isso no GitHub.
 
-## Banco (Supabase)
-Migrações em `supabase/migrations/`. A `0001_core_schema.sql` cria o schema com RLS ativo. **Nunca** coloque a `service_role` key no frontend nem em variáveis `VITE_*`.
+## Publicar
+- **Site:** cada integração na `main` publica sozinha; confira em `/version.json`.
+- **Banco e funções:** nunca automático. Siga [`PLANO_PROMOCAO_UNICO_0231_0237.md`](docs/governanca/PLANO_PROMOCAO_UNICO_0231_0237.md), com autorização do proprietário. A migration `0233` é proibida.
 
-## Estado atual
-Protótipo funcional em `localStorage`; pagamentos (Pix/Asaas), ledger e repasses ainda **não** estão integrados (ver `docs/ROADMAP.md`).
-
-## Estado do ambiente
-- **Supabase** (projeto `IleConecta`): migrações `0001` e `0002` já aplicadas; RLS ativo em todas as tabelas.
-- Regra financeira validada no banco: `split_gross_cents(29900)` → casa 24817 / plataforma 5083.
+Nunca coloque a chave `service_role` no site nem em variáveis `VITE_*`.

@@ -1,4 +1,4 @@
-# Painel de lançamento — estado vigente em 28/12/2026
+# Painel de lançamento — estado vigente em 02/01/2027
 
 Estados: **testado** = provado localmente ou no CI · **pilha real** = provado no Supabase real local (CI) · **simulado** = o fornecedor externo é de mentira · **pendente** = depende de autorização, credencial ou serviço externo · **no ar** = em produção. Divergências, uma a uma: `MATRIZ_NIVELAMENTO.md`. P2 e P3 pelo celular: `ROTEIRO_P2_P3_CELULAR.md`. Roteiro e detalhe: `FECHAMENTO_TECNICO_2026-12-24.md`. Histórico: `historico/PAINEL_LANCAMENTO_ATE_2026-12-23.md`.
 
@@ -7,6 +7,7 @@ Estados: **testado** = provado localmente ou no CI · **pilha real** = provado n
 | Produto, ponta a ponta | **testado**: 76 jornadas e as telas no navegador, com login, API, banco e 10 funções reais; também com o banco e as funções de cada intervalo entre janelas · fornecedores externos **simulados** | `tests/jornadas/`; `LANCAMENTO.md` |
 | Site | **no ar** sempre no SHA da `main` (cada integração publica sozinha; confira em `version.json`); domínio principal e `www` | Vercel, `version.json` |
 | Banco hospedado | **no ar** com as janelas A e C completas e a 0257; igual ao repositório, menos 0236 e 0237 (de propósito) e a 0233 (proibida) | impressão digital de tabelas, políticas, gatilhos, índices, restrições, permissões e 737 funções, 29/12; 101 migrations registradas |
+| Migration 0261 (uma conversa só por par de pessoas) | testado com pedidos simultâneos · **pendente** de autorização; recomendada antes da abertura | `verify_0261`; ROADMAP 214 |
 | Migrations pendentes: 0236 e 0237 (cerca de 30 dias depois da abertura) | testado e ensaiado do estado do hospedado até o P11 · **pendente** de propósito: precisam de tráfego real | `verify_promocao`, `verify_0236_0237` |
 | Migration 0233 | **proibida** (substituída pela 0241) | lista branca do `PACOTE_OPERACIONAL_P2.md`; testes |
 | Funções de borda | **10 de 10 no ar iguais ao repositório** (janelas B e C, 28 e 29/12) | comparação arquivo por arquivo depois de cada publicação |

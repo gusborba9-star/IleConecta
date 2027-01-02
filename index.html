@@ -5,7 +5,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#c94b1f" />
+    <meta name="theme-color" content="#14543f" />
     <script>
       (function () {
         try {
@@ -20,6 +20,15 @@
         } catch (e) {}
       })();
     </script>
+    <style>
+      /* Abertura: a marca aparece antes de o JavaScript chegar. O React troca este conteúdo ao montar. Cores iguais às de --background em src/index.css. */
+      #abertura { position: fixed; inset: 0; display: grid; place-items: center; background: hsl(40 30% 96.5%); }
+      .dark #abertura { background: hsl(22 28% 8%); }
+      #abertura svg { width: 72px; height: 72px; border-radius: 50%; animation: abertura 1.6s ease-in-out infinite; }
+      @keyframes abertura { 50% { opacity: 0.55; transform: scale(0.96); } }
+      @media (prefers-reduced-motion: reduce) { #abertura svg { animation: none; } }
+      #sem-js { position: fixed; inset: auto 0 20%; padding: 0 24px; text-align: center; font: 16px/1.5 system-ui, sans-serif; color: hsl(22 28% 30%); }
+    </style>
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
     <title>Ilê Conecta — Rede das Casas Espirituais</title>
@@ -41,7 +50,12 @@
     <meta name="twitter:image" content="https://ileconecta.com.br/og.png" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="abertura" role="status" aria-label="Abrindo o Ilê Conecta">
+        <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="ab-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#14543F"/><stop offset="1" stop-color="#0A2E22"/></linearGradient><linearGradient id="ab-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F3DD9A"/><stop offset=".5" stop-color="#D9AE4A"/><stop offset="1" stop-color="#A97C24"/></linearGradient></defs><rect width="512" height="512" fill="url(#ab-b)"/><g transform="translate(0 -28) translate(256 284) scale(0.95) translate(-256 -284)"><path d="M170 392V262a86 86 0 0 1 172 0v130" fill="none" stroke="url(#ab-g)" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/><circle cx="256" cy="312" r="40" fill="url(#ab-g)"/></g></svg>
+        <noscript><p id="sem-js">Para usar o Ilê Conecta, ative o JavaScript no seu navegador.</p></noscript>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -3,6 +3,7 @@ import { Send } from "lucide-react";
 import { Button, Card } from "@/components/base";
 import { useApp } from "@/contexts/AppContext";
 import { askAssistant, fetchAssistantAvatar, fetchConversationLines, type ChatLine } from "@/lib/assistant";
+import { openConversation } from "@/lib/messaging";
 import AssistantAvatar from "@/components/assistant/AssistantAvatar";
 import { cn, timeAgo } from "@/lib/utils";
 
@@ -69,8 +70,24 @@ export default function AssistantChat({ houseId, houseName }: { houseId: string;
     setText("");
     const mine: ChatLine = { id: `tmp-${Date.now()}`, mine: true, text: msg, createdAt: new Date().toISOString() };
     setLines((l) => [...l, mine]);
-    const res = await askAssistant(houseId, msg, conv);
-    if (res.conversationId && res.conversationId !== conv) {
+    // Sem conversa guardada neste aparelho: usa a que a pessoa já tem com a casa (a mesma de Mensagens). Sem informar a conversa, a função abriria outra, separada.
+    let cid = conv;
+    if (!cid) {
+      cid = await openConversation(houseId);
+      if (!cid) {
+        setLines((l) => l.filter((x) => x.id !== mine.id));
+        setText(msg);
+        setNotice("Não foi possível abrir a conversa. Tente novamente.");
+        setBusy(false);
+        return;
+      }
+      setConv(cid);
+      writeStored(key(userId, houseId), cid);
+      const before = await fetchConversationLines(cid, userId);
+      if (before.length) setLines((l) => [...before, ...l]);
+    }
+    const res = await askAssistant(houseId, msg, cid);
+    if (res.conversationId && res.conversationId !== cid) {
       setConv(res.conversationId);
       writeStored(key(userId, houseId), res.conversationId);
     }

@@ -21,7 +21,7 @@ export function applyTheme(pref: ThemePref): void {
   const root = document.documentElement;
   root.classList.toggle("dark", dark);
   root.style.colorScheme = dark ? "dark" : "light";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#1b1411" : "#c94b1f");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#1b1411" : "#14543f");
 }
 
 /** Salva a escolha neste aparelho e aplica na hora. */
