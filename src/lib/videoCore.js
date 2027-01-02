@@ -11,6 +11,7 @@ export const PROVIDER_LABEL = { daily: "Daily", livekit: "LiveKit (tela própria
 const REASONS = {
   sem_login: "Entre na sua conta para participar.",
   indisponivel: "Esta reunião não está mais disponível.",
+  sem_conexao: "Sem conexão com a plataforma agora. Estou tentando de novo.",
   sem_acesso: "Você não faz parte desta reunião.",
   removido: "A casa retirou você desta reunião.",
   espera: "Aguardando a casa liberar a sua entrada.",

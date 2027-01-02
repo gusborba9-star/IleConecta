@@ -221,6 +221,57 @@ test("aviso antes de entrar: nada é pedido ao servidor até aceitar; o aceite r
   expect(ack.body.p_version).toBe(LEGAL_VERSION);
 });
 
+test("aceite recusado porque ainda não é hora: a tela diz o motivo, e tentar de novo registra o aceite antes de entrar", async ({ page }) => {
+  await page.route("https://ileconecta.daily.co/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>sala</p>" }));
+  await setup(page, "pessoa", { fn: { video: { ok: true, provider: "daily", url: "https://ileconecta.daily.co/ic-1", token: "TKN", is_host: false, title: "x", kind: "reuniao" } } });
+  let cedo = true, aceites = 0;
+  await page.route("**/rest/v1/rpc/video_ack", (r) => (cedo ? r.fulfill({ status: 403, contentType: "application/json", body: '{"code":"42501","message":"Sem permissão."}' }) : (aceites++, r.fulfill({ status: 204, body: "" }))));
+  await page.route("**/rest/v1/rpc/video_request_entry", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(cedo ? { ok: false, reason: "cedo", starts_at: "2027-01-02T23:00:00Z" } : { ok: true }) }));
+  await page.goto(`/reunioes/${MID}`); await page.getByTestId("video-aceitar").click();
+  await expect(page.getByRole("alert").filter({ hasText: "A sala abre 10 minutos antes" })).toBeVisible();
+  cedo = false; await page.getByRole("button", { name: "Tentar de novo" }).click(); await expect(page.getByTestId("video-frame")).toBeVisible(); expect(aceites).toBe(1);
+});
+
+const salaDaily = async (page) => { await page.route("https://ileconecta.daily.co/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>sala</p>" })); return setup(page, "pessoa", { fn: { video: { ok: true, provider: "daily", url: "https://ileconecta.daily.co/ic-1", token: "TKN", is_host: false, title: "x", kind: "reuniao" } } }); };
+test("o registro do aceite falhando não barra a entrada, e é tentado de novo por trás até gravar", async ({ page }) => {
+  await salaDaily(page); let tentativas = 0;
+  await page.route("**/rest/v1/rpc/video_ack", (r) => (++tentativas < 3 ? r.fulfill({ status: 500, contentType: "application/json", body: '{"message":"falhou"}' }) : r.fulfill({ status: 204, body: "" })));
+  await page.goto(`/reunioes/${MID}`); await page.getByTestId("video-aceitar").click();
+  await expect(page.getByTestId("video-frame")).toBeVisible(); await expect.poll(() => tentativas, { timeout: 15_000 }).toBe(3);
+  await page.waitForTimeout(1500); expect(tentativas).toBe(3); await expect(page.getByTestId("video-frame")).toBeVisible();
+});
+
+test("o registro do aceite demorando não segura a entrada", async ({ page }) => {
+  await salaDaily(page); await page.route("**/rest/v1/rpc/video_ack", () => { /* nunca responde */ });
+  await page.goto(`/reunioes/${MID}`); await page.getByTestId("video-aceitar").click(); await expect(page.getByTestId("video-frame")).toBeVisible();
+});
+
+test("quem chega antes da hora entra sozinho quando a sala abre", async ({ page }) => {
+  await salaDaily(page); const abre = Date.now() + 6000;
+  await page.route("**/rest/v1/rpc/video_request_entry", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(Date.now() < abre ? { ok: false, reason: "cedo", starts_at: new Date(abre + 600_000).toISOString() } : { ok: true }) }));
+  await page.goto(`/reunioes/${MID}`); await page.getByTestId("video-aceitar").click();
+  await expect(page.getByRole("alert").filter({ hasText: "você entra sozinho" })).toBeVisible(); await expect(page.getByTestId("video-frame")).toBeVisible({ timeout: 15_000 });
+});
+
+test("internet piscando na sala de espera: a pessoa continua na fila e entra quando for liberada", async ({ page }) => {
+  await salaDaily(page); let n = 0;
+  await page.route("**/rest/v1/rpc/video_request_entry", (r) => { n++; if (n === 2) return r.abort(); return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(n < 4 ? { ok: false, reason: "espera" } : { ok: true }) }); });
+  await page.goto(`/reunioes/${MID}`); await page.getByTestId("video-aceitar").click(); await expect(page.getByTestId("video-espera")).toBeVisible();
+  await expect.poll(() => n, { timeout: 10_000 }).toBeGreaterThan(1); await expect(page.getByTestId("video-espera")).toBeVisible(); await expect(page.getByText("não está mais disponível")).toHaveCount(0);
+  await expect(page.getByTestId("video-frame")).toBeVisible({ timeout: 15_000 });
+});
+
+test("sem internet ao entrar: a tela diz que é a conexão e entra sozinha quando ela volta", async ({ page }) => {
+  await salaDaily(page); let fora = true;
+  await page.route("**/rest/v1/rpc/video_request_entry", (r) => (fora ? r.abort() : r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true}' })));
+  await page.goto(`/reunioes/${MID}`); await page.getByTestId("video-aceitar").click(); await expect(page.getByRole("alert").filter({ hasText: "Sem conexão" })).toBeVisible(); fora = false; await expect(page.getByTestId("video-frame")).toBeVisible({ timeout: 10_000 });
+});
+
+test("a checagem do aceite demorando não deixa a tela parada: o aviso aparece", async ({ page }) => {
+  await salaDaily(page); await page.route("**/rest/v1/rpc/video_acked", () => { /* nunca responde */ });
+  await page.goto(`/reunioes/${MID}`); await expect(page.getByTestId("video-aceitar")).toBeVisible({ timeout: 8000 });
+});
+
 test("quem já aceitou esta reunião entra direto, sem ver o aviso nem aceitar de novo", async ({ page }) => {
   await page.route("https://ileconecta.daily.co/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>sala</p>" }));
   const calls = await api(page, {

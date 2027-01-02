@@ -60,7 +60,7 @@ Provas: jornadas, unitários e telas nos 10 checks do GitHub a cada PR · Connec
 ## 3. O que falta testar, e só dá com o serviço real
 | Teste | Depende de | Aceite |
 |---|---|---|
-| Vídeo com 3 aparelhos e contagem de minutos | proprietário | `ROTEIRO_TESTE_VIDEO.md`; só trava a venda do Plus |
+| Vídeo com 3 aparelhos e contagem de minutos | **passou em simulação** em 02/01/2027 (servidor LiveKit real, três navegadores); com 2 aparelhos reais o proprietário já testou | `ROTEIRO_TESTE_VIDEO.md`; 0262 aplicada; eco, 4G e iPhone só com aparelho de verdade |
 | ~~Resposta da IA real em 20 perguntas típicas~~ **feita em 02/01/2027** (ROADMAP 216) | — | nenhuma resposta inventada sobre preço ou regra |
 | Uma cobrança real mínima, devolvida | conta LIVE | conciliada nos dois livros |
 

@@ -1,0 +1,14 @@
+// Bancada do teste de vídeo: a das jornadas (app, login, API, banco e funções reais) mais o SERVIDOR LiveKit de verdade (código aberto, LIVEKIT_BIN; provado com a 1.14.1: a 1.9 não conhece um canal novo da biblioteca do app), só nesta máquina.
+// O app exige wss://*.livekit.cloud: uma ponte TLS local atende esse nome (o navegador do teste aponta bancada.livekit.cloud para cá). Nada é enviado à LiveKit Cloud.
+import { spawn, execFileSync } from "node:child_process"; import { createServer } from "node:http"; import { connect } from "node:net"; import { createServer as tls } from "node:tls";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"; import { networkInterfaces, tmpdir } from "node:os"; import { join } from "node:path";
+const d = mkdtempSync(join(tmpdir(), "video-")), CHAVE = "bancadakey", SEGREDO = "segredo-do-livekit-da-bancada-0123456789abcdef", LK = 24400, filhos = [];
+const sair = (c) => { for (const f of filhos) f.kill("SIGTERM"); process.exit(c); }; for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => sair(0));
+const ip = Object.values(networkInterfaces()).flat().find((i) => i.family === "IPv4" && !i.internal)?.address ?? "127.0.0.1";
+writeFileSync(join(d, "lk.yaml"), `port: ${LK}\nbind_addresses: ["0.0.0.0"]\nlogging: { level: warn }\nrtc: { tcp_port: 24405, udp_port: 24406, use_external_ip: false, node_ip: ${ip} }\nkeys: { ${CHAVE}: ${SEGREDO} }\nwebhook: { api_key: ${CHAVE}, urls: ["http://127.0.0.1:24331/functions/v1/video?hook=livekit"] }\n`);
+const lk = spawn(process.env.LIVEKIT_BIN ?? "livekit-server", ["--config", join(d, "lk.yaml")], { stdio: ["ignore", "inherit", "inherit"] }); filhos.push(lk); lk.on("exit", (c) => { console.error("LiveKit saiu", c); sair(1); }); lk.on("error", (e) => { console.error(e.message); sair(1); });
+execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=bancada.livekit.cloud", "-keyout", join(d, "k.pem"), "-out", join(d, "c.pem")], { stdio: "ignore" });
+const abertos = new Set();
+tls({ key: readFileSync(join(d, "k.pem")), cert: readFileSync(join(d, "c.pem")) }, (s) => { const p = connect(LK, "127.0.0.1"); abertos.add(s); const fim = () => { abertos.delete(s); s.destroy(); p.destroy(); }; for (const x of [s, p]) { x.on("error", fim); x.on("close", fim); } s.pipe(p).pipe(s); }).listen(24401, "127.0.0.1");
+createServer((q, r) => { if (q.url === "/cair") for (const s of abertos) s.destroy(); r.end(String(abertos.size)); }).listen(24402, "127.0.0.1"); // queda de sinal, sob comando do teste
+const b = spawn(process.execPath, ["tests/jornadas/pilha.mjs", "jornadas_video"], { stdio: "inherit", env: { ...process.env, LIVEKIT_LOCAL: `http://127.0.0.1:${LK}`, LIVEKIT_URL: "wss://bancada.livekit.cloud", LIVEKIT_API_KEY: CHAVE, LIVEKIT_API_SECRET: SEGREDO } }); filhos.push(b); b.on("exit", (c) => sair(c ?? 1));

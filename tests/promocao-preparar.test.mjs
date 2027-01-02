@@ -9,7 +9,7 @@ import { PLANO, preparar, roteiro } from "../scripts/promocao/preparar.mjs";
 const todas = PLANO.etapas.flatMap((e) => e.migrations), arquivos = readdirSync("supabase/migrations");
 test("todas as etapas saem com arquivo, hash e reversão; a 0233 está fora", () => {
   for (const e of PLANO.etapas) { const r = preparar(e.etapa); assert.deepEqual(r.passos.map((p) => p.migration), e.migrations); assert.ok(r.passos.every((p) => p.reversao.startsWith(p.migration))); }
-  assert.ok(!todas.includes("0233") && PLANO.proibidas.includes("0233")); assert.equal(new Set(todas).size, 30); assert.deepEqual([...todas].sort(), Object.keys(PLANO.sha256).sort());
+  assert.ok(!todas.includes("0233") && PLANO.proibidas.includes("0233")); assert.equal(new Set(todas).size, 31); assert.deepEqual([...todas].sort(), Object.keys(PLANO.sha256).sort());
   assert.deepEqual(arquivos.map((f) => f.slice(0, 4)).filter((n) => n > "0230" && n !== "0233").sort(), [...todas].sort(), "migration nova precisa entrar no plano");
 });
 test("mesma ordem e mesmos hashes do pacote operacional", () => { const d = readFileSync("docs/governanca/PACOTE_OPERACIONAL_P2.md", "utf8"); for (const [n, h] of Object.entries(PLANO.sha256)) assert.ok(d.includes(h.slice(0, 16)), n); });

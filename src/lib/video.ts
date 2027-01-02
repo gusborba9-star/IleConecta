@@ -185,7 +185,7 @@ export async function requestEntry(id: string): Promise<{ ok: boolean; reason?: 
   if (!supabase) return { ok: false, reason: "sem_login" };
   const { data, error } = await supabase.rpc("video_request_entry", { p_meeting: id });
   const d = data as Record<string, unknown> | null;
-  if (error || !d) return { ok: false, reason: "indisponivel" };
+  if (error || !d) return { ok: false, reason: "sem_conexao" }; // a recusa de verdade vem dentro da resposta; erro aqui é a rede ou o servidor
   return { ok: d.ok === true, reason: typeof d.reason === "string" ? d.reason : undefined, startsAt: typeof d.starts_at === "string" ? d.starts_at : null };
 }
 
