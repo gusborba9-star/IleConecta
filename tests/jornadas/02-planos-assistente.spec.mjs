@@ -51,6 +51,12 @@ test("a assistente passa a conversa; a casa assume no mesmo chat, responde e dev
   const antes = (await ctl("ia")).pedidos.length; await casaOffline(); await dizer(cli, "Obrigada pelo acolhimento."); expect((await ctl("ia")).pedidos.length, "com a casa atendendo, a assistente não responde por cima").toBe(antes);
   await casa.goto(`/mensagens/${uid}`); await casa.getByRole("button", { name: /Devolver/ }).click(); await semRecusas();
 });
+test("aba Assistente da casa num aparelho novo: continua a mesma conversa de Mensagens, com o histórico", async () => {
+  const quantas = async () => (await um("select count(*)::int n from conversation_members a join conversation_members b using (conversation_id) where a.user_id=$1 and b.user_id=$2", [uid, dono])).n; expect(await quantas()).toBe(1);
+  await casaOffline(); await ctl("ia", { fila: ["A casa atende de segunda a sábado."] }); await cli.goto(`/casa/${dono}`); await cli.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("assistant-conv:")) localStorage.removeItem(k); });
+  await cli.getByRole("tab", { name: "Assistente" }).click(); await cli.getByPlaceholder(/./).last().fill("Quais dias vocês atendem?"); await cli.getByPlaceholder(/./).last().press("Enter"); await expect(cli.getByText("A casa atende de segunda a sábado.")).toBeVisible(); await expect(cli.getByText("Obrigada pelo acolhimento.")).toBeVisible();
+  expect(await quantas()).toBe(1); await semRecusas();
+});
 test("teto da IA atingido: a IA não é chamada, a mensagem chega à casa, o dono é avisado, vê o gasto e aumenta o limite", async ({ browser }) => {
   test.skip(antiga("assistant-chat") || !(await um("select to_regclass('public.ai_spend') t")).t, "chega com a 0251 e as funções novas");
   const gasto = await um("select count(*)::int n, sum(cost_micro)::int c, count(*) filter (where cost_micro is null)::int abertas from ai_spend"); expect(gasto.n).toBeGreaterThan(0); expect(gasto.abertas).toBe(0); expect(gasto.c).toBeGreaterThan(0);

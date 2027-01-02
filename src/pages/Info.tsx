@@ -7,7 +7,7 @@ import OperatorNotice from "@/components/legal/OperatorNotice";
 export default function Info() {
   const { slug } = useParams();
   const page = findInfoPage(slug);
-  if (!page) return <NotFound />;
+  if (!page) return <NotFound embutida />;
   return (
     <div className="space-y-4 pb-16 lg:pb-4">
       <Card className="p-6">
