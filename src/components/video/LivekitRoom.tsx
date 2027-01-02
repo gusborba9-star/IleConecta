@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LiveKitRoom, RoomAudioRenderer, VideoTrack, useChat, useConnectionState, useDataChannel, useParticipants, useRoomContext, useTrackToggle, useTracks, isTrackReference, type TrackReferenceOrPlaceholder } from "@livekit/components-react";
+import { LiveKitRoom, RoomAudioRenderer, VideoTrack, useChat, useConnectionState, useDataChannel, useIsSpeaking, useParticipants, useRoomContext, useTrackToggle, useTracks, isTrackReference, type TrackReferenceOrPlaceholder } from "@livekit/components-react";
 import { ConnectionState, DisconnectReason, RoomEvent, Track, MediaDeviceFailure, type Participant } from "livekit-client";
 import { MessageSquare, Mic, MicOff, Monitor, PhoneOff, Users, Video, VideoOff } from "lucide-react";
 import { toast } from "sonner";
@@ -17,11 +17,13 @@ function Tile({ t, big }: { t: TrackReferenceOrPlaceholder; big?: boolean }) {
   const name = t.participant.name || "Participante";
   const hasVideo = isTrackReference(t) && !t.publication.isMuted;
   const micOff = !t.participant.isMicrophoneEnabled;
+  const falando = useIsSpeaking(t.participant) && !micOff && t.source !== Track.Source.ScreenShare;
   return (
-    <div className={`relative overflow-hidden rounded-2xl bg-neutral-900 ${big ? "h-full min-h-0" : "aspect-[3/4] sm:aspect-video"}`} data-testid="lk-tile" aria-label={`${name}${micOff ? ", microfone desligado" : ""}`}>
+    <div className={`relative overflow-hidden rounded-2xl bg-neutral-900 ${big ? "h-full min-h-0" : "aspect-[3/4] sm:aspect-video"}`} data-testid="lk-tile" data-falando={falando || undefined} aria-label={`${name}${micOff ? ", microfone desligado" : ""}`}>
       {hasVideo
         ? <VideoTrack trackRef={t} className={`h-full w-full ${t.source === Track.Source.ScreenShare ? "object-contain" : "object-cover"}`} />
         : <div className="flex h-full w-full items-center justify-center"><span className="flex h-20 w-20 items-center justify-center rounded-full bg-primary/90 font-display text-2xl font-bold text-primary-foreground" aria-hidden>{initials(name)}</span></div>}
+      {falando && <div className="pointer-events-none absolute inset-0 z-[1] rounded-2xl ring-4 ring-inset ring-gold" aria-hidden />}
       <div className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent px-3 pb-2 pt-6 text-sm font-medium text-white">
         {micOff && <MicOff className="h-4 w-4 shrink-0 text-red-300" aria-hidden />}
         <span className="truncate">{name}{t.participant.isLocal ? " (você)" : ""}{t.source === Track.Source.ScreenShare ? " · tela" : ""}</span>
@@ -43,9 +45,10 @@ function Stage() {
       </div>
     );
   }
-  const cols = cams.length <= 1 ? "grid-cols-1" : cams.length <= 4 ? "grid-cols-2" : "grid-cols-2 lg:grid-cols-3";
-  const rows = cams.length <= 1 ? "grid-rows-1" : cams.length <= 4 ? "grid-rows-2 sm:grid-rows-2" : "";
-  return <div className={`grid h-full min-h-0 auto-rows-fr gap-2 p-2 ${cols} ${rows}`}>{cams.map((t) => <div key={key(t)} className="min-h-0"><Tile t={t} big /></div>)}</div>;
+  // Sem quadro vazio: duas pessoas dividem a tela (uma sobre a outra no celular em pé, lado a lado no resto); com três, a última ocupa a linha de baixo.
+  const n = cams.length;
+  const cols = n <= 1 ? "grid-cols-1" : n === 2 ? "grid-cols-1 landscape:grid-cols-2" : n <= 4 ? "grid-cols-2" : "grid-cols-2 lg:grid-cols-3";
+  return <div className={`grid h-full min-h-0 auto-rows-fr gap-2 p-2 ${cols}`}>{cams.map((t, i) => <div key={key(t)} className={`min-h-0 ${n === 3 && i === 2 ? "col-span-2" : ""}`}><Tile t={t} big /></div>)}</div>;
 }
 
 const btn = "relative inline-flex min-h-14 min-w-12 flex-col items-center justify-center gap-0.5 rounded-2xl px-2.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
@@ -86,8 +89,8 @@ function Controls({ onLeave, chatOpen, onChat, unread, isHost, peopleOpen, onPeo
 }
 
 /** Chat da sala: some quando a reunião acaba (nada é guardado). A casa pode deixar só ela escrevendo; quem recebe confere quem é a casa. */
-function ChatPanel({ isHost, hostOnly, onHostOnly, onClose }: { isHost: boolean; hostOnly: boolean; onHostOnly: (v: boolean) => void; onClose: () => void }) {
-  const { chatMessages, send, isSending } = useChat();
+function ChatPanel({ chat, isHost, hostOnly, onHostOnly, onClose }: { chat: ReturnType<typeof useChat>; isHost: boolean; hostOnly: boolean; onHostOnly: (v: boolean) => void; onClose: () => void }) {
+  const { chatMessages, send, isSending } = chat;
   const [text, setText] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const shown = chatMessages.filter((m) => !hostOnly || m.from?.isLocal || isHostP(m.from));
@@ -143,7 +146,7 @@ function PeoplePanel({ meetingId, onClose }: { meetingId: string; onClose: () =>
   return (
     <section className="flex max-h-[55%] min-h-32 flex-col border-t border-border bg-card" aria-label="Pessoas na sala" data-testid="lk-people-panel">
       <div className="flex items-center justify-between px-3 py-2">
-        <h2 className="text-sm font-semibold">Pessoas na sala ({people.length})</h2>
+        <h2 className="text-sm font-semibold">Pessoas na sala ({people.length + 1})</h2>
         <button type="button" className="min-h-9 rounded-lg px-2 text-xs font-semibold hover:bg-muted" onClick={onClose}>Fechar</button>
       </div>
       <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3">
@@ -197,7 +200,8 @@ function Status() {
 
 function Inside({ onLeave, meetingId, isHost }: { onLeave: () => void; meetingId?: string; isHost: boolean }) {
   const [panel, setPanel] = useState<"chat" | "people" | null>(null);
-  const { chatMessages } = useChat();
+  const chat = useChat(); // um só para a sala toda: cada useChat() guarda apenas o que chega enquanto está montado, e o painel abriria vazio
+  const { chatMessages } = chat;
   const mode = useChatMode(isHost);
   const [seen, setSeen] = useState(0);
   useEffect(() => { if (panel === "chat") setSeen(chatMessages.length); }, [panel, chatMessages.length]);
@@ -206,7 +210,7 @@ function Inside({ onLeave, meetingId, isHost }: { onLeave: () => void; meetingId
     <>
       <div className="min-h-0 flex-1"><Stage /></div>
       <RoomAudioRenderer />
-      {panel === "chat" && <ChatPanel isHost={isHost} hostOnly={mode.hostOnly} onHostOnly={mode.set} onClose={() => setPanel(null)} />}
+      {panel === "chat" && <ChatPanel chat={chat} isHost={isHost} hostOnly={mode.hostOnly} onHostOnly={mode.set} onClose={() => setPanel(null)} />}
       {panel === "people" && isHost && meetingId && <PeoplePanel meetingId={meetingId} onClose={() => setPanel(null)} />}
       <Controls onLeave={onLeave} chatOpen={panel === "chat"} onChat={() => setPanel(panel === "chat" ? null : "chat")} unread={unread} isHost={isHost && Boolean(meetingId)} peopleOpen={panel === "people"} onPeople={() => setPanel(panel === "people" ? null : "people")} />
     </>

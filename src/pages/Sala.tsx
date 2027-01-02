@@ -39,9 +39,12 @@ export default function Sala() {
   const accept = async () => {
     setAcking(true);
     const ok = await ackMeeting(id, LEGAL_VERSION);
+    // Recusado: quase sempre a pessoa ainda não pode entrar (cedo, encerrada, sem minutos). Mostra o motivo em vez de só pedir para tentar de novo.
+    const q = ok ? null : await requestEntry(id);
     setAcking(false);
-    if (!ok) return void toast.error("Não consegui registrar o aceite. Tente de novo.");
-    setAccepted(true);
+    if (!q) return setAccepted(true);
+    if (q.ok || q.reason === "espera") return void toast.error("Não consegui registrar o aceite. Tente de novo.");
+    setSt({ s: "negado", text: joinReasonText(q.reason, q.startsAt) });
   };
   // Já aceitou esta reunião (na versão atual dos textos)? Então entra direto; senão mostra o aviso.
   useEffect(() => {
@@ -129,7 +132,7 @@ export default function Sala() {
         {st.s === "negado" && (
           <div className="m-4 space-y-3 rounded-2xl border border-border bg-card p-5" role="alert">
             <p className="text-sm">{st.text}</p>
-            <Button variant="outline" onClick={() => setTick((n) => n + 1)}>Tentar de novo</Button>
+            <Button variant="outline" disabled={acking} onClick={() => (accepted ? setTick((n) => n + 1) : void accept())}>Tentar de novo</Button>
           </div>
         )}
         {st.s === "pronta" && st.kind === "livekit" && (

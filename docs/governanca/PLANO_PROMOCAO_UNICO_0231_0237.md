@@ -51,6 +51,7 @@ Hashes (16 primeiros hex do sha256; conferidos por `tests/plano-promocao-hashes.
 | 0259 | `4bb9a6e85f9120b0` | `afe641281ff2e8b5` |
 | 0260 | `6aff5210f4e18b12` | `8ecbacfa1e29e59d` |
 | 0261 | `9c3e17f1cfdd8560` | `48fe91b401cb9870` |
+| 0262 | `9d689730cc159df1` | `32e45f92f1f4bda6` |
 **0239 e 0242 corrigidas em 24/12/2026, antes de qualquer aplicação hospedada:** os identificadores reais do Stripe são `re_…`/`pyr_…` (reembolso de cartão / de Pix e outros meios) e `fr_…` (devolução de comissão). A versão anterior só aceitava `re_…` e `fre_…` (prefixo que não existe) e recusaria todo estorno parcial com comissão e todo estorno de Pix. Evidência: objetos reais do Stripe TEST. Use só os hashes acima.
 (O hash de 0235 que constava em `PACOTE_PROMOCAO_0234.md` estava defasado; corrigido.)
 
@@ -137,6 +138,7 @@ Aplicar/publicar; planos pagos (backup gerenciado, fim da pausa); pagamentos rea
 - **0253 (27/12/2026):** entra no P6, depois da 0252; não depende dela. Data de criação e campos do servidor deixam de ser graváveis pelo app (mensagem com data falsa, publicação fora da conta do mês); limites contra envio em massa; a casa que muda data ou formato de ritual vendido avisa quem comprou, e não consegue jogar a data para o passado; lembretes de compromisso (1 dia e cerca de 1 hora antes) dentro da rotina de 15 minutos que já existe. Nenhuma tabela e nenhuma rotina nova. O site publicado funciona com e sem ela.
 - **0254 (27/12/2026):** entra no P6, por último; exige a 0251. Classifica cada uso da IA (conversa, venda, encaminhada, descartada, falha, ajuda, teste), guarda os tokens de cache e dá ao dono o relatório por casa, funcionalidade e modelo. Troca a assinatura de `ai_budget_close` com valores padrão: as funções antigas e as novas funcionam com ela, e as novas funcionam sem ela.
 - **0261 (APLICADA em 02/01/2027):** só troca `open_conversation`; sem dependência de função nem de site, pode entrar a qualquer hora.
+- **0262 (02/01/2027, NÃO aplicada):** só troca `video_ack`; sem dependência de função nem de site, pode entrar a qualquer hora. Sem ela, a sala de espera não funciona para convidados.
 - **0260 (30/12/2026):** só texto do plano Plus; sem dependência de função.
 - **0259 (30/12/2026, APLICADA às 12h54; `payments` v39 e `platform-billing` v42 publicadas às 14h38):** aplicar ANTES de publicar `payments` e `platform-billing` (as duas chamam `mfa_required_for`); para reverter, a ordem é a contrária.
 - **0258 (30/12/2026, APLICADA em produção às 0h33 de Brasília):** depois da 0240 (lê `mfa_recovery_requests`); reverter antes dela. Só acrescenta a fila do dono e o registro no histórico; não liga nada.

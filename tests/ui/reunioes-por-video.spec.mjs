@@ -221,6 +221,17 @@ test("aviso antes de entrar: nada é pedido ao servidor até aceitar; o aceite r
   expect(ack.body.p_version).toBe(LEGAL_VERSION);
 });
 
+test("aceite recusado porque ainda não é hora: a tela diz o motivo, e tentar de novo registra o aceite antes de entrar", async ({ page }) => {
+  await page.route("https://ileconecta.daily.co/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>sala</p>" }));
+  await setup(page, "pessoa", { fn: { video: { ok: true, provider: "daily", url: "https://ileconecta.daily.co/ic-1", token: "TKN", is_host: false, title: "x", kind: "reuniao" } } });
+  let cedo = true, aceites = 0;
+  await page.route("**/rest/v1/rpc/video_ack", (r) => (cedo ? r.fulfill({ status: 403, contentType: "application/json", body: '{"code":"42501","message":"Sem permissão."}' }) : (aceites++, r.fulfill({ status: 204, body: "" }))));
+  await page.route("**/rest/v1/rpc/video_request_entry", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(cedo ? { ok: false, reason: "cedo", starts_at: "2027-01-02T23:00:00Z" } : { ok: true }) }));
+  await page.goto(`/reunioes/${MID}`); await page.getByTestId("video-aceitar").click();
+  await expect(page.getByRole("alert").filter({ hasText: "A sala abre 10 minutos antes" })).toBeVisible();
+  cedo = false; await page.getByRole("button", { name: "Tentar de novo" }).click(); await expect(page.getByTestId("video-frame")).toBeVisible(); expect(aceites).toBe(1);
+});
+
 test("quem já aceitou esta reunião entra direto, sem ver o aviso nem aceitar de novo", async ({ page }) => {
   await page.route("https://ileconecta.daily.co/**", (r) => r.fulfill({ status: 200, contentType: "text/html", body: "<p>sala</p>" }));
   const calls = await api(page, {

@@ -2,6 +2,13 @@
 
 Registrado em 25/11/2026 e ampliado no mesmo dia com o Vídeo 2.0 (testes 3 a 6): uma única rodada cobre tudo. São os passos que a plataforma não consegue provar sozinha, porque exigem pessoas e aparelhos de verdade. O resto do vídeo (criação da sala, convidados, aviso, lembrete, aceite, chat, limite de minutos, fechamento automático) tem teste automático.
 
+## Situação em 02/01/2027: os 6 testes passaram em simulação
+Com 2 aparelhos reais o proprietário já tinha testado, e deu certo. Sem um terceiro aparelho, os 6 testes rodaram no ambiente do executor com o servidor do LiveKit de verdade (código aberto, 1.14.1), o app compilado, as funções e o banco do repositório, e três navegadores separados (computador, celular e tablet), cada um com a sua conta, a sua cor na câmera e o seu som no microfone. Assim a máquina conferiu quem vê e quem ouve quem (`tests/video/`, `playwright.video.config.mjs`).
+
+- **Provado:** os três se veem e se ouvem; chat; destaque de quem fala; sair e voltar sem novo aceite; queda de conexão com retorno sozinho; expulsão; moderador e coanfitrião; sala de espera; ingresso pago, não pago e reembolsado; minutos, presença e planilha.
+- **Não provado, só com gente e aparelho de verdade:** eco, qualidade da imagem, 4G, bateria, iPhone/Safari, e a conta da LiveKit Cloud com três pessoas. O Daily também não foi testado aqui. No teste 5, a vaga paga foi gravada direto no banco: o pagamento em si é provado nas jornadas e no ensaio com a Stripe.
+- **Defeitos achados e corrigidos:** ROADMAP 218. A sala de espera depende da migration 0262.
+
 ## Antes de começar
 - Uma casa de teste no plano Plus (ou a casa de teste atual) e 3 contas: a da casa (titular) e dois convidados (contas de cliente de teste).
 - Três aparelhos com internet: por exemplo o celular, o computador e um segundo celular ou tablet. Cada um entra com uma conta diferente.
