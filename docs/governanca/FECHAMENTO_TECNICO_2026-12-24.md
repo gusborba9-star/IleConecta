@@ -50,7 +50,7 @@ Das cerca de 430 branches, todas têm PR integrada com o mesmo conteúdo, menos 
 | E3 | V1: ambiente `stripe-teste` com `STRIPE_TEST_SECRET` | proprietário | cadastrar e autorizar |
 | E4 | Migrations, segredo `edge_base_url` e publicação de funções | proprietário autoriza; eu executo | uma autorização por etapa do §5 |
 | E5 | H2: ampliar os eventos dos endpoints TEST e pôr os segredos deles na lista | proprietário | depois do P8 |
-| E6 | Primeiro segundo fator do dono | proprietário | depois do P8 |
+| E6 | Primeiro segundo fator do dono (feito em 30/12; segundo aparelho e exigência só depois da operação real) | proprietário | — |
 | E7 | Supabase Pro + PITR; plano comercial da Vercel | proprietário | decisão de custo, antes da cobrança real |
 | E8 | Conta Stripe LIVE, webhooks LIVE, Termos/parecer, preços, teto de IA no provedor, teste de vídeo | proprietário | antes da abertura |
 | E9 | Contenção dos deployments antigos da Vercel | proprietário autoriza; eu executo | `ISOLAMENTO_VERCEL_E_PREVIEWS.md` §3 |
@@ -74,7 +74,7 @@ Regra: uma etapa por vez, autorização própria, só avança com a confirmaçã
 **0233: nunca.** Conferência permanente depois do P8: `select position('cron_edge_runs' in pg_get_functiondef('public.health_cron()'::regprocedure)) > 0;` = `true`.
 
 ## 6. Critério objetivo de "pronto para lançamento"
-Todos verdadeiros, com evidência guardada: (1) P1b a P10 concluídos; (2) `ledger_divergencias` sem linha não explicada e 0 eventos Stripe sem processar por 7 dias; (3) backup de produção restaurado num projeto descartável com B1–B10, há menos de 30 dias, e PITR ativo; (4) V1 e H2 aprovadas e a cobrança real mínima conciliada com o livro, centavo a centavo; (5) dono com segundo fator e exigência ligada; (6) nenhuma rotina em `erro_envio`, `sem_conclusao` ou tempo esgotado por 7 dias; (7) previews sem guarda contidos; (8) Termos, preços, teto de IA e vídeo decididos pelo proprietário; (9) dados de teste removidos.
+Todos verdadeiros, com evidência guardada: (1) P1b a P8 concluídos (o P10, segundo fator, foi adiado pelo dono para depois da operação real); (2) `ledger_divergencias` sem linha não explicada e 0 eventos Stripe sem processar por 7 dias; (3) backup de produção restaurado num projeto descartável com B1–B10, há menos de 30 dias, e PITR ativo; (4) V1 e H2 aprovadas e a cobrança real mínima conciliada com o livro, centavo a centavo; (5) dono com segundo fator e exigência ligada; (6) nenhuma rotina em `erro_envio`, `sem_conclusao` ou tempo esgotado por 7 dias; (7) previews sem guarda contidos; (8) Termos, preços, teto de IA e vídeo decididos pelo proprietário; (9) dados de teste removidos.
 
 ## 7. Riscos residuais
 | Risco | Nível | Tratamento |

@@ -1,4 +1,4 @@
-# Lançamento: o que está pronto, o que falta e em que ordem — 30/12/2026
+# Lançamento: o que está pronto, o que falta e em que ordem — 02/01/2027
 
 Documento de comando da reta final. O confronto requisito a requisito está em `CONFRONTO_BLUEPRINT.md`. A divergência item a item entre plataformas continua em `MATRIZ_NIVELAMENTO.md`.
 
@@ -7,13 +7,15 @@ Estados: **código** pronto · **CI** testado, com fornecedores simulados · **e
 | Objetivo | Feito | Falta | Depende de |
 |---|---|---|---|
 | 1. Produto | 25 de 25 critérios do Blueprint: código e CI; site no ar | nada de construção; ~~pôr no ar as partes que esperavam o banco e as funções~~ (feito) | — |
-| 2. Segurança | isolamento entre casas, RLS, exclusão de conta e auditoria: código e CI | segundo fator do dono (telas prontas, falta cadastrar e ligar); senha vazada recusada (Pro); varredura de segredos | dono |
+| 2. Segurança | isolamento entre casas, RLS, exclusão de conta e auditoria: código e CI | ~~segundo fator do dono~~ (pronto no painel, 1 aplicativo cadastrado; segundo aparelho e exigência ficam para **depois da operação real**, decisão do dono); senha vazada recusada (Pro); varredura de segredos | dono |
 | 3. Backup | **cópia real, restauração 53 de 53 e cópia automática no ar (29/12)**; 7 dias de medição | ~~prova descartável → buckets → cópia real → restauração comprovada~~ (feitos) → ~~cópia automática~~ (feita) | nada; medição até 06/01 |
 | 4. Nivelamento | **janelas A, B e C feitas (28 e 29/12)**: banco, 10 funções e site iguais ao repositório | ajustes no GitHub e na Vercel (`MATRIZ_NIVELAMENTO.md` §2.1) | dono |
 | 5. Financeiro | os dois defeitos (reembolso pendente e cartão automático): corrigidos em código e CI; cobrança automática: externo, 20/20; venda, comissão, reembolso e disputa: externo, 68/68 | ~~publicar; H2~~ (feitos em 29/12, com a 0257); cobrança real mínima | conta LIVE |
 | 6. Lançamento | desempenho remedido e no ar; custos projetados (`CUSTOS_E_MARGEM.md`); orçamento da IA em código e CI | Pro, Stripe LIVE, textos jurídicos; ~~teto de IA~~ (US$ 30 por mês, feito em 29/12) | dono; advogado |
 
-**Caminho crítico:** ~~conta B2 → restauração comprovada → janela A → B → C → H2 (Stripe TEST)~~ (feitos em 28 e 29/12) → **segundo fator do dono** → Pro e LIVE → abertura.
+**Caminho crítico:** ~~conta B2 → restauração comprovada → janela A → B → C → H2 (Stripe TEST)~~ (feitos em 28 e 29/12) → textos e preços finais → **última etapa, tudo junto: CNPJ, Pro e LIVE** → abertura.
+
+**Decisão do dono (02/01/2027):** CNPJ, Supabase Pro e Vercel Pro são a **última etapa do projeto**, porque geram custo mesmo sem cliente. Nada que gere mensalidade entra antes disso.
 
 **Sequência executável dos objetivos 3, 4 e 5:** `ROTEIRO_OPERACIONAL_3_4_5.md`.
 
@@ -66,22 +68,22 @@ Provas: jornadas, unitários e telas nos 10 checks do GitHub a cada PR · Connec
 1. Backup real restaurado com sucesso. **Feito em 28/12/2026.**
 2. Janelas A, B e C executadas. **Feito em 28 e 29/12/2026.**
 3. H2 aprovada. **Feito em 29/12/2026** (cancelamento e abertura de contestação).
-4. Conta Stripe LIVE no nome do operador definitivo e webhooks. A conta real existe no CPF; a abertura do CNPJ começou em 29/12 (falta o contador confirmar as atividades).
-5. Supabase Pro e Vercel Pro.
+4. (última etapa) Conta Stripe LIVE no nome do operador definitivo e webhooks. A conta real existe no CPF; a abertura do CNPJ começou em 29/12 (falta o contador confirmar as atividades).
+5. (última etapa) Supabase Pro e Vercel Pro.
 6. Termos, Política e preços aprovados (`docs/legal/ABERTURA_JURIDICA.md`: J1 a J6, J9, J10).
-7. Conta do dono com segundo fator (dois aplicativos e exigência ligada).
+7. ~~Conta do dono com segundo fator (dois aplicativos e exigência ligada).~~ **Não bloqueia mais** (decisão do dono, 30/12/2026 e 02/01/2027): fica para depois da operação real; a função já está no painel.
 
 ## 5. Cronograma integrado
 Prazos de trabalho, não promessa. Feitos: conta B2, prova, backup real, restauração, janelas A, B e C, H2, cópia automática e teto de IA (28 e 29/12).
 | Quando | Operação (caminho crítico) | Em paralelo |
 |---|---|---|
-| agora | segundo fator do dono | contador e CNPJ; advogado (Termos, Política, marca); preços finais; 20 perguntas à assistente; vídeo com 3 aparelhos |
+| agora, sem custo fixo | 20 perguntas à assistente; advogado (Termos, Política, marca); preços finais | vídeo com 3 aparelhos |
 | até 06/01 | 7 dias de cópia automática dentro de 3h30 | contestação de teste vence em 06/01 |
-| com CNPJ, textos e preços prontos | **transição única** (abaixo) | material de divulgação |
+| última etapa, com textos e preços prontos | CNPJ e conta LIVE; depois a **transição única** (abaixo) | material de divulgação |
 | dia seguinte | abertura para casas convidadas | acompanhamento diário |
-| 30 dias depois | 0236 e 0237 | desconto no Pix, Plus |
+| 30 dias depois | 0236 e 0237 | desconto no Pix, Plus; segundo aparelho do dono e exigência, quando ele quiser |
 
-**O gargalo agora é externo:** CNPJ, textos do advogado, preços e conta LIVE.
+**O que separa o projeto da última etapa:** textos do advogado e preços finais.
 
 ### Transição única (um dia, nesta ordem; qualquer falha para e volta)
 1. Backup novo e restauração conferida.
