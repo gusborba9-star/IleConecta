@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { Button } from "@/components/base";
@@ -22,7 +22,6 @@ export default function Sala() {
   const { currentUser, isRemoteAuth } = useApp();
   const [st, setSt] = useState<State>({ s: "checando" });
   const [accepted, setAccepted] = useState(false);
-  const [acking, setAcking] = useState(false);
   const [tick, setTick] = useState(0);
   const [ending, setEnding] = useState(false);
   const navigate = useNavigate();
@@ -36,21 +35,24 @@ export default function Sala() {
     toast.success(r.roomClosed ? "Reunião encerrada." : "Reunião encerrada. A sala fecha por completo em instantes.");
     navigate("/reunioes");
   };
-  const accept = async () => {
-    setAcking(true);
-    const ok = await ackMeeting(id, LEGAL_VERSION);
-    // Recusado: quase sempre a pessoa ainda não pode entrar (cedo, encerrada, sem minutos). Mostra o motivo em vez de só pedir para tentar de novo.
-    const q = ok ? null : await requestEntry(id);
-    setAcking(false);
-    if (!q) return setAccepted(true);
-    if (q.ok || q.reason === "espera") return void toast.error("Não consegui registrar o aceite. Tente de novo.");
-    setSt({ s: "negado", text: joinReasonText(q.reason, q.startsAt) });
-  };
+  // O toque em "Concordo" já deixa a pessoa seguir: quem decide a entrada é o servidor. O registro do aceite vai por trás e nunca segura nem barra ninguém.
+  const pending = useRef(false);
+  const accept = () => { pending.current = true; setAccepted(true); };
+  const record = useCallback(async () => {
+    if (!pending.current) return;
+    pending.current = false;
+    for (const wait of [0, 1500, 4000, 15000, 60000]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      if (await ackMeeting(id, LEGAL_VERSION)) return;
+    }
+    pending.current = true; // sem registro, o aviso aparece de novo na próxima vez
+  }, [id]);
   // Já aceitou esta reunião (na versão atual dos textos)? Então entra direto; senão mostra o aviso.
   useEffect(() => {
     let alive = true;
     void hasAckedMeeting(id, LEGAL_VERSION).then((ok) => { if (!alive) return; if (ok) setAccepted(true); else setSt((c) => (c.s === "checando" ? { s: "aviso" } : c)); });
-    return () => { alive = false; };
+    const slow = setTimeout(() => setSt((c) => (c.s === "checando" ? { s: "aviso" } : c)), 4000); // resposta demorando: mostra o aviso em vez de deixar a tela parada
+    return () => { alive = false; clearTimeout(slow); };
   }, [id]);
   // Entrada: pede a vaga na sala (com sala de espera a pessoa fica na fila e repetimos o pedido até a casa liberar), depois o servidor devolve o acesso.
   useEffect(() => {
@@ -73,14 +75,21 @@ export default function Sala() {
     const ask = async () => {
       const q = await requestEntry(id);
       if (!alive) return;
+      if (q.ok || q.reason === "espera") void record();
       if (q.ok) return enter();
       if (q.reason === "espera") { setSt({ s: "espera" }); timer = setTimeout(() => void ask(), 4000); return; }
-      setSt({ s: "negado", text: joinReasonText(q.reason, q.startsAt) });
+      // Internet piscou: quem está na fila continua nela; quem está entrando vê o motivo. Nos dois casos tentamos de novo sozinhos.
+      if (q.reason === "sem_conexao") { setSt((c) => (c.s === "espera" ? c : { s: "negado", text: joinReasonText(q.reason) })); timer = setTimeout(() => void ask(), 4000); return; }
+      // Chegou cedo: a tela avisa e a pessoa entra sozinha quando a sala abre (10 minutos antes), sem ficar tentando.
+      const opensIn = q.reason === "cedo" && q.startsAt ? Date.parse(q.startsAt) - 10 * 60_000 - Date.now() : NaN;
+      const auto = Number.isFinite(opensIn) && opensIn < 12 * 3600_000;
+      if (auto) timer = setTimeout(() => void ask(), Math.max(3000, opensIn + 500));
+      setSt({ s: "negado", text: joinReasonText(q.reason, q.startsAt) + (auto ? " Pode deixar esta tela aberta: você entra sozinho quando ela abrir." : "") });
     };
     setSt({ s: "carregando" });
     void ask();
     return () => { alive = false; if (timer) clearTimeout(timer); };
-  }, [id, tick, accepted]);
+  }, [id, tick, accepted, record]);
   const mod = st.s === "pronta" && st.mod;
   const waiting = useWaiting(id, mod);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -116,7 +125,7 @@ export default function Sala() {
               <h2 className="font-display text-lg font-bold">Antes de entrar</h2>
               <p className="text-sm leading-relaxed">Esta chamada não é gravada pela plataforma. Ao entrar, você concorda com o tratamento dos seus dados para a realização deste encontro e se compromete a não gravar nem compartilhar imagens ou áudios sem a autorização de todos os participantes.</p>
               <p className="text-xs text-muted-foreground">Veja a <a href="/sobre/privacidade-lgpd" target="_blank" rel="noopener noreferrer" className="text-primary underline">Política de Privacidade (abre em outra aba)</a>.</p>
-              <Button className="min-h-12 w-full" onClick={() => void accept()} disabled={acking} data-testid="video-aceitar">{acking ? "Registrando…" : "Concordo e entrar na sala"}</Button>
+              <Button className="min-h-12 w-full" onClick={accept} data-testid="video-aceitar">Concordo e entrar na sala</Button>
             </div>
           </div>
         )}
@@ -132,7 +141,7 @@ export default function Sala() {
         {st.s === "negado" && (
           <div className="m-4 space-y-3 rounded-2xl border border-border bg-card p-5" role="alert">
             <p className="text-sm">{st.text}</p>
-            <Button variant="outline" disabled={acking} onClick={() => (accepted ? setTick((n) => n + 1) : void accept())}>Tentar de novo</Button>
+            <Button variant="outline" onClick={() => setTick((n) => n + 1)}>Tentar de novo</Button>
           </div>
         )}
         {st.s === "pronta" && st.kind === "livekit" && (

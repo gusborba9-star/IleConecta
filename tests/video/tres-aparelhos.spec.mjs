@@ -46,7 +46,7 @@ async function todosSeVeemESeOuvem(quem) {
 }
 const uso = (id) => sql("select user_id, left_at is null dentro, minutes, extract(epoch from coalesce(left_at,now())-joined_at)::float seg from video_usage where meeting_id=$1 order by joined_at", [id]);
 // A biblioteca registra como erro o canal que o SERVIDOR fecha (expulsão, encerramento, queda provocada): só nesses passos (corte = true) é esperado.
-const limpo = async (corte = false, recusas = []) => { await semRecusas(recusas); for (const k of N) expect(erros[k].splice(0).filter((e) => !(corte && /^console: (DataChannel error on|publisher data channel '\w+' closed unexpectedly)/.test(e))), `erro na tela (${k})`).toEqual([]); };
+const limpo = async (corte = false) => { await semRecusas(); for (const k of N) expect(erros[k].splice(0).filter((e) => !(corte && /^console: (DataChannel error on|publisher data channel '\w+' closed unexpectedly)/.test(e))), `erro na tela (${k})`).toEqual([]); };
 
 let r1;
 test("1. três aparelhos: aviso, todos se veem e se ouvem, chat, sair e voltar, queda de sinal", async ({}, info) => {
@@ -97,5 +97,5 @@ test("5. atividade com ingresso: quem pagou entra, quem não pagou é recusado, 
   await abrir("bia", id); await expect(pg.bia.getByRole("alert")).toContainText("Você não faz parte desta reunião."); await abrir("casa", id); await expect(pg.casa.getByTestId("video-waiting-count")).toHaveText("1"); await pg.casa.getByTestId("video-waiting-toggle").click(); await pg.casa.getByTestId("video-admit-all").click(); await pg.casa.getByTestId("video-waiting-toggle").click(); await todosSeVeemESeOuvem(["casa", "ana"]);
   await pg.ana.getByTestId("lk-leave").click(); await expect(pg.ana).toHaveURL(/\/reunioes$/); await sql("update reservations set status='reembolsada' where event_id=$1 and user_id=$2", [ev, ids.ana]);
   await pg.ana.goto(`/reunioes/${id}`); await expect(pg.ana.getByRole("alert")).toContainText("Você não faz parte desta reunião."); await expect(pg.ana.getByTestId("lk-tile")).toHaveCount(0);
-  await pg.casa.getByTestId("video-end").click(); await pg.casa.getByRole("button", { name: "Encerrar reunião" }).click(); await limpo(true, [/^403 POST .*video_ack .*Sem permissão/]); // a recusa a quem não pagou
+  await pg.casa.getByTestId("video-end").click(); await pg.casa.getByRole("button", { name: "Encerrar reunião" }).click(); await limpo(true);
 });
